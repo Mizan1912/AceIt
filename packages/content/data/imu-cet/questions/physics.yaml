@@ -1,0 +1,390 @@
+# Physics practice questions.
+# AI-generated for StudyOS and labelled as such in the app. Answers await human review:
+# change verificationStatus to verified once checked.
+questions:
+  - id: q-phy-001
+    topicId: phy-coulombs-law
+    stem:
+      "Two point charges repel each other with force F. If both charges are doubled and the distance
+      between them is also doubled, the new force is:"
+    options:
+      - key: A
+        text: F/4
+      - key: B
+        text: F/2
+      - key: C
+        text: F
+      - key: D
+        text: 4F
+    answerKey: C
+    explanation: F' = k(2q1)(2q2)/(2r)^2 = 4kq1q2/4r^2 = F.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-002
+    topicId: phy-electric-field-gauss
+    stem: "The net electric flux through a closed surface enclosing a charge q in vacuum is:"
+    options:
+      - key: A
+        text: q/ε0
+      - key: B
+        text: ε0·q
+      - key: C
+        text: q/(4πε0)
+      - key: D
+        text: zero
+    answerKey: A
+    explanation: "Gauss's law: flux = q_enclosed / ε0."
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-003
+    topicId: phy-electric-potential
+    stem: "The work done in moving a charge along an equipotential surface is:"
+    options:
+      - key: A
+        text: positive
+      - key: B
+        text: negative
+      - key: C
+        text: zero
+      - key: D
+        text: infinite
+    answerKey: C
+    explanation: W = q·ΔV and ΔV = 0 along an equipotential surface.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-004
+    topicId: phy-capacitors
+    stem: "Two capacitors of 6 μF each are connected in series. The equivalent capacitance is:"
+    options:
+      - key: A
+        text: 12 μF
+      - key: B
+        text: 6 μF
+      - key: C
+        text: 3 μF
+      - key: D
+        text: 1.5 μF
+    answerKey: C
+    explanation: In series 1/C = 1/6 + 1/6 = 1/3, so C = 3 μF.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-005
+    topicId: phy-ohms-law-resistance
+    stem:
+      "A wire of resistance R is stretched to twice its length, keeping its volume constant. Its new
+      resistance is:"
+    options:
+      - key: A
+        text: R/2
+      - key: B
+        text: R
+      - key: C
+        text: 2R
+      - key: D
+        text: 4R
+    answerKey: D
+    explanation: Length doubles and area halves, so R' = ρ(2L)/(A/2) = 4R.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-006
+    topicId: phy-kirchhoff-circuits
+    stem: "Three resistors of 3 Ω each are connected in parallel. The equivalent resistance is:"
+    options:
+      - key: A
+        text: 9 Ω
+      - key: B
+        text: 3 Ω
+      - key: C
+        text: 1 Ω
+      - key: D
+        text: 1/3 Ω
+    answerKey: C
+    explanation: 1/R = 3 × (1/3) = 1, so R = 1 Ω.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-007
+    topicId: phy-lorentz-force
+    stem: "A charged particle moves parallel to a uniform magnetic field. The magnetic force on it is:"
+    options:
+      - key: A
+        text: maximum
+      - key: B
+        text: zero
+      - key: C
+        text: along the field
+      - key: D
+        text: perpendicular to the field and the velocity, but non-zero
+    answerKey: B
+    explanation: F = qvB sinθ and θ = 0°, so F = 0; the particle keeps moving in a straight line.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-008
+    topicId: phy-faraday-lenz
+    stem: "Lenz's law is a consequence of the conservation of:"
+    options:
+      - key: A
+        text: charge
+      - key: B
+        text: momentum
+      - key: C
+        text: energy
+      - key: D
+        text: mass
+    answerKey: C
+    explanation:
+      The induced current opposes the change that causes it; otherwise energy would be created
+      from nothing.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-009
+    topicId: phy-transformers
+    stem:
+      "An ideal step-up transformer has 100 turns in the primary and 500 in the secondary. If the input
+      is 220 V AC, the output voltage is:"
+    options:
+      - key: A
+        text: 44 V
+      - key: B
+        text: 220 V
+      - key: C
+        text: 1100 V
+      - key: D
+        text: 11000 V
+    answerKey: C
+    explanation: Vs/Vp = Ns/Np = 5, so Vs = 5 × 220 = 1100 V.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-010
+    topicId: phy-ac-circuits
+    stem: "At resonance in a series LCR circuit, the impedance of the circuit is:"
+    options:
+      - key: A
+        text: zero
+      - key: B
+        text: equal to R
+      - key: C
+        text: maximum
+      - key: D
+        text: equal to XL + XC
+    answerKey: B
+    explanation: At resonance XL = XC, so Z = √(R² + (XL − XC)²) = R.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-011
+    topicId: phy-em-spectrum
+    stem: Which of these electromagnetic waves has the shortest wavelength?
+    options:
+      - key: A
+        text: X-rays
+      - key: B
+        text: Ultraviolet
+      - key: C
+        text: Gamma rays
+      - key: D
+        text: Microwaves
+    answerKey: C
+    explanation: Gamma rays have the highest frequency and the shortest wavelength in the spectrum.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-012
+    topicId: phy-reflection-refraction
+    stem: "The power of a convex lens of focal length 20 cm is:"
+    options:
+      - key: A
+        text: +0.05 D
+      - key: B
+        text: +2 D
+      - key: C
+        text: +5 D
+      - key: D
+        text: +20 D
+    answerKey: C
+    explanation: P = 1/f (in metres) = 1/0.20 = +5 D.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-013
+    topicId: phy-interference-diffraction
+    stem:
+      "In Young's double-slit experiment, if the distance between the slits is doubled (everything
+      else unchanged), the fringe width:"
+    options:
+      - key: A
+        text: doubles
+      - key: B
+        text: halves
+      - key: C
+        text: stays the same
+      - key: D
+        text: becomes four times
+    answerKey: B
+    explanation: β = λD/d, so doubling d halves β.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-014
+    topicId: phy-photoelectric-effect
+    stem: "The maximum kinetic energy of photoelectrons depends on the:"
+    options:
+      - key: A
+        text: intensity of incident light
+      - key: B
+        text: frequency of incident light
+      - key: C
+        text: area of the metal surface
+      - key: D
+        text: time of exposure
+    answerKey: B
+    explanation: "Kmax = hν − φ: it depends on frequency, not intensity."
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-015
+    topicId: phy-bohr-model
+    stem:
+      "The energy of the electron in the ground state of hydrogen is −13.6 eV. Its energy in the n =
+      2 state is:"
+    options:
+      - key: A
+        text: −27.2 eV
+      - key: B
+        text: −6.8 eV
+      - key: C
+        text: −3.4 eV
+      - key: D
+        text: −1.51 eV
+    answerKey: C
+    explanation: En = −13.6/n² eV = −13.6/4 = −3.4 eV.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-016
+    topicId: phy-radioactivity-binding
+    stem: A radioactive sample has a half-life of 10 days. What fraction remains after 30 days?
+    options:
+      - key: A
+        text: 1/2
+      - key: B
+        text: 1/3
+      - key: C
+        text: 1/6
+      - key: D
+        text: 1/8
+    answerKey: D
+    explanation: 30 days is 3 half-lives, so (1/2)³ = 1/8 remains.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-phy-017
+    topicId: phy-diodes-logic
+    stem: "For a NAND gate with both inputs A = 1 and B = 1, the output is:"
+    options:
+      - key: A
+        text: "0"
+      - key: B
+        text: "1"
+      - key: C
+        text: undefined
+      - key: D
+        text: equal to A only
+    answerKey: A
+    explanation: NAND is NOT(A AND B); 1 AND 1 = 1, so the output is 0.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review

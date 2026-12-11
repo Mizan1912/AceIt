@@ -1,0 +1,24 @@
+{
+  "name": "@studyos/content",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Versioned exam content (YAML) with its schema, loader and validator.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "validate": "tsx src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@studyos/shared": "workspace:*",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
+  }
+}

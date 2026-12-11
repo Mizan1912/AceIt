@@ -1,0 +1,46 @@
+id: imu-cet-2026-ug
+examId: imu-cet
+year: 2026
+status: announced
+appliesTo: [btech-marine-engineering, bsc-nautical-science, dns]
+mode: Computer-based test (CBT), multiple choice
+language: English
+durationMinutes: 180
+sections:
+  - id: physics
+    subjectId: physics
+    name: Physics
+    questionCount: 50
+    marking: { marksPerCorrect: 1, negativePerWrong: 0.25 }
+  - id: mathematics
+    subjectId: mathematics
+    name: Mathematics
+    questionCount: 50
+    marking: { marksPerCorrect: 1, negativePerWrong: 0.25 }
+  - id: chemistry
+    subjectId: chemistry
+    name: Chemistry
+    questionCount: 20
+    marking: { marksPerCorrect: 1, negativePerWrong: 0.25 }
+  - id: english
+    subjectId: english
+    name: English
+    questionCount: 40
+    marking: { marksPerCorrect: 1, negativePerWrong: 0.25 }
+  - id: general-knowledge
+    subjectId: general-knowledge
+    name: General Knowledge
+    questionCount: 20
+    marking: { marksPerCorrect: 1, negativePerWrong: 0.25 }
+  - id: general-aptitude
+    subjectId: general-aptitude
+    name: General Aptitude
+    questionCount: 20
+    marking: { marksPerCorrect: 1, negativePerWrong: 0.25 }
+sourceIds: [careers360-pattern-syllabus, collegedekho-imu-cet]
+verificationStatus: unverified
+lastCheckedAt: "2026-12-11"
+notes: >-
+  Taken from secondary sources. The total (200 questions, 180 minutes, -0.25)
+  agrees across sources; the per-subject split comes from one source only.
+  Replace with the official 2026 information bulletin and mark verified.

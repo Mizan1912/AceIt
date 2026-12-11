@@ -1,0 +1,501 @@
+# Chapter names follow the syllabus as published by secondary sources (Class 12
+# NCERT-level units). Topics and their summaries are StudyOS's own breakdown and
+# are shown in the app as app-authored, never as official text.
+id: imu-cet-2026-syllabus
+examId: imu-cet
+year: 2026
+appliesTo: [btech-marine-engineering, bsc-nautical-science, dns]
+sourceIds: [careers360-pattern-syllabus]
+verificationStatus: unverified
+lastCheckedAt: "2026-12-11"
+notes: Chapter list from a secondary source. Replace with the official syllabus when published.
+subjects:
+  - id: physics
+    name: Physics
+    chapters:
+      - id: phy-electric-charges-fields
+        name: Electric charges and fields
+        topics:
+          - {
+              id: phy-coulombs-law,
+              name: "Coulomb's law and superposition",
+              summary: "Force between point charges, vector addition of forces from several charges.",
+            }
+          - {
+              id: phy-electric-field-gauss,
+              name: "Electric field and Gauss's law",
+              summary: "Field lines, flux, and Gauss's law for symmetric charge distributions.",
+            }
+      - id: phy-potential-capacitance
+        name: Electrostatic potential and capacitance
+        topics:
+          - {
+              id: phy-electric-potential,
+              name: Electric potential and energy,
+              summary: "Potential due to charges, equipotential surfaces, potential energy of a system.",
+            }
+          - {
+              id: phy-capacitors,
+              name: Capacitors and dielectrics,
+              summary: "Parallel-plate capacitance, series and parallel combinations, stored energy, dielectrics.",
+            }
+      - id: phy-current-electricity
+        name: Current electricity
+        topics:
+          - {
+              id: phy-ohms-law-resistance,
+              name: "Ohm's law and resistance",
+              summary: "Drift velocity, resistivity, temperature dependence, series and parallel resistors.",
+            }
+          - {
+              id: phy-kirchhoff-circuits,
+              name: "Kirchhoff's laws and bridges",
+              summary: "Junction and loop rules, Wheatstone bridge, metre bridge, potentiometer.",
+            }
+      - id: phy-moving-charges-magnetism
+        name: Moving charges and magnetism
+        topics:
+          - {
+              id: phy-biot-savart-ampere,
+              name: "Biot-Savart and Ampere's laws",
+              summary: "Field of a wire, loop and solenoid.",
+            }
+          - {
+              id: phy-lorentz-force,
+              name: Force on moving charges,
+              summary: "Lorentz force, circular motion in a magnetic field, force between currents.",
+            }
+      - id: phy-magnetism-matter
+        name: Magnetism and matter
+        topics:
+          - {
+              id: phy-magnetic-materials,
+              name: Magnetic materials,
+              summary: "Bar magnet as a dipole, dia-, para- and ferromagnetism, Earth's magnetism.",
+            }
+      - id: phy-emi
+        name: Electromagnetic induction
+        topics:
+          - {
+              id: phy-faraday-lenz,
+              name: "Faraday's and Lenz's laws",
+              summary: "Induced EMF, motional EMF, direction of induced current.",
+            }
+          - {
+              id: phy-inductance,
+              name: Self and mutual inductance,
+              summary: "Inductance of coils and energy stored in an inductor.",
+            }
+      - id: phy-alternating-current
+        name: Alternating current
+        topics:
+          - {
+              id: phy-ac-circuits,
+              name: AC circuits and resonance,
+              summary: "RMS values, reactance, impedance, LCR resonance, power factor.",
+            }
+          - {
+              id: phy-transformers,
+              name: Transformers,
+              summary: "Turns ratio, step-up and step-down transformers, losses.",
+            }
+      - id: phy-em-waves
+        name: Electromagnetic waves
+        topics:
+          - {
+              id: phy-em-spectrum,
+              name: Electromagnetic spectrum,
+              summary: "Displacement current, properties of EM waves, order of the spectrum.",
+            }
+      - id: phy-ray-optics
+        name: Ray optics and optical instruments
+        topics:
+          - {
+              id: phy-reflection-refraction,
+              name: Mirrors,
+              lenses and refraction,
+              summary: "Mirror and lens formulae, total internal reflection, prisms.",
+            }
+          - {
+              id: phy-optical-instruments,
+              name: Optical instruments,
+              summary: "Microscope and telescope magnification.",
+            }
+      - id: phy-wave-optics
+        name: Wave optics
+        topics:
+          - {
+              id: phy-interference-diffraction,
+              name: Interference and diffraction,
+              summary: "Young's double slit, fringe width, single-slit diffraction, polarisation.",
+            }
+      - id: phy-dual-nature
+        name: Dual nature of radiation and matter
+        topics:
+          - {
+              id: phy-photoelectric-effect,
+              name: Photoelectric effect and de Broglie waves,
+              summary: "Einstein's equation, work function, de Broglie wavelength.",
+            }
+      - id: phy-atoms
+        name: Atoms
+        topics:
+          - {
+              id: phy-bohr-model,
+              name: Bohr model and spectra,
+              summary: "Energy levels of hydrogen, spectral series.",
+            }
+      - id: phy-nuclei
+        name: Nuclei
+        topics:
+          - {
+              id: phy-radioactivity-binding,
+              name: "Binding energy, fission and fusion",
+              summary: "Mass defect, binding energy per nucleon, radioactive decay law, half-life.",
+            }
+      - id: phy-semiconductors
+        name: Semiconductor electronics
+        topics:
+          - {
+              id: phy-diodes-logic,
+              name: Diodes and logic gates,
+              summary: "p-n junction, rectifiers, Zener diode, basic logic gates.",
+            }
+
+  - id: chemistry
+    name: Chemistry
+    chapters:
+      - id: chem-solutions
+        name: Solutions
+        topics:
+          - {
+              id: chem-concentration-colligative,
+              name: Concentration and colligative properties,
+              summary: "Molarity, molality, Raoult's law, boiling point elevation, osmotic pressure.",
+            }
+      - id: chem-electrochemistry
+        name: Electrochemistry
+        topics:
+          - {
+              id: chem-cells-nernst,
+              name: Cells and the Nernst equation,
+              summary: "Galvanic cells, electrode potentials, Nernst equation, conductance.",
+            }
+      - id: chem-kinetics
+        name: Chemical kinetics
+        topics:
+          - {
+              id: chem-rate-order,
+              name: Rate laws and order,
+              summary: "Rate constant, zero and first order reactions, half-life, Arrhenius equation.",
+            }
+      - id: chem-surface-chemistry
+        name: Surface chemistry
+        topics:
+          - {
+              id: chem-adsorption-colloids,
+              name: Adsorption and colloids,
+              summary: "Physisorption vs chemisorption, catalysis, types of colloids.",
+            }
+      - id: chem-metallurgy
+        name: General principles of isolation of elements
+        topics:
+          - {
+              id: chem-extraction-metals,
+              name: Extraction of metals,
+              summary: "Concentration, roasting, calcination, reduction and refining.",
+            }
+      - id: chem-p-block
+        name: p-Block elements
+        topics:
+          - {
+              id: chem-group-15-18,
+              name: Groups 15 to 18,
+              summary: "Trends and key compounds of nitrogen, oxygen, halogen and noble-gas families.",
+            }
+      - id: chem-d-f-block
+        name: d- and f-block elements
+        topics:
+          - {
+              id: chem-transition-metals,
+              name: Transition metals and lanthanoids,
+              summary: "Electronic configuration, oxidation states, colour, lanthanoid contraction.",
+            }
+      - id: chem-coordination
+        name: Coordination compounds
+        topics:
+          - {
+              id: chem-werner-nomenclature,
+              name: Werner theory and nomenclature,
+              summary: "Ligands, coordination number, IUPAC naming, isomerism.",
+            }
+      - id: chem-haloalkanes
+        name: Haloalkanes and haloarenes
+        topics:
+          - {
+              id: chem-sn1-sn2,
+              name: Substitution reactions,
+              summary: "SN1 and SN2 mechanisms, reactivity order.",
+            }
+      - id: chem-alcohols
+        name: Alcohols, phenols and ethers
+        topics:
+          - {
+              id: chem-alcohol-reactions,
+              name: Preparation and reactions,
+              summary: "Acidity of phenols, oxidation of alcohols, ether formation.",
+            }
+      - id: chem-carbonyls
+        name: Aldehydes, ketones and carboxylic acids
+        topics:
+          - {
+              id: chem-carbonyl-reactions,
+              name: Carbonyl reactions,
+              summary: "Nucleophilic addition, named reactions, acidity of carboxylic acids.",
+            }
+      - id: chem-nitrogen-organics
+        name: Organic compounds containing nitrogen
+        topics:
+          - {
+              id: chem-amines,
+              name: Amines and diazonium salts,
+              summary: "Basicity of amines, diazotisation and coupling.",
+            }
+      - id: chem-biomolecules
+        name: Biomolecules
+        topics:
+          - {
+              id: chem-carbs-proteins,
+              name: Carbohydrates,
+              proteins and vitamins,
+              summary: "Classification of sugars, amino acids, vitamins and their deficiencies.",
+            }
+      - id: chem-polymers
+        name: Polymers
+        topics:
+          - {
+              id: chem-polymer-types,
+              name: Types of polymers,
+              summary: "Addition and condensation polymers, common examples and monomers.",
+            }
+      - id: chem-everyday-life
+        name: Chemistry in everyday life
+        topics:
+          - {
+              id: chem-drugs-detergents,
+              name: Drugs,
+              food chemicals and detergents,
+              summary: "Analgesics, antiseptics, preservatives, soaps vs detergents.",
+            }
+
+  - id: mathematics
+    name: Mathematics
+    chapters:
+      - id: math-relations-functions
+        name: Relations and functions
+        topics:
+          - {
+              id: math-function-types,
+              name: Types of relations and functions,
+              summary: "Equivalence relations, one-one and onto functions, composition, inverse.",
+            }
+      - id: math-inverse-trig
+        name: Inverse trigonometric functions
+        topics:
+          - {
+              id: math-inverse-trig-values,
+              name: Principal values and identities,
+              summary: "Domains, ranges and principal values; standard identities.",
+            }
+      - id: math-matrices
+        name: Matrices
+        topics:
+          - {
+              id: math-matrix-operations,
+              name: Matrix operations,
+              summary: "Addition, multiplication, transpose, symmetric and skew-symmetric matrices.",
+            }
+      - id: math-determinants
+        name: Determinants
+        topics:
+          - {
+              id: math-determinant-properties,
+              name: Determinants and inverses,
+              summary: "Properties, area of a triangle, adjoint and inverse, solving linear systems.",
+            }
+      - id: math-continuity
+        name: Continuity and differentiability
+        topics:
+          - {
+              id: math-derivatives-rules,
+              name: Differentiation rules,
+              summary: "Chain rule, implicit, logarithmic and parametric differentiation.",
+            }
+      - id: math-applications-derivatives
+        name: Applications of derivatives
+        topics:
+          - {
+              id: math-maxima-minima,
+              name: Maxima,
+              minima and rates of change,
+              summary: "Increasing and decreasing functions, tangents, extrema.",
+            }
+      - id: math-integrals
+        name: Integrals
+        topics:
+          - {
+              id: math-integration-methods,
+              name: Methods of integration,
+              summary: "Substitution, partial fractions, by parts, definite integrals and properties.",
+            }
+      - id: math-applications-integrals
+        name: Applications of integrals
+        topics:
+          - {
+              id: math-area-under-curves,
+              name: Area under curves,
+              summary: "Area bounded by a curve and lines, or between two curves.",
+            }
+      - id: math-differential-equations
+        name: Differential equations
+        topics:
+          - {
+              id: math-de-solving,
+              name: Solving first-order equations,
+              summary: "Order and degree, variables separable, homogeneous and linear equations.",
+            }
+      - id: math-vectors
+        name: Vectors
+        topics:
+          - {
+              id: math-dot-cross,
+              name: Dot and cross products,
+              summary: "Projection, angle between vectors, area using cross product.",
+            }
+      - id: math-3d-geometry
+        name: Three-dimensional geometry
+        topics:
+          - {
+              id: math-lines-planes,
+              name: Lines and planes,
+              summary: "Direction cosines, equations of lines, shortest distance, angle between lines.",
+            }
+      - id: math-linear-programming
+        name: Linear programming
+        topics:
+          - {
+              id: math-lpp-graphical,
+              name: Graphical method,
+              summary: "Feasible region and optimal value at corner points.",
+            }
+      - id: math-probability
+        name: Probability
+        topics:
+          - {
+              id: math-conditional-bayes,
+              name: "Conditional probability and Bayes' theorem",
+              summary: "Multiplication rule, independence, total probability, Bayes' theorem.",
+            }
+          - {
+              id: math-distributions,
+              name: Random variables and binomial distribution,
+              summary: "Mean and variance, Bernoulli trials, binomial probabilities.",
+            }
+
+  - id: english
+    name: English
+    chapters:
+      - id: eng-grammar
+        name: Grammar
+        topics:
+          - {
+              id: eng-parts-of-speech,
+              name: Parts of speech,
+              summary: "Identifying nouns, verbs, adjectives, adverbs, prepositions and conjunctions.",
+            }
+          - {
+              id: eng-tenses,
+              name: Tenses and subject-verb agreement,
+              summary: "Choosing the right tense and verb form in a sentence.",
+            }
+      - id: eng-vocabulary
+        name: Vocabulary
+        topics:
+          - {
+              id: eng-synonyms-antonyms,
+              name: Synonyms and antonyms,
+              summary: "Words of similar and opposite meaning.",
+            }
+          - {
+              id: eng-word-meaning,
+              name: Meaning of words and phrases,
+              summary: "Choosing the correct meaning from context.",
+            }
+      - id: eng-idioms-phrasal
+        name: Idioms and phrasal verbs
+        topics:
+          - { id: eng-idioms, name: Idioms, summary: "Common English idioms and their meanings." }
+          - {
+              id: eng-phrasal-verbs,
+              name: Phrasal verbs,
+              summary: "Verb + particle combinations such as 'put off' and 'look into'.",
+            }
+
+  - id: general-knowledge
+    name: General Knowledge
+    chapters:
+      - id: gk-static
+        name: Basic general knowledge
+        topics:
+          - {
+              id: gk-geography-maritime,
+              name: Geography and maritime India,
+              summary: "Major ports, seas, oceans and coastline facts.",
+            }
+          - {
+              id: gk-science-general,
+              name: General science,
+              summary: "Everyday science facts, units and inventions.",
+            }
+      - id: gk-current-affairs
+        name: Current affairs
+        topics:
+          - {
+              id: gk-current-events,
+              name: Current events,
+              summary: "Recent national and international events. Not covered by built-in questions because they go out of date.",
+            }
+
+  - id: general-aptitude
+    name: General Aptitude
+    chapters:
+      - id: apt-logical-reasoning
+        name: Logical reasoning
+        topics:
+          - { id: apt-series, name: Series completion, summary: "Number and letter series." }
+          - {
+              id: apt-syllogisms,
+              name: Syllogisms,
+              summary: "Drawing valid conclusions from statements.",
+            }
+          - {
+              id: apt-clocks-calendars,
+              name: Clocks and calendars,
+              summary: "Angles between clock hands, day of the week problems.",
+            }
+      - id: apt-quantitative
+        name: Quantitative aptitude
+        topics:
+          - { id: apt-time-work, name: Time and work, summary: "Work rates, pipes and cisterns." }
+          - {
+              id: apt-time-distance,
+              name: Time,
+              speed and distance,
+              summary: "Relative speed, trains, boats and streams.",
+            }
+          - {
+              id: apt-ratio-mixture,
+              name: Ratio,
+              percentage and mixtures,
+              summary: "Ratios, percentages, mixture and alligation.",
+            }

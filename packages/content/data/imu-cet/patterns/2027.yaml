@@ -1,0 +1,11 @@
+id: imu-cet-2027-ug
+examId: imu-cet
+year: 2027
+status: not_yet_announced
+appliesTo: [btech-marine-engineering, bsc-nautical-science, dns]
+sourceIds: [imu-website, careers360-pattern-syllabus]
+verificationStatus: unverified
+lastCheckedAt: "2026-12-11"
+notes: >-
+  No official 2027 pattern was published when checked. StudyOS does not copy
+  the 2026 pattern forward; mocks use an explicitly chosen announced version.

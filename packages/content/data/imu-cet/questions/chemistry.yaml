@@ -1,0 +1,248 @@
+# Chemistry practice questions.
+# AI-generated for StudyOS and labelled as such in the app. Answers await human review:
+# change verificationStatus to verified once checked.
+questions:
+  - id: q-chem-001
+    topicId: chem-concentration-colligative
+    stem: "Colligative properties of a dilute solution depend on the:"
+    options:
+      - key: A
+        text: nature of the solute
+      - key: B
+        text: number of solute particles
+      - key: C
+        text: molar mass of the solvent only
+      - key: D
+        text: colour of the solution
+    answerKey: B
+    explanation: Colligative properties depend only on the number of solute particles, not their identity.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-002
+    topicId: chem-cells-nernst
+    stem: "In a galvanic cell, oxidation takes place at the:"
+    options:
+      - key: A
+        text: cathode
+      - key: B
+        text: anode
+      - key: C
+        text: salt bridge
+      - key: D
+        text: external circuit
+    answerKey: B
+    explanation: Oxidation always occurs at the anode; reduction at the cathode.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-003
+    topicId: chem-rate-order
+    stem: "A first-order reaction has a rate constant of 0.0693 min⁻¹. Its half-life is:"
+    options:
+      - key: A
+        text: 0.693 min
+      - key: B
+        text: 6.93 min
+      - key: C
+        text: 10 min
+      - key: D
+        text: 100 min
+    answerKey: C
+    explanation: t½ = 0.693/k = 0.693/0.0693 = 10 min.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-004
+    topicId: chem-adsorption-colloids
+    stem: Milk is an example of which type of colloid?
+    options:
+      - key: A
+        text: Sol
+      - key: B
+        text: Gel
+      - key: C
+        text: Foam
+      - key: D
+        text: Emulsion
+    answerKey: D
+    explanation: "Milk is liquid fat dispersed in water: a liquid-in-liquid colloid, i.e. an emulsion."
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-005
+    topicId: chem-extraction-metals
+    stem: "Heating a sulphide ore strongly in excess air to convert it into an oxide is called:"
+    options:
+      - key: A
+        text: calcination
+      - key: B
+        text: roasting
+      - key: C
+        text: smelting
+      - key: D
+        text: leaching
+    answerKey: B
+    explanation:
+      Roasting is heating in excess air (used for sulphide ores); calcination is heating in limited
+      or no air.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-006
+    topicId: chem-group-15-18
+    stem: Which noble gas is the most abundant in Earth's atmosphere?
+    options:
+      - key: A
+        text: Helium
+      - key: B
+        text: Neon
+      - key: C
+        text: Argon
+      - key: D
+        text: Krypton
+    answerKey: C
+    explanation: Argon makes up about 0.93% of dry air, far more than the other noble gases.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-007
+    topicId: chem-werner-nomenclature
+    stem: "The coordination number of iron in [Fe(CN)₆]⁴⁻ is:"
+    options:
+      - key: A
+        text: "2"
+      - key: B
+        text: "4"
+      - key: C
+        text: "6"
+      - key: D
+        text: "8"
+    answerKey: C
+    explanation: Six cyanide ligands are bonded to the central iron ion.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-008
+    topicId: chem-sn1-sn2
+    stem: "An SN2 reaction at a chiral carbon proceeds with:"
+    options:
+      - key: A
+        text: retention of configuration
+      - key: B
+        text: inversion of configuration
+      - key: C
+        text: racemisation
+      - key: D
+        text: no change in the carbon skeleton's bonds
+    answerKey: B
+    explanation: The nucleophile attacks from the back side, inverting the configuration (Walden inversion).
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-009
+    topicId: chem-amines
+    stem: "Aniline is converted to benzenediazonium chloride using:"
+    options:
+      - key: A
+        text: NaNO₂ and HCl at 0–5 °C
+      - key: B
+        text: KMnO₄ in acid
+      - key: C
+        text: Sn and HCl
+      - key: D
+        text: NaOH and Br₂
+    answerKey: A
+    explanation: Diazotisation uses nitrous acid made in situ from NaNO₂ and HCl, kept cold (0–5 °C).
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-010
+    topicId: chem-polymer-types
+    stem: "Nylon-6,6 is formed from hexamethylenediamine and:"
+    options:
+      - key: A
+        text: adipic acid
+      - key: B
+        text: caprolactam
+      - key: C
+        text: ethylene glycol
+      - key: D
+        text: terephthalic acid only
+    answerKey: A
+    explanation: Nylon-6,6 is a condensation polymer of hexamethylenediamine and adipic acid.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-chem-011
+    topicId: chem-drugs-detergents
+    stem: "Aspirin is chemically:"
+    options:
+      - key: A
+        text: salicylic acid
+      - key: B
+        text: acetylsalicylic acid
+      - key: C
+        text: paracetamol
+      - key: D
+        text: sodium benzoate
+    answerKey: B
+    explanation: Aspirin is acetylsalicylic acid, an analgesic and antipyretic.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review

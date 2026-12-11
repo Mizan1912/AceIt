@@ -1,0 +1,21 @@
+id: imu-cet
+shortName: IMU-CET
+name: Indian Maritime University Common Entrance Test
+authority:
+  name: Indian Maritime University
+  url: https://www.imu.edu.in
+description: >-
+  National entrance test for admission to Indian Maritime University's
+  undergraduate maritime programmes, such as marine engineering and nautical
+  science. Held once a year as a computer-based test.
+programmes:
+  - id: btech-marine-engineering
+    name: B.Tech Marine Engineering
+  - id: bsc-nautical-science
+    name: B.Sc Nautical Science
+  - id: dns
+    name: Diploma in Nautical Science (DNS)
+sourceIds: [imu-website, careers360-pattern-syllabus]
+verificationStatus: unverified
+lastCheckedAt: "2026-12-11"
+notes: Programme list is from secondary sources; confirm against the official information bulletin.

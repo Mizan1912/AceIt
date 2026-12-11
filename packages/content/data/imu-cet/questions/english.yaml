@@ -1,0 +1,268 @@
+# English practice questions.
+# AI-generated for StudyOS and labelled as such in the app. Answers await human review:
+# change verificationStatus to verified once checked.
+questions:
+  - id: q-eng-001
+    topicId: eng-synonyms-antonyms
+    stem: Choose the word closest in meaning to ABUNDANT.
+    options:
+      - key: A
+        text: Scarce
+      - key: B
+        text: Plentiful
+      - key: C
+        text: Hidden
+      - key: D
+        text: Ordinary
+    answerKey: B
+    explanation: "Abundant means existing in large quantities: plentiful."
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-002
+    topicId: eng-synonyms-antonyms
+    stem: Choose the word most nearly opposite in meaning to CANDID.
+    options:
+      - key: A
+        text: Frank
+      - key: B
+        text: Evasive
+      - key: C
+        text: Honest
+      - key: D
+        text: Open
+    answerKey: B
+    explanation: Candid means frank and open; evasive is its opposite.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-003
+    topicId: eng-word-meaning
+    stem: Choose the correct meaning of EPHEMERAL.
+    options:
+      - key: A
+        text: Lasting a very short time
+      - key: B
+        text: Extremely large
+      - key: C
+        text: Related to the sea
+      - key: D
+        text: Full of energy
+    answerKey: A
+    explanation: Ephemeral means short-lived.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-004
+    topicId: eng-tenses
+    stem: "Fill in the blank: She ___ to the market every Sunday."
+    options:
+      - key: A
+        text: go
+      - key: B
+        text: goes
+      - key: C
+        text: is going
+      - key: D
+        text: gone
+    answerKey: B
+    explanation: A habitual action with a third-person singular subject takes the simple present 'goes'.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-005
+    topicId: eng-tenses
+    stem: "Fill in the blank: By the time we reached the station, the train ___."
+    options:
+      - key: A
+        text: leaves
+      - key: B
+        text: has left
+      - key: C
+        text: had left
+      - key: D
+        text: was leaving
+    answerKey: C
+    explanation: An action completed before another past action takes the past perfect.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-006
+    topicId: eng-tenses
+    stem: "Fill in the blank: Neither the captain nor the sailors ___ aware of the storm."
+    options:
+      - key: A
+        text: was
+      - key: B
+        text: were
+      - key: C
+        text: is
+      - key: D
+        text: has been
+    answerKey: B
+    explanation: With 'neither … nor', the verb agrees with the nearer subject, 'sailors' (plural).
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-007
+    topicId: eng-parts-of-speech
+    stem: "In the sentence 'She sings beautifully', the word 'beautifully' is a/an:"
+    options:
+      - key: A
+        text: adjective
+      - key: B
+        text: adverb
+      - key: C
+        text: noun
+      - key: D
+        text: preposition
+    answerKey: B
+    explanation: "It describes how she sings, so it modifies a verb: an adverb."
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-008
+    topicId: eng-parts-of-speech
+    stem: "Fill in the blank with the correct preposition: He is fond ___ music."
+    options:
+      - key: A
+        text: at
+      - key: B
+        text: with
+      - key: C
+        text: of
+      - key: D
+        text: for
+    answerKey: C
+    explanation: The fixed expression is 'fond of'.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-009
+    topicId: eng-idioms
+    stem: What does the idiom 'to break the ice' mean?
+    options:
+      - key: A
+        text: To start a conversation in an awkward situation
+      - key: B
+        text: To cause trouble
+      - key: C
+        text: To travel by ship in winter
+      - key: D
+        text: To make a sudden decision
+    answerKey: A
+    explanation: It means doing or saying something to ease tension and get people talking.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-010
+    topicId: eng-idioms
+    stem: What does the idiom 'a piece of cake' mean?
+    options:
+      - key: A
+        text: Something very easy
+      - key: B
+        text: A small reward
+      - key: C
+        text: A rare chance
+      - key: D
+        text: Something shared equally
+    answerKey: A
+    explanation: "'A piece of cake' describes a task that is very easy."
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-011
+    topicId: eng-phrasal-verbs
+    stem: "Choose the meaning of the phrasal verb in: 'The meeting has been PUT OFF until Monday.'"
+    options:
+      - key: A
+        text: Cancelled
+      - key: B
+        text: Postponed
+      - key: C
+        text: Started
+      - key: D
+        text: Shortened
+    answerKey: B
+    explanation: "'Put off' means postpone."
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-eng-012
+    topicId: eng-phrasal-verbs
+    stem: "Choose the meaning of the phrasal verb in: 'The officer will LOOK INTO the complaint.'"
+    options:
+      - key: A
+        text: Ignore
+      - key: B
+        text: Investigate
+      - key: C
+        text: Approve
+      - key: D
+        text: Copy
+    answerKey: B
+    explanation: "'Look into' means examine or investigate."
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review

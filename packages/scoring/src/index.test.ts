@@ -102,7 +102,9 @@ describe("scoreAttempt", () => {
       scoreAttempt(
         {
           patternVersionId: "x",
-          sections: [{ id: "s", name: "S", marking: { marksPerCorrect: 1, negativePerWrong: 0.333 } }],
+          sections: [
+            { id: "s", name: "S", marking: { marksPerCorrect: 1, negativePerWrong: 0.333 } },
+          ],
         },
         [],
         {},

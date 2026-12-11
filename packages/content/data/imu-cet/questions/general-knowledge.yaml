@@ -1,0 +1,160 @@
+# General Knowledge practice questions.
+# AI-generated for StudyOS and labelled as such in the app. Answers await human review:
+# change verificationStatus to verified once checked.
+questions:
+  - id: q-gk-001
+    topicId: gk-geography-maritime
+    stem: "The headquarters of Indian Maritime University is in:"
+    options:
+      - key: A
+        text: Mumbai
+      - key: B
+        text: Kolkata
+      - key: C
+        text: Chennai
+      - key: D
+        text: Visakhapatnam
+    answerKey: C
+    explanation: IMU is headquartered in Chennai, with campuses in other port cities.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-gk-002
+    topicId: gk-geography-maritime
+    stem: Which is the only riverine major port in India?
+    options:
+      - key: A
+        text: Paradip
+      - key: B
+        text: Syama Prasad Mookerjee Port, Kolkata
+      - key: C
+        text: Kandla (Deendayal Port)
+      - key: D
+        text: Mormugao
+    answerKey: B
+    explanation:
+      The Kolkata port (with Haldia) lies on the Hooghly river, making it India's only riverine
+      major port.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-gk-003
+    topicId: gk-geography-maritime
+    stem: "The Gulf of Mannar lies between India and:"
+    options:
+      - key: A
+        text: Maldives
+      - key: B
+        text: Sri Lanka
+      - key: C
+        text: Myanmar
+      - key: D
+        text: Bangladesh
+    answerKey: B
+    explanation: The Gulf of Mannar separates the southeast tip of India from western Sri Lanka.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-gk-004
+    topicId: gk-geography-maritime
+    stem: "The largest ocean on Earth is the:"
+    options:
+      - key: A
+        text: Atlantic Ocean
+      - key: B
+        text: Indian Ocean
+      - key: C
+        text: Arctic Ocean
+      - key: D
+        text: Pacific Ocean
+    answerKey: D
+    explanation: The Pacific is the largest and deepest ocean.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-gk-005
+    topicId: gk-science-general
+    stem: "One nautical mile is equal to:"
+    options:
+      - key: A
+        text: 1000 m
+      - key: B
+        text: 1609 m
+      - key: C
+        text: 1852 m
+      - key: D
+        text: 2000 m
+    answerKey: C
+    explanation: The international nautical mile is defined as exactly 1852 metres.
+    difficulty: medium
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-gk-006
+    topicId: gk-science-general
+    stem: "A ship's speed of one knot means:"
+    options:
+      - key: A
+        text: one kilometre per hour
+      - key: B
+        text: one mile per hour
+      - key: C
+        text: one nautical mile per hour
+      - key: D
+        text: one metre per second
+    answerKey: C
+    explanation: A knot is one nautical mile per hour.
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review
+  - id: q-gk-007
+    topicId: gk-science-general
+    stem: "The SI unit of force is the:"
+    options:
+      - key: A
+        text: joule
+      - key: B
+        text: newton
+      - key: C
+        text: pascal
+      - key: D
+        text: watt
+    answerKey: B
+    explanation: Force is measured in newtons (kg·m/s²).
+    difficulty: easy
+    provenance:
+      class: ai_generated
+      sourceIds:
+        - studyos-authored
+      author: Claude (AI model)
+      notes: Written for StudyOS practice. Not a past-year question.
+    verificationStatus: pending_review

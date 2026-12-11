@@ -1,0 +1,44 @@
+examId: imu-cet
+year: 2026
+facts:
+  - id: pcm-aggregate
+    programmeIds: [btech-marine-engineering, bsc-nautical-science, dns]
+    category: academic
+    statement: 10+2 passed with at least 60% aggregate in Physics, Chemistry and Mathematics.
+    sourceIds: [careers360-pattern-syllabus, collegedekho-imu-cet]
+    verificationStatus: unverified
+    lastCheckedAt: "2026-12-11"
+  - id: english-percentage
+    programmeIds: [btech-marine-engineering, bsc-nautical-science, dns]
+    category: academic
+    statement: At least 50% marks in English in Class 10 or Class 12.
+    sourceIds: [collegedekho-imu-cet, careers360-pattern-syllabus]
+    verificationStatus: disputed
+    lastCheckedAt: "2026-12-11"
+    notes: Sources disagree on whether 50% English is needed in Class 10 or 12, or in both. Check the official bulletin.
+  - id: age-limit
+    programmeIds: [btech-marine-engineering]
+    category: age
+    statement: >-
+      Upper age limit of 25 years (General) for male candidates and 27 for
+      female candidates, relaxed for OBC-NCL (28 / 30) and SC/ST (30 / 32).
+    sourceIds: [collegedekho-imu-cet]
+    verificationStatus: unverified
+    lastCheckedAt: "2026-12-11"
+  - id: marital-status
+    programmeIds: [btech-marine-engineering]
+    category: other
+    statement: Candidates must be unmarried.
+    sourceIds: [collegedekho-imu-cet]
+    verificationStatus: unverified
+    lastCheckedAt: "2026-12-11"
+  - id: medical-fitness
+    programmeIds: [btech-marine-engineering, bsc-nautical-science, dns]
+    category: medical
+    statement: >-
+      Seafaring programmes require medical fitness, including eyesight
+      standards, set by the university and the Directorate General of Shipping.
+    sourceIds: [imu-website]
+    verificationStatus: pending_review
+    lastCheckedAt: "2026-12-11"
+    notes: Exact standards are not captured yet.

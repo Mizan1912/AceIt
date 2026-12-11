@@ -23,7 +23,8 @@ export const PROVENANCE_INFO: Record<
   },
   official_sample: {
     label: "Official sample",
-    description: "Released by the exam authority as a sample; not necessarily asked in a live exam.",
+    description:
+      "Released by the exam authority as a sample; not necessarily asked in a live exam.",
     countsAsPyq: false,
   },
   third_party_practice: {
