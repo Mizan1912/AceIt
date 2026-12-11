@@ -39,9 +39,6 @@ subjects:
           - id: eng-articles-prepositions
             name: Articles and prepositions
             summary: Choosing the right article and preposition.
-          - id: eng-subject-verb
-            name: Subject-verb agreement
-            summary: Agreement in number and person.
           - id: eng-voice-speech
             name: Active/passive voice and reported speech
             summary: Changing voice and narration.
