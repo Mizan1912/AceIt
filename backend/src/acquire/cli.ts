@@ -6,6 +6,7 @@
  *            each run continues where the last one stopped.
  *   radar    [--exam imu-cet]       Check official pages for new notices.
  *   reparse  [--exam imu-cet]       Re-run the parser over saved snapshots.
+ *   remap    [--exam imu-cet]       Match waiting questions to topics again (after a syllabus change).
  *   add      <url> [<url>...] [--exam imu-cet]
  *            Register pages you found (search, a friend, a forum) as sources; the next run fetches them and follows their links.
  *   import   <file.pdf|url> [--exam imu-cet] [--title "..."]
@@ -68,6 +69,10 @@ async function main() {
     } else if (cmd === "radar") {
       const r = await runRadar(db, exam);
       console.log(`Radar checked ${r.checked} page(s); ${r.changes} change(s).`);
+    } else if (cmd === "remap") {
+      const p = new Pipeline(db, { examId: exam });
+      await p.init();
+      console.log(`Matched ${await p.remapPending()} waiting question(s) to topics again.`);
     } else if (cmd === "reparse") {
       console.log(await reparseAll(db, exam));
     } else if (cmd === "add") {

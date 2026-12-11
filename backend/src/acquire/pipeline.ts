@@ -144,6 +144,27 @@ export class Pipeline {
     this.mapper = new TopicMapper(refs);
     this.subjectNames = subs.map((s) => s.name);
     this.sectionOf = sectionMatcherFor(subs.map((s) => ({ ...s, aliases: SUBJECT_ALIASES[s.id] })));
+    this.subjectWords = subs.map((s) => ({
+      id: s.id,
+      words: [s.name.replace(/\s*\(.*\)$/, ""), ...(SUBJECT_ALIASES[s.id] ?? [])].map((w) =>
+        w.toLowerCase(),
+      ),
+    }));
+  }
+
+  private subjectWords: { id: string; words: string[] }[] = [];
+
+  /** The one subject a document's title or address names, if exactly one. */
+  subjectFromTitle(text: string): string | null {
+    let s = text;
+    try {
+      s = decodeURIComponent(text);
+    } catch {
+      /* keep raw */
+    }
+    s = ` ${s.toLowerCase().replace(/[^a-z]+/g, " ")} `;
+    const hits = this.subjectWords.filter((x) => x.words.some((w) => s.includes(` ${w} `)));
+    return hits.length === 1 ? hits[0]!.id : null;
   }
 
   private async event(
@@ -570,10 +591,15 @@ export class Pipeline {
     if (!parsed.questions.length) return 0;
     const cls = provenanceFor(meta.sourceType as never, meta.title, meta.url, pages.join("\n"));
     await this.loadShingles();
+    // A single-subject paper ("SampleQP_UG_English.pdf") often has no section headings.
+    const docSubject = this.subjectFromTitle(`${meta.title} ${meta.url}`);
     let n = 0;
     for (const q of parsed.questions) {
       const fp = fingerprint(q.stem, q.options);
-      const map = this.mapper.map(`${q.stem} ${q.options.map((o) => o.text).join(" ")}`, q.section);
+      const map = this.mapper.map(
+        `${q.stem} ${q.options.map((o) => o.text).join(" ")}`,
+        q.section ?? docSubject,
+      );
       const sh = shingles(`${q.stem} ${q.options.map((o) => o.text).join(" ")}`);
       // Already stored from this very source (a re-parse): skip.
       const [same] = await this.db
@@ -757,6 +783,45 @@ export class Pipeline {
     return drop.length;
   }
 
+  /**
+   * Match waiting questions to topics again, with the current syllabus and
+   * matcher (after a syllabus change, or when an exam is switched). Reviewer
+   * choices are not touched: only questions still waiting for review are redone.
+   */
+  async remapPending() {
+    const rows = await this.db
+      .select({
+        id: acqQuestions.id,
+        stem: acqQuestions.stem,
+        options: acqQuestions.options,
+        section: acqQuestions.sectionHeading,
+        title: acqSources.title,
+        url: acqSources.canonicalUrl,
+      })
+      .from(acqQuestions)
+      .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
+      .where(
+        and(
+          eq(acqQuestions.examId, this.examId),
+          inArray(acqQuestions.state, ["pending_review", "disputed"]),
+        ),
+      );
+    let changed = 0;
+    for (const r of rows) {
+      const subject =
+        // sectionHeading holds the subject id the parser read from the paper's headings.
+        (r.section && this.subjectWords.some((s) => s.id === r.section) ? r.section : null) ??
+        this.subjectFromTitle(`${r.title ?? ""} ${r.url}`);
+      const map = this.mapper.map(`${r.stem} ${r.options.map((o) => o.text).join(" ")}`, subject);
+      await this.db
+        .update(acqQuestions)
+        .set({ subjectId: map.subjectId, topicId: map.topicId, topicScore: map.score })
+        .where(eq(acqQuestions.id, r.id));
+      changed++;
+    }
+    return changed;
+  }
+
   /** Fetch and process discovered sources, most relevant first. */
   async crawl(maxFetches: number) {
     let done = 0;
@@ -824,6 +889,7 @@ export async function runAcquisition(db: Db, opts: RunOptions) {
   try {
     log(`Acquisition run for ${opts.examId}`);
     await p.pruneNonPapers();
+    await p.remapPending();
     await p.addSeeds();
     await p.discoverFromSitemaps();
     await p.discoverBySearch(opts.maxQueries ?? 12);
@@ -844,6 +910,7 @@ export async function reparseAll(db: Db, examId: string, log = console.log) {
   await p.init();
   await p.startRun("reparse");
   await p.pruneNonPapers();
+  await p.remapPending();
   const rows = await db
     .select()
     .from(acqSources)
