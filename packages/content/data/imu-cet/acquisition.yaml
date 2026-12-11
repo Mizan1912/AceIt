@@ -5,6 +5,7 @@
 # also searches the web and follows relevant links.
 examId: imu-cet
 names: ["IMU CET", "IMU-CET", "IMUCET", "Indian Maritime University Common Entrance Test"]
+# web.archive.org copies of official pages count as official (their original address is checked).
 officialDomains: ["imu.edu.in", "www.imu.edu.in", "imu.ac.in", "imu.cbexams.com"]
 seeds:
   - url: https://www.imu.edu.in/imunew/admissions-2026-27
@@ -65,6 +66,11 @@ relevanceKeywords:
     ]
 # Third-party domains known to carry PYQ material. Not a whitelist: others are discovered too.
 knownThirdParty:
+  - { domain: "themarinerepublic.in", publisher: "Marine Republic" }
+  - { domain: "examupdates.in", publisher: "ExamUpdates" }
+  - { domain: "previouspaperindia.com", publisher: "PreviousPaperIndia" }
+  - { domain: "exams.freshersnow.com", publisher: "FreshersNow" }
+  - { domain: "oneoceanacademy.in", publisher: "One Ocean Academy" }
   - { domain: "admission.aglasem.com", publisher: "AglaSem" }
   - { domain: "docs.aglasem.com", publisher: "AglaSem" }
   - { domain: "engineering.careers360.com", publisher: "Careers360" }

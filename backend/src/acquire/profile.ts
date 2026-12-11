@@ -90,14 +90,21 @@ export const hostOf = (url: string) => {
 const domainMatches = (host: string, domain: string) =>
   host === domain || host.endsWith("." + domain.replace(/^www\./, ""));
 
+/** The page a Wayback Machine URL is a copy of, or the URL itself. */
+export const originalUrl = (url: string) => {
+  const m = /^https?:\/\/web\.archive\.org\/web\/\d+[a-z_]*\/(https?:\/\/.+)$/i.exec(url);
+  return m ? m[1]! : url;
+};
+
 export const isOfficial = (p: AcquisitionProfile, url: string) =>
-  p.officialDomains.some((d) => domainMatches(hostOf(url), d.replace(/^www\./, "")));
+  p.officialDomains.some((d) => domainMatches(hostOf(originalUrl(url)), d.replace(/^www\./, "")));
 
 export const isBlocked = (p: AcquisitionProfile, url: string) =>
   p.blockedDomains.some((d) => domainMatches(hostOf(url), d));
 
 export const publisherFor = (p: AcquisitionProfile, url: string) => {
   const host = hostOf(url);
-  if (isOfficial(p, url)) return p.names.at(-1) ?? host;
+  if (isOfficial(p, url))
+    return `${p.names.at(-1) ?? host}${host === "web.archive.org" ? " (archived copy)" : ""}`;
   return p.knownThirdParty.find((k) => domainMatches(host, k.domain))?.publisher ?? host;
 };

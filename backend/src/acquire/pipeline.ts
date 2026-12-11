@@ -31,7 +31,15 @@ import {
   sourceTypeFor,
   yearFrom,
 } from "./classify";
-import { canonicalUrl, fingerprint, jaccard, NEAR_DUPLICATE, sha256, shingles } from "./dedupe";
+import {
+  canonicalUrl,
+  fingerprint,
+  jaccard,
+  NEAR_DUPLICATE,
+  publicFileBehindGate,
+  sha256,
+  shingles,
+} from "./dedupe";
 import { closeOcr, extract, type Extracted } from "./extract";
 import { PoliteFetcher, renderWithBrowser, type FetchOutcome } from "./http";
 import { parseQuestions, sectionMatcherFor } from "./parse-questions";
@@ -435,6 +443,18 @@ export class Pipeline {
     if (!isPdfDoc && src.depth < this.profile.limits.maxDepth) {
       const official = isOfficial(this.profile, res.finalUrl);
       for (const l of ex.links) {
+        // A "sign in to download" wrapper around a file that is public on its owner's site:
+        // go to the file itself (nothing is bypassed; it needs no login there).
+        const direct = publicFileBehindGate(l.url);
+        if (direct) {
+          await this.addSource(direct, {
+            title: l.text || undefined,
+            discoveredFrom: src.canonicalUrl,
+            relevance: 90,
+            depth: src.depth + 1,
+          });
+          continue;
+        }
         if (isBlocked(this.profile, l.url)) continue;
         const rel = relevance(this.profile, l.text, l.url);
         const linkOfficial = isOfficial(this.profile, l.url);

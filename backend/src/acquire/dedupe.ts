@@ -57,3 +57,29 @@ export function canonicalUrl(raw: string): string {
   if (u.pathname.length > 1 && u.pathname.endsWith("/")) u.pathname = u.pathname.slice(0, -1);
   return u.toString();
 }
+
+/**
+ * Some sites wrap a public file in a "sign in to download" page and put the
+ * real address in a parameter (?ex_url=https://owner.site/file.pdf). The file
+ * itself is public on its owner's site; this returns that address, or null.
+ */
+export function publicFileBehindGate(raw: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (!/register|login|signin|sign-in|signup|download/i.test(u.pathname)) return null;
+  for (const k of ["ex_url", "file_url", "document_url", "pdf_url"]) {
+    const v = u.searchParams.get(k);
+    if (v && /^https?:\/\//i.test(v) && /\.(pdf|docx?|pptx?)($|\?)/i.test(v)) {
+      try {
+        return new URL(v.replace(/ /g, "%20")).href;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}

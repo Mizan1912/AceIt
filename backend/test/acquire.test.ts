@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { contentKindFor, provenanceFor, yearFrom } from "../src/acquire/classify";
-import { canonicalUrl, fingerprint, jaccard, shingles } from "../src/acquire/dedupe";
+import {
+  canonicalUrl,
+  fingerprint,
+  jaccard,
+  publicFileBehindGate,
+  shingles,
+} from "../src/acquire/dedupe";
 import { closeOcr, extract, extractHtml } from "../src/acquire/extract";
 import { PoliteFetcher } from "../src/acquire/http";
 import { parseQuestions, sectionMatcherFor } from "../src/acquire/parse-questions";
@@ -117,6 +123,18 @@ describe("dedupe", () => {
     expect(canonicalUrl("https://Example.com/a/?utm_source=x&b=2&a=1#top")).toBe(
       "https://example.com/a?a=1&b=2",
     );
+  });
+});
+
+describe("gated download links", () => {
+  it("returns the public file behind a sign-in wrapper, and nothing otherwise", () => {
+    expect(
+      publicFileBehindGate(
+        "https://x.com/user/register?click_location=pdf_file&ex_url=https%3A%2F%2Fowner.in%2Fpdf%2FPhysics+MCQ.pdf",
+      ),
+    ).toBe("https://owner.in/pdf/Physics%20MCQ.pdf");
+    expect(publicFileBehindGate("https://x.com/user/register?next=/home")).toBeNull();
+    expect(publicFileBehindGate("https://x.com/page?ex_url=https%3A%2F%2Fo.in%2Fa.pdf")).toBeNull();
   });
 });
 

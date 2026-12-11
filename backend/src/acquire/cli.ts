@@ -27,7 +27,7 @@ import { Pipeline, reparseAll, runAcquisition } from "./pipeline";
 import { profilePath } from "./profile";
 import { runRadar } from "./radar";
 import { search, searchProviders } from "./search";
-import { sha256 } from "./dedupe";
+import { canonicalUrl, sha256 } from "./dedupe";
 
 function args(argv: string[]) {
   const out: Record<string, string | boolean> = {};
@@ -100,8 +100,13 @@ async function importOne(
   await p.init();
   await p.startRun("import");
   if (/^https?:/i.test(target)) {
-    await p.addSource(target, { title, relevance: 100, depth: 9 });
-    await p.crawl(1);
+    await p.addSource(target, { title, relevance: 100, depth: 0 });
+    const [src] = await db
+      .select()
+      .from(acqSources)
+      .where(and(eq(acqSources.examId, exam), eq(acqSources.canonicalUrl, canonicalUrl(target))));
+    if (!src) throw new Error("That address is not allowed for this exam (blocked domain?).");
+    await p.processSource(src);
   } else {
     const file = resolve(target);
     const body = readFileSync(file);

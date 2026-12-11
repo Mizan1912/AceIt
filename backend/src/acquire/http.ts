@@ -204,6 +204,11 @@ export class PoliteFetcher {
         }
       }
       if (!der) break;
+      try {
+        new X509Certificate(der); // a proxy error page or HTML is not a certificate
+      } catch {
+        break;
+      }
       out.push(toPem(der));
       // The issuer certificate may itself point further up the chain.
       const m = /CA Issuers - URI:(\S+)/.exec(new X509Certificate(der).infoAccess ?? "");
