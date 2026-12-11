@@ -1,0 +1,13 @@
+{
+  "name": "@studyos/scoring",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure, config-driven scoring for exam-pattern versions. No I/O.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": { "vitest": "^5.1.2" }
+}
