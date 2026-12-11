@@ -1,3 +1,4 @@
+import { isMain } from "../lib/is-main";
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { createDb, type Db } from "./client";
@@ -8,7 +9,7 @@ export async function runMigrations(db: Db) {
   await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const { db, close } = createDb();
   await runMigrations(db);
   await close();

@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { Layout } from "./components/Layout";
 import { AttemptPage } from "./pages/Attempt";
+import { ContentPage } from "./pages/Content";
 import { ExamPage } from "./pages/Exam";
 import { HistoryPage } from "./pages/History";
 import { HomePage } from "./pages/Home";
@@ -33,6 +34,7 @@ const routeTree = root.addChildren([
   attemptRoute,
   r("/mistakes", MistakesPage),
   r("/history", HistoryPage),
+  r("/content", ContentPage),
 ]);
 
 export const router = createRouter({ routeTree });

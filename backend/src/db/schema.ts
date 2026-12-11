@@ -20,6 +20,10 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type {
+  AcqCandidateState,
+  AcqContentKind,
+  AcqSourceState,
+  AcqSourceType,
   AttemptKind,
   Confidence,
   MistakeCause,
@@ -320,4 +324,150 @@ export const mistakes = pgTable(
     uniqueIndex("mistakes_user_question").on(t.userId, t.questionId),
     index("mistakes_user_status").on(t.userId, t.status),
   ],
+);
+
+// ---------- Content acquisition engine (PRD v1.1 U2, U3, U6, U7, U9) ----------
+// Everything here is private study data collected from public sources. Raw
+// snapshots live on disk under storage/ (git-ignored), never in the repo.
+
+export const acqSources = pgTable(
+  "acq_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: text("exam_id").notNull(),
+    canonicalUrl: text("canonical_url").notNull(),
+    discoveredFrom: text("discovered_from"),
+    discoveryQuery: text("discovery_query"),
+    domain: text("domain").notNull(),
+    publisher: text("publisher"),
+    sourceType: text("source_type").$type<AcqSourceType>().notNull(),
+    accessType: text("access_type").notNull().default("public"),
+    contentKind: text("content_kind").$type<AcqContentKind>(),
+    mimeType: text("mime_type"),
+    title: text("title"),
+    year: integer("year"),
+    session: text("session"),
+    relevance: integer("relevance").notNull().default(0),
+    depth: integer("depth").notNull().default(0),
+    state: text("state").$type<AcqSourceState>().notNull().default("discovered"),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
+    httpStatus: integer("http_status"),
+    contentHash: text("content_hash"),
+    snapshotPath: text("snapshot_path"),
+    extractionMethod: text("extraction_method"),
+    pageCount: integer("page_count"),
+    textChars: integer("text_chars"),
+    questionsFound: integer("questions_found"),
+    rightsNotes: text("rights_notes"),
+    /** Exam Radar watches this page for changes. */
+    monitor: boolean("monitor").notNull().default(false),
+    retryCount: integer("retry_count").notNull().default(0),
+    lastError: text("last_error"),
+  },
+  (t) => [
+    uniqueIndex("acq_sources_exam_url").on(t.examId, t.canonicalUrl),
+    index("acq_sources_state").on(t.examId, t.state),
+  ],
+);
+
+/** Every acquisition step, for operator visibility (U9). */
+export const acqEvents = pgTable(
+  "acq_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: text("exam_id").notNull(),
+    runId: uuid("run_id"),
+    sourceId: uuid("source_id").references(() => acqSources.id, { onDelete: "cascade" }),
+    stage: text("stage").notNull(),
+    target: text("target").notNull(),
+    method: text("method"),
+    httpStatus: integer("http_status"),
+    ok: boolean("ok").notNull(),
+    message: text("message"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("acq_events_exam_at").on(t.examId, t.at)],
+);
+
+export const acqRuns = pgTable("acq_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  examId: text("exam_id").notNull(),
+  kind: text("kind").notNull(),
+  status: text("status").$type<"running" | "finished" | "failed">().notNull().default("running"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  stats: jsonb("stats").$type<Record<string, number>>(),
+  message: text("message"),
+});
+
+export interface CandidateVariant {
+  sourceId: string;
+  url: string;
+  stem: string;
+  answerKey: string | null;
+}
+
+/** Questions extracted from sources, waiting for review before they join the bank. */
+export const acqQuestions = pgTable(
+  "acq_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: text("exam_id").notNull(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => acqSources.id, { onDelete: "cascade" }),
+    page: integer("page"),
+    questionNumber: text("question_number"),
+    sectionHeading: text("section_heading"),
+    stem: text("stem").notNull(),
+    options: jsonb("options").$type<QuestionOption[]>().notNull(),
+    answerKey: text("answer_key"),
+    answerEvidence: text("answer_evidence"),
+    explanation: text("explanation"),
+    subjectId: text("subject_id"),
+    topicId: text("topic_id").references(() => topics.id),
+    topicScore: integer("topic_score"),
+    provenanceClass: text("provenance_class").$type<ProvenanceClass>().notNull(),
+    year: integer("year"),
+    session: text("session"),
+    fingerprint: text("fingerprint").notNull(),
+    duplicateOf: uuid("duplicate_of"),
+    corroborations: integer("corroborations").notNull().default(1),
+    variants: jsonb("variants").$type<CandidateVariant[]>().notNull().default([]),
+    state: text("state").$type<AcqCandidateState>().notNull().default("pending_review"),
+    parseWarnings: text("parse_warnings").array().notNull().default([]),
+    /** Set when approved: the id of the row in questions. */
+    questionId: text("question_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("acq_questions_state").on(t.examId, t.state),
+    index("acq_questions_fp").on(t.examId, t.fingerprint),
+  ],
+);
+
+/** Exam Radar: a detected change on a monitored official page (U6). History is never overwritten. */
+export const acqChanges = pgTable(
+  "acq_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: text("exam_id").notNull(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => acqSources.id, { onDelete: "cascade" }),
+    detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+    previousHash: text("previous_hash"),
+    newHash: text("new_hash").notNull(),
+    previousSnapshot: text("previous_snapshot"),
+    newSnapshot: text("new_snapshot").notNull(),
+    summary: text("summary").notNull(),
+    addedLinks: jsonb("added_links").$type<{ text: string; url: string }[]>().notNull(),
+    removedLinks: jsonb("removed_links").$type<{ text: string; url: string }[]>().notNull(),
+    status: text("status").$type<"new" | "seen">().notNull().default("new"),
+  },
+  (t) => [index("acq_changes_exam").on(t.examId, t.detectedAt)],
 );

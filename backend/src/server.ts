@@ -1,7 +1,31 @@
 import { buildApp } from "./app";
 import { createDb } from "./db/client";
+import { currentProfile } from "./lib/user";
+import { startJob } from "./modules/acquisition";
 
 const { db } = createDb();
 const app = await buildApp(db, { logger: true });
 const port = Number(process.env.API_PORT ?? 3001);
 await app.listen({ port, host: "127.0.0.1" });
+
+// Exam Radar (PRD v1.1 U6): check official pages on a schedule while the app runs.
+// STUDYOS_RADAR_HOURS=0 turns it off. A crawl can also run on a schedule with STUDYOS_CRAWL_HOURS.
+const hours = (name: string, def: number) => {
+  const v = Number(process.env[name] ?? def);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+};
+const schedule = (kind: "radar" | "acquire", h: number, firstDelayMin: number) => {
+  if (!h) return;
+  const tick = async () => {
+    try {
+      const examId = (await currentProfile(db))?.examId;
+      if (examId) startJob(db, examId, kind);
+    } catch (e) {
+      app.log.info(`Scheduled ${kind} skipped: ${(e as Error).message}`);
+    }
+  };
+  setTimeout(() => void tick(), firstDelayMin * 60_000).unref();
+  setInterval(() => void tick(), h * 3_600_000).unref();
+};
+schedule("radar", hours("STUDYOS_RADAR_HOURS", 12), 2);
+schedule("acquire", hours("STUDYOS_CRAWL_HOURS", 0), 10);

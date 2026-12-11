@@ -1,0 +1,199 @@
+/**
+ * End-to-end test of the acquisition pipeline against a small local website:
+ * a listing page links to a question paper PDF and a notice. Checks
+ * discovery, fetch, extraction, parsing, labelling, auto-approval into the
+ * question bank, de-duplication across sites, and Exam Radar change detection.
+ */
+import { readFileSync, mkdtempSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { createDb } from "../src/db/client";
+import { runMigrations } from "../src/db/migrate";
+import { seedAll } from "../src/db/seed";
+import { acqChanges, acqQuestions, acqSources, questions } from "../src/db/schema";
+
+process.env.STUDYOS_STORAGE_DIR = mkdtempSync(join(tmpdir(), "studyos-acq-"));
+const { runAcquisition, approveCandidate } = await import("../src/acquire/pipeline");
+const { runRadar } = await import("../src/acquire/radar");
+const { PoliteFetcher } = await import("../src/acquire/http");
+const { profileSchema } = await import("../src/acquire/profile");
+
+const url =
+  process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
+const { db, close } = createDb(url);
+const pdf = readFileSync(new URL("./fixtures/sample-paper-text.pdf", import.meta.url));
+
+let listing = `<html><title>Admissions</title><body>
+  <h1>IMU CET 2026</h1>
+  <a href="/files/IMU_CET_ModelQP_UG.pdf">IMU CET Model Question Paper - UG</a>
+  <a href="/files/notice1.pdf">IMU CET Notification - Admit card</a>
+  <a href="https://facebook.com/imu">Facebook</a>
+</body></html>`;
+const thirdParty = `<html><title>IMU CET 2023 previous year question paper</title><body><article>
+  <h1>IMU CET 2023 previous year question paper (memory based)</h1>
+  <p>Physics</p>
+  <p>1. The SI unit of electric charge is</p>
+  <p>(a) volt (b) coulomb (c) ampere (d) ohm</p>
+  <p>Answer: (b)</p>
+  <p>2. Which of these is a scalar quantity used for the rate of doing work in physics?</p>
+  <p>(a) power (b) force (c) momentum (d) velocity</p>
+</article></body></html>`;
+
+let server: Server;
+let base = "";
+beforeAll(async () => {
+  await db.execute(sql`drop schema if exists public cascade; create schema public;`);
+  await db.execute(sql`drop schema if exists drizzle cascade;`);
+  await runMigrations(db);
+  await seedAll(db);
+  server = createServer((req, res) => {
+    if (req.url === "/admissions")
+      return res.writeHead(200, { "content-type": "text/html" }).end(listing);
+    if (req.url === "/blog/imu-cet-2023-paper")
+      return res.writeHead(200, { "content-type": "text/html" }).end(thirdParty);
+    if (req.url?.endsWith(".pdf"))
+      return res.writeHead(200, { "content-type": "application/pdf" }).end(pdf);
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const addr = server.address() as { port: number };
+  base = `http://127.0.0.1:${addr.port}`;
+});
+afterAll(async () => {
+  server.close();
+  await close();
+});
+
+const profile = () =>
+  profileSchema.parse({
+    examId: "imu-cet",
+    names: ["IMU CET"],
+    officialDomains: ["127.0.0.1"],
+    seeds: [{ url: `${base}/admissions`, kind: "listing", monitor: true }],
+    relevanceKeywords: {
+      strong: ["imu cet"],
+      medium: ["question paper", "model question paper"],
+      weak: [],
+    },
+    blockedDomains: ["facebook.com"],
+    limits: { maxSources: 50, maxDepth: 2, perDomainDelayMs: 500 },
+  });
+const fetcher = () => new PoliteFetcher({ perDomainDelayMs: 1, retries: 0 });
+
+describe("acquisition pipeline", () => {
+  it("discovers, fetches, parses and labels an official model paper", async () => {
+    const stats = await runAcquisition(db, {
+      examId: "imu-cet",
+      profile: profile(),
+      fetcher: fetcher(),
+      maxQueries: 0,
+      maxFetches: 10,
+      autoApprove: true,
+      log: () => {},
+    });
+    expect(stats.fetched).toBe(3);
+    const srcs = await db.select().from(acqSources);
+    expect(srcs.some((s) => s.canonicalUrl.includes("facebook"))).toBe(false);
+    const paper = srcs.find((s) => s.canonicalUrl.endsWith("IMU_CET_ModelQP_UG.pdf"))!;
+    expect(paper).toMatchObject({
+      sourceType: "official",
+      contentKind: "question_paper",
+      state: "parsed",
+      questionsFound: 3,
+    });
+    // The notice has the same bytes in this test, so it is caught as a duplicate file.
+    expect(srcs.find((s) => s.canonicalUrl.endsWith("notice1.pdf"))!.state).toBe("duplicate");
+
+    const cands = await db.select().from(acqQuestions).where(eq(acqQuestions.sourceId, paper.id));
+    expect(cands.map((c) => c.provenanceClass)).toEqual([
+      "official_sample",
+      "official_sample",
+      "official_sample",
+    ]);
+    expect(cands.every((c) => c.answerKey)).toBe(true);
+    const byStem = (t: string) => cands.find((c) => c.stem.includes(t))!;
+    expect(byStem("SI unit")).toMatchObject({ topicId: "phy-coulombs-law", state: "approved" });
+    expect(byStem("convex lens")).toMatchObject({
+      topicId: "phy-reflection-refraction",
+      state: "approved",
+    });
+    // pH is not in the IMU-CET syllabus topics, so it waits for a person rather than being forced into one.
+    expect(byStem("pH")).toMatchObject({ topicId: null, state: "pending_review" });
+    const bank = await db
+      .select()
+      .from(questions)
+      .where(sql`${questions.id} like 'acq-%'`);
+    expect(bank).toHaveLength(2);
+    expect(
+      bank.every(
+        (q) => q.verificationStatus === "unverified" && q.provenanceClass === "official_sample",
+      ),
+    ).toBe(true);
+  });
+
+  it("catches the same question on another site and keeps unanswered ones for review", async () => {
+    const p = profile();
+    p.seeds.push({
+      url: `${base.replace("127.0.0.1", "localhost")}/blog/imu-cet-2023-paper`,
+      kind: "listing",
+      monitor: false,
+    });
+    await runAcquisition(db, {
+      examId: "imu-cet",
+      profile: p,
+      fetcher: fetcher(),
+      maxQueries: 0,
+      maxFetches: 10,
+      autoApprove: true,
+      log: () => {},
+    });
+    const blog = (await db.select().from(acqSources)).find((s) =>
+      s.canonicalUrl.includes("/blog/"),
+    )!;
+    expect(blog.sourceType).toBe("third_party");
+    const cands = await db.select().from(acqQuestions).where(eq(acqQuestions.sourceId, blog.id));
+    expect(cands).toHaveLength(2);
+    expect(cands.every((c) => c.provenanceClass === "memory_based")).toBe(true);
+    const dup = cands.find((c) => c.stem.includes("SI unit"))!;
+    expect(dup.state).toBe("duplicate");
+    const [orig] = await db
+      .select()
+      .from(acqQuestions)
+      .where(eq(acqQuestions.id, dup.duplicateOf!));
+    expect(orig!.corroborations).toBe(2);
+    const noAnswer = cands.find((c) => c.stem.includes("scalar"))!;
+    expect(noAnswer).toMatchObject({ state: "pending_review", answerKey: null });
+    // A person can supply the answer and approve it.
+    const qid = await approveCandidate(db, noAnswer.id, { answerKey: "A", verified: true });
+    const [q] = await db.select().from(questions).where(eq(questions.id, qid));
+    expect(q).toMatchObject({
+      verificationStatus: "verified",
+      provenanceClass: "memory_based",
+      answerKey: "A",
+    });
+  });
+
+  it("Exam Radar records a baseline, then reports a new notice", async () => {
+    const r1 = await runRadar(db, "imu-cet", () => {}, { profile: profile(), fetcher: fetcher() });
+    expect(r1.changes).toBe(0);
+    listing = listing.replace(
+      "</body>",
+      `<a href="/files/IMU_CET_2027_Notification.pdf">IMU CET 2027 Notification</a></body>`,
+    );
+    const r2 = await runRadar(db, "imu-cet", () => {}, { profile: profile(), fetcher: fetcher() });
+    expect(r2.changes).toBe(1);
+    const [c] = await db.select().from(acqChanges).where(eq(acqChanges.status, "new"));
+    expect(c!.addedLinks.map((l) => l.text)).toEqual(["IMU CET 2027 Notification"]);
+    // A third check with no change reports nothing new, and history is kept.
+    const r3 = await runRadar(db, "imu-cet", () => {}, { profile: profile(), fetcher: fetcher() });
+    expect(r3.changes).toBe(0);
+    expect((await db.select().from(acqChanges)).length).toBe(2);
+    const queued = (await db.select().from(acqSources)).find((s) =>
+      s.canonicalUrl.endsWith("IMU_CET_2027_Notification.pdf"),
+    );
+    expect(queued?.state).toBe("discovered");
+  });
+});

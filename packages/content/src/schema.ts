@@ -95,21 +95,21 @@ export const eligibilityFileSchema = z.object({
   facts: z.array(eligibilityFactSchema),
 });
 
-export const topicSchema = z.object({
+export const topicSchema = z.strictObject({
   id,
   name: z.string(),
   /** App-authored explanation of what this topic covers. Never shown as official text. */
   summary: z.string(),
 });
 
-export const chapterSchema = z.object({
+export const chapterSchema = z.strictObject({
   id,
   /** Wording as it appears in the syllabus source. */
   name: z.string(),
   topics: z.array(topicSchema).min(1),
 });
 
-export const subjectSchema = z.object({
+export const subjectSchema = z.strictObject({
   id,
   name: z.string(),
   chapters: z.array(chapterSchema).min(1),

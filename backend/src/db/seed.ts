@@ -3,6 +3,7 @@
  * after every content change. Questions removed from the YAML are marked
  * inactive rather than deleted, so old attempts can still be reviewed.
  */
+import { isMain } from "../lib/is-main";
 import { loadAll, type ExamContent } from "@studyos/content";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { createDb, type Db } from "./client";
@@ -226,7 +227,12 @@ export async function seedExam(db: Db, c: ExamContent) {
       .update(t.questions)
       .set({ active: false })
       .where(
-        and(eq(t.questions.examId, e.id), ids.length ? notInArray(t.questions.id, ids) : sql`true`),
+        and(
+          eq(t.questions.examId, e.id),
+          // Questions approved from the acquisition engine live only in the database.
+          sql`${t.questions.id} not like 'acq-%'`,
+          ids.length ? notInArray(t.questions.id, ids) : sql`true`,
+        ),
       );
   });
 }
@@ -237,7 +243,7 @@ export async function seedAll(db: Db) {
   return all;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const { db, close } = createDb();
   const all = await seedAll(db);
   await close();

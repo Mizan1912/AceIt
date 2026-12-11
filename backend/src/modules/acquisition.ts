@@ -1,0 +1,259 @@
+/**
+ * Content engine API: run acquisition and Radar from the app, review
+ * extracted questions, and see sources, coverage, changes and failures.
+ */
+import type { FastifyInstance } from "fastify";
+import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import { ACQ_CANDIDATE_STATES, ACQ_SOURCE_STATES } from "@studyos/shared";
+import type { Db } from "../db/client";
+import {
+  acqChanges,
+  acqEvents,
+  acqQuestions,
+  acqRuns,
+  acqSources,
+  chapters,
+  subjects,
+  topics,
+} from "../db/schema";
+import { HttpError, parse } from "../lib/http";
+import { currentProfile } from "../lib/user";
+import { coverage } from "../acquire/coverage";
+import { approveCandidate, rejectCandidate, runAcquisition } from "../acquire/pipeline";
+import { loadProfile } from "../acquire/profile";
+import { runRadar } from "../acquire/radar";
+
+let running: { kind: string; startedAt: Date; log: string[] } | null = null;
+
+async function examIdOf(db: Db) {
+  return (await currentProfile(db))?.examId ?? "imu-cet";
+}
+
+export function startJob(
+  db: Db,
+  examId: string,
+  kind: "acquire" | "radar",
+  opts: { fetches?: number; queries?: number } = {},
+) {
+  if (running) throw new HttpError(409, "busy", `A ${running.kind} run is already going.`);
+  const job = { kind, startedAt: new Date(), log: [] as string[] };
+  running = job;
+  const log = (m: string) => {
+    job.log.push(m);
+    if (job.log.length > 300) job.log.shift();
+  };
+  const p =
+    kind === "radar"
+      ? runRadar(db, examId, log)
+      : runAcquisition(db, {
+          examId,
+          maxFetches: opts.fetches ?? 40,
+          maxQueries: opts.queries ?? 10,
+          autoApprove: true,
+          log,
+        });
+  p.catch((e) => log(`Run failed: ${(e as Error).message}`)).finally(() => {
+    running = null;
+  });
+  return job;
+}
+
+export function acquisitionRoutes(app: FastifyInstance, db: Db) {
+  app.get("/api/content/overview", async () => {
+    const examId = await examIdOf(db);
+    let profileError: string | null = null;
+    try {
+      loadProfile(examId);
+    } catch (e) {
+      profileError = (e as Error).message;
+    }
+    const states = await db
+      .select({ state: acqSources.state, n: sql<number>`count(*)::int` })
+      .from(acqSources)
+      .where(eq(acqSources.examId, examId))
+      .groupBy(acqSources.state);
+    const runs = await db
+      .select()
+      .from(acqRuns)
+      .where(eq(acqRuns.examId, examId))
+      .orderBy(desc(acqRuns.startedAt))
+      .limit(8);
+    const [changes] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(acqChanges)
+      .where(and(eq(acqChanges.examId, examId), eq(acqChanges.status, "new")));
+    return {
+      examId,
+      profileError,
+      running: running && {
+        kind: running.kind,
+        startedAt: running.startedAt,
+        log: running.log.slice(-25),
+      },
+      searchProviders: [
+        process.env.BRAVE_API_KEY && "Brave",
+        process.env.GOOGLE_CSE_KEY && process.env.GOOGLE_CSE_CX && "Google",
+        process.env.SEARXNG_URL && "SearXNG",
+      ].filter(Boolean),
+      sourceStates: Object.fromEntries(states.map((s) => [s.state, s.n])),
+      newChanges: changes?.n ?? 0,
+      runs,
+      coverage: await coverage(db, examId),
+    };
+  });
+
+  app.post("/api/content/run", async (req) => {
+    const b = parse(
+      z.object({
+        kind: z.enum(["acquire", "radar"]),
+        fetches: z.number().int().min(1).max(500).optional(),
+        queries: z.number().int().min(0).max(100).optional(),
+      }),
+      req.body,
+    );
+    const job = startJob(db, await examIdOf(db), b.kind, b);
+    return { started: job.kind };
+  });
+
+  app.get("/api/content/sources", async (req) => {
+    const q = parse(
+      z.object({
+        state: z.enum(ACQ_SOURCE_STATES).optional(),
+        search: z.string().max(200).optional(),
+        limit: z.coerce.number().int().min(1).max(500).default(200),
+      }),
+      req.query,
+    );
+    const examId = await examIdOf(db);
+    const rows = await db
+      .select()
+      .from(acqSources)
+      .where(
+        and(
+          eq(acqSources.examId, examId),
+          q.state ? eq(acqSources.state, q.state) : undefined,
+          q.search
+            ? or(
+                ilike(acqSources.canonicalUrl, `%${q.search}%`),
+                ilike(acqSources.title, `%${q.search}%`),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(desc(acqSources.questionsFound), desc(acqSources.relevance))
+      .limit(q.limit);
+    return { sources: rows.map(({ snapshotPath: _s, ...r }) => r) };
+  });
+
+  app.get("/api/content/candidates", async (req) => {
+    const q = parse(
+      z.object({
+        state: z.enum(ACQ_CANDIDATE_STATES).default("pending_review"),
+        limit: z.coerce.number().int().min(1).max(200).default(30),
+        offset: z.coerce.number().int().min(0).default(0),
+      }),
+      req.query,
+    );
+    const examId = await examIdOf(db);
+    const rows = await db
+      .select({
+        c: acqQuestions,
+        sourceUrl: acqSources.canonicalUrl,
+        sourceTitle: acqSources.title,
+        publisher: acqSources.publisher,
+        sourceType: acqSources.sourceType,
+        topicName: topics.name,
+      })
+      .from(acqQuestions)
+      .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
+      .leftJoin(topics, eq(topics.id, acqQuestions.topicId))
+      .where(and(eq(acqQuestions.examId, examId), eq(acqQuestions.state, q.state)))
+      .orderBy(desc(acqQuestions.corroborations), asc(acqQuestions.createdAt))
+      .limit(q.limit)
+      .offset(q.offset);
+    const [total] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(acqQuestions)
+      .where(and(eq(acqQuestions.examId, examId), eq(acqQuestions.state, q.state)));
+    return {
+      total: total?.n ?? 0,
+      candidates: rows.map((r) => ({
+        ...r.c,
+        sourceUrl: r.sourceUrl,
+        sourceTitle: r.sourceTitle,
+        publisher: r.publisher,
+        sourceType: r.sourceType,
+        topicName: r.topicName,
+      })),
+    };
+  });
+
+  app.get("/api/content/topics", async () => {
+    const rows = await db
+      .select({ id: topics.id, name: topics.name, chapter: chapters.name, subject: subjects.name })
+      .from(topics)
+      .innerJoin(chapters, eq(chapters.id, topics.chapterId))
+      .innerJoin(subjects, eq(subjects.id, chapters.subjectId))
+      .orderBy(subjects.name, chapters.name, topics.name);
+    return { topics: rows };
+  });
+
+  app.post("/api/content/candidates/:id/approve", async (req) => {
+    const { id } = parse(z.object({ id: z.uuid() }), req.params);
+    const b = parse(
+      z.object({
+        answerKey: z.string().max(2).optional(),
+        topicId: z.string().optional(),
+        stem: z.string().min(3).optional(),
+      }),
+      req.body,
+    );
+    try {
+      return { questionId: await approveCandidate(db, id, { ...b, verified: true }) };
+    } catch (e) {
+      throw new HttpError(400, "cannot_approve", (e as Error).message);
+    }
+  });
+
+  app.post("/api/content/candidates/:id/reject", async (req) => {
+    const { id } = parse(z.object({ id: z.uuid() }), req.params);
+    await rejectCandidate(db, id);
+    return { ok: true };
+  });
+
+  app.get("/api/content/changes", async () => {
+    const examId = await examIdOf(db);
+    const rows = await db
+      .select({ c: acqChanges, url: acqSources.canonicalUrl, title: acqSources.title })
+      .from(acqChanges)
+      .innerJoin(acqSources, eq(acqSources.id, acqChanges.sourceId))
+      .where(eq(acqChanges.examId, examId))
+      .orderBy(desc(acqChanges.detectedAt))
+      .limit(100);
+    return {
+      changes: rows.map((r) => {
+        const { previousSnapshot: _p, newSnapshot: _n, ...c } = r.c;
+        return { ...c, url: r.url, title: r.title };
+      }),
+    };
+  });
+
+  app.post("/api/content/changes/:id/seen", async (req) => {
+    const { id } = parse(z.object({ id: z.uuid() }), req.params);
+    await db.update(acqChanges).set({ status: "seen" }).where(eq(acqChanges.id, id));
+    return { ok: true };
+  });
+
+  app.get("/api/content/events", async (req) => {
+    const q = parse(z.object({ failed: z.coerce.boolean().default(false) }), req.query);
+    const examId = await examIdOf(db);
+    const rows = await db
+      .select()
+      .from(acqEvents)
+      .where(and(eq(acqEvents.examId, examId), q.failed ? eq(acqEvents.ok, false) : undefined))
+      .orderBy(desc(acqEvents.at))
+      .limit(200);
+    return { events: rows };
+  });
+}

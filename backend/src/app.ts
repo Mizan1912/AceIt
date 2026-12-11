@@ -2,6 +2,7 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 import type { Db } from "./db/client";
 import { HttpError } from "./lib/http";
+import { acquisitionRoutes } from "./modules/acquisition";
 import { attemptRoutes } from "./modules/attempts";
 import { dashboardRoutes } from "./modules/dashboard";
 import { examRoutes } from "./modules/exams";
@@ -33,5 +34,6 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   attemptRoutes(app, db);
   mistakeRoutes(app, db);
   dashboardRoutes(app, db);
+  acquisitionRoutes(app, db);
   return app;
 }

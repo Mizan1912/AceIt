@@ -5,6 +5,9 @@
 
 export const PROVENANCE_CLASSES = [
   "actual_pyq",
+  "third_party_pyq_corroborated",
+  "third_party_pyq",
+  "memory_based",
   "official_sample",
   "third_party_practice",
   "ai_generated",
@@ -12,19 +15,41 @@ export const PROVENANCE_CLASSES = [
 ] as const;
 export type ProvenanceClass = (typeof PROVENANCE_CLASSES)[number];
 
+/**
+ * The labels of PRD v1.1 U3. Source origin and verification are kept apart:
+ * a third-party or memory-based item is never silently promoted to an
+ * official PYQ. Only countsAsPyq classes feed historical frequency analytics.
+ */
 export const PROVENANCE_INFO: Record<
   ProvenanceClass,
   { label: string; description: string; countsAsPyq: boolean }
 > = {
   actual_pyq: {
-    label: "Actual PYQ",
-    description: "Appeared in a real exam session, with source evidence.",
+    label: "Official PYQ",
+    description: "Appeared in a real exam session; the paper or key comes from the exam authority.",
     countsAsPyq: true,
   },
-  official_sample: {
-    label: "Official sample",
+  third_party_pyq_corroborated: {
+    label: "Third-party PYQ (corroborated)",
     description:
-      "Released by the exam authority as a sample; not necessarily asked in a live exam.",
+      "A past-year question published by non-official sites and confirmed by at least two independent sources.",
+    countsAsPyq: true,
+  },
+  third_party_pyq: {
+    label: "Third-party PYQ (unverified)",
+    description: "Published as a past-year question by a non-official site; not yet corroborated.",
+    countsAsPyq: false,
+  },
+  memory_based: {
+    label: "Memory-based",
+    description:
+      "Recalled by candidates after the exam. Wording and answers may differ from the real paper.",
+    countsAsPyq: false,
+  },
+  official_sample: {
+    label: "Official model paper",
+    description:
+      "Released by the exam authority as a sample or model paper; not necessarily asked in a live exam.",
     countsAsPyq: false,
   },
   third_party_practice: {
@@ -111,3 +136,59 @@ export type AttemptKind = (typeof ATTEMPT_KINDS)[number];
 
 export const CONFIDENCE_LEVELS = ["sure", "unsure", "guess"] as const;
 export type Confidence = (typeof CONFIDENCE_LEVELS)[number];
+
+// ---------- Content acquisition engine (PRD v1.1 U7) ----------
+
+export const ACQ_SOURCE_TYPES = [
+  "official",
+  "trusted_secondary",
+  "third_party",
+  "user_submitted",
+] as const;
+export type AcqSourceType = (typeof ACQ_SOURCE_TYPES)[number];
+
+export const ACQ_SOURCE_TYPE_LABELS: Record<AcqSourceType, string> = {
+  official: "Official",
+  trusted_secondary: "Trusted secondary",
+  third_party: "Third-party",
+  user_submitted: "Submitted by you",
+};
+
+/** Lifecycle of a discovered source (U7). A failed fetch never means "does not exist". */
+export const ACQ_SOURCE_STATES = [
+  "discovered",
+  "fetch_failed",
+  "blocked",
+  "fetched",
+  "extracted",
+  "parsed",
+  "duplicate",
+  "pending_review",
+  "verified",
+  "disputed",
+  "stale",
+  "rejected",
+  "irrelevant",
+] as const;
+export type AcqSourceState = (typeof ACQ_SOURCE_STATES)[number];
+
+export const ACQ_CONTENT_KINDS = [
+  "question_paper",
+  "answer_key",
+  "notification",
+  "prospectus",
+  "syllabus",
+  "study_material",
+  "listing",
+  "other",
+] as const;
+export type AcqContentKind = (typeof ACQ_CONTENT_KINDS)[number];
+
+export const ACQ_CANDIDATE_STATES = [
+  "pending_review",
+  "approved",
+  "rejected",
+  "disputed",
+  "duplicate",
+] as const;
+export type AcqCandidateState = (typeof ACQ_CANDIDATE_STATES)[number];

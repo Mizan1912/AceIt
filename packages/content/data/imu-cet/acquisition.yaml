@@ -1,0 +1,104 @@
+# Content acquisition profile for IMU-CET (PRD v1.1 U1 to U6).
+# The engine is exam-agnostic: a new exam needs only a profile like this one,
+# and `pnpm acquire profile --exam <id> --name "<exam name>"` drafts one by
+# searching the web. Seeds are starting points, not a closed list: the engine
+# also searches the web and follows relevant links.
+examId: imu-cet
+names: ["IMU CET", "IMU-CET", "IMUCET", "Indian Maritime University Common Entrance Test"]
+# web.archive.org copies of official pages count as official (their original address is checked).
+officialDomains: ["imu.edu.in", "www.imu.edu.in", "imu.ac.in", "imu.cbexams.com"]
+seeds:
+  - url: https://www.imu.edu.in/imunew/admissions-2026-27
+    kind: listing
+    monitor: true
+  - url: https://www.imu.edu.in/imunew/model-question-papers
+    kind: listing
+    monitor: true
+  - url: https://www.imu.edu.in/imunew/academic-brochure
+    kind: listing
+    monitor: true
+  - url: https://imu.cbexams.com/IMU_AxDSite/CETAdmissionSite
+    kind: listing
+    monitor: true
+# {exam} expands to each name above; {year} to each year in years; {subject} to each subject.
+searchQueries:
+  - "{exam} previous year question paper {year}"
+  - "{exam} question paper {year} pdf"
+  - "{exam} memory based questions {year}"
+  - "{exam} answer key {year}"
+  - "{exam} model question paper"
+  - "{exam} sample paper pdf"
+  - "{exam} {subject} questions"
+  - "{exam} notification {year}"
+  - "{exam} syllabus pdf"
+years: [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019]
+# Words that make a page or link worth following. Matched case-insensitively.
+relevanceKeywords:
+  strong: ["imu cet", "imu-cet", "imucet", "indian maritime university"]
+  medium:
+    [
+      "question paper",
+      "previous year",
+      "pyq",
+      "model paper",
+      "sample paper",
+      "answer key",
+      "memory based",
+      "mock test",
+      "syllabus",
+      "prospectus",
+      "notification",
+      "solved paper",
+    ]
+  weak:
+    [
+      "marine engineering",
+      "nautical science",
+      "maritime",
+      "dns",
+      "b.tech",
+      "physics",
+      "chemistry",
+      "mathematics",
+      "english",
+      "aptitude",
+      "general knowledge",
+    ]
+# Third-party domains known to carry PYQ material. Not a whitelist: others are discovered too.
+knownThirdParty:
+  - { domain: "themarinerepublic.in", publisher: "Marine Republic" }
+  - { domain: "examupdates.in", publisher: "ExamUpdates" }
+  - { domain: "previouspaperindia.com", publisher: "PreviousPaperIndia" }
+  - { domain: "exams.freshersnow.com", publisher: "FreshersNow" }
+  - { domain: "oneoceanacademy.in", publisher: "One Ocean Academy" }
+  - { domain: "admission.aglasem.com", publisher: "AglaSem" }
+  - { domain: "docs.aglasem.com", publisher: "AglaSem" }
+  - { domain: "engineering.careers360.com", publisher: "Careers360" }
+  - { domain: "www.careers360.com", publisher: "Careers360" }
+  - { domain: "www.collegedekho.com", publisher: "CollegeDekho" }
+  - { domain: "www.indcareer.com", publisher: "IndCareer" }
+  - { domain: "www.shiksha.com", publisher: "Shiksha" }
+  - { domain: "www.getmyuni.com", publisher: "GetMyUni" }
+  - { domain: "news.kollegeapply.com", publisher: "KollegeApply" }
+# Never fetch these (social networks, logins, stores).
+blockedDomains:
+  [
+    "facebook.com",
+    "instagram.com",
+    "twitter.com",
+    "x.com",
+    "t.me",
+    "telegram.me",
+    "whatsapp.com",
+    "linkedin.com",
+    "play.google.com",
+    "apps.apple.com",
+    "accounts.google.com",
+    "forms.gle",
+    "docs.google.com",
+    "youtube.com",
+  ]
+limits:
+  maxSources: 400
+  maxDepth: 2
+  perDomainDelayMs: 2500

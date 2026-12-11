@@ -10,6 +10,7 @@ import {
   loadExam,
   patternSchema,
   questionSchema,
+  topicSchema,
 } from "./index";
 
 const imuDir = join(DEFAULT_CONTENT_DIR, "imu-cet");
@@ -137,5 +138,18 @@ describe("validator rules", () => {
   it("reports duplicate question ids", () => {
     const dir = withEdit("questions/physics.yaml", (d) => (d.questions[1].id = d.questions[0].id));
     expect(problemsOf(dir).join("\n")).toMatch(/duplicate question/);
+  });
+});
+
+describe("syllabus YAML pitfalls", () => {
+  it("rejects stray keys, such as a topic name split at a comma", () => {
+    expect(
+      topicSchema.safeParse({
+        id: "t",
+        name: "Mirrors",
+        "lenses and refraction": null,
+        summary: "s",
+      }).success,
+    ).toBe(false);
   });
 });

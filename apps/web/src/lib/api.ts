@@ -13,6 +13,7 @@ import type {
   TopicDetailDto,
   TopicStatus,
   Confidence,
+  ProvenanceClass,
 } from "@studyos/shared";
 
 export class ApiError extends Error {
@@ -88,4 +89,145 @@ export const api = {
       `/api/mistakes/${id}/retry`,
       { selected },
     ),
+  content: {
+    overview: () => req<ContentOverview>("GET", "/api/content/overview"),
+    run: (kind: "acquire" | "radar", opts: { fetches?: number; queries?: number } = {}) =>
+      req<{ started: string }>("POST", "/api/content/run", { kind, ...opts }),
+    sources: (state?: string, search?: string) =>
+      req<{ sources: AcqSource[] }>(
+        "GET",
+        `/api/content/sources?${new URLSearchParams({ ...(state ? { state } : {}), ...(search ? { search } : {}) })}`,
+      ),
+    candidates: (state: string, offset = 0) =>
+      req<{ total: number; candidates: Candidate[] }>(
+        "GET",
+        `/api/content/candidates?state=${state}&offset=${offset}`,
+      ),
+    topics: () =>
+      req<{ topics: { id: string; name: string; chapter: string; subject: string }[] }>(
+        "GET",
+        "/api/content/topics",
+      ),
+    approve: (id: string, b: { answerKey?: string; topicId?: string }) =>
+      req<{ questionId: string }>("POST", `/api/content/candidates/${id}/approve`, b),
+    reject: (id: string) => req("POST", `/api/content/candidates/${id}/reject`, {}),
+    changes: () => req<{ changes: RadarChange[] }>("GET", "/api/content/changes"),
+    seen: (id: string) => req("POST", `/api/content/changes/${id}/seen`, {}),
+    events: (failed: boolean) =>
+      req<{ events: AcqEvent[] }>("GET", `/api/content/events?failed=${failed}`),
+  },
 };
+
+// ---- Content engine types (mirror backend/src/modules/acquisition.ts) ----
+export interface ContentOverview {
+  examId: string;
+  profileError: string | null;
+  running: { kind: string; startedAt: string; log: string[] } | null;
+  searchProviders: string[];
+  sourceStates: Record<string, number>;
+  newChanges: number;
+  runs: {
+    id: string;
+    kind: string;
+    status: string;
+    startedAt: string;
+    finishedAt: string | null;
+    stats: Record<string, number> | null;
+    message: string | null;
+  }[];
+  coverage: {
+    topicCount: number;
+    topicsWithNone: number;
+    topicsWithFew: number;
+    topics: {
+      topicId: string;
+      topicName: string;
+      subjectName: string;
+      real: number;
+      ai: number;
+      pyq: number;
+      pending: number;
+    }[];
+    byClass: Partial<Record<ProvenanceClass, number>>;
+    years: { year: number | null; n: number }[];
+    candidates: {
+      total: number;
+      duplicates: number;
+      noAnswer: number;
+      noTopic: number;
+      disputed: number;
+      pending: number;
+    };
+    duplicateRate: number;
+    sourcesWithQuestions: Record<string, number>;
+  };
+}
+
+export interface AcqSource {
+  id: string;
+  canonicalUrl: string;
+  domain: string;
+  publisher: string | null;
+  sourceType: string;
+  contentKind: string | null;
+  title: string | null;
+  year: number | null;
+  state: string;
+  relevance: number;
+  extractionMethod: string | null;
+  pageCount: number | null;
+  questionsFound: number | null;
+  lastCheckedAt: string | null;
+  fetchedAt: string | null;
+  monitor: boolean;
+  lastError: string | null;
+  discoveredFrom: string | null;
+  discoveryQuery: string | null;
+}
+
+export interface Candidate {
+  id: string;
+  stem: string;
+  options: { key: string; text: string }[];
+  answerKey: string | null;
+  answerEvidence: string | null;
+  explanation: string | null;
+  subjectId: string | null;
+  topicId: string | null;
+  topicName: string | null;
+  topicScore: number | null;
+  provenanceClass: ProvenanceClass;
+  year: number | null;
+  page: number | null;
+  questionNumber: string | null;
+  corroborations: number;
+  variants: { url: string; answerKey: string | null }[];
+  parseWarnings: string[];
+  state: string;
+  sourceUrl: string;
+  sourceTitle: string | null;
+  publisher: string | null;
+  sourceType: string;
+}
+
+export interface RadarChange {
+  id: string;
+  detectedAt: string;
+  summary: string;
+  addedLinks: { text: string; url: string }[];
+  removedLinks: { text: string; url: string }[];
+  status: "new" | "seen";
+  url: string;
+  title: string | null;
+}
+
+export interface AcqEvent {
+  id: string;
+  stage: string;
+  target: string;
+  method: string | null;
+  httpStatus: number | null;
+  ok: boolean;
+  message: string | null;
+  at: string;
+}

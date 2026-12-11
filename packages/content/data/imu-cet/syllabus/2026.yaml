@@ -112,8 +112,7 @@ subjects:
         topics:
           - {
               id: phy-reflection-refraction,
-              name: Mirrors,
-              lenses and refraction,
+              name: "Mirrors, lenses and refraction",
               summary: "Mirror and lens formulae, total internal reflection, prisms.",
             }
           - {
@@ -266,8 +265,7 @@ subjects:
         topics:
           - {
               id: chem-carbs-proteins,
-              name: Carbohydrates,
-              proteins and vitamins,
+              name: "Carbohydrates, proteins and vitamins",
               summary: "Classification of sugars, amino acids, vitamins and their deficiencies.",
             }
       - id: chem-polymers
@@ -283,8 +281,7 @@ subjects:
         topics:
           - {
               id: chem-drugs-detergents,
-              name: Drugs,
-              food chemicals and detergents,
+              name: "Drugs, food chemicals and detergents",
               summary: "Analgesics, antiseptics, preservatives, soaps vs detergents.",
             }
 
@@ -336,8 +333,7 @@ subjects:
         topics:
           - {
               id: math-maxima-minima,
-              name: Maxima,
-              minima and rates of change,
+              name: "Maxima, minima and rates of change",
               summary: "Increasing and decreasing functions, tangents, extrema.",
             }
       - id: math-integrals
@@ -489,13 +485,11 @@ subjects:
           - { id: apt-time-work, name: Time and work, summary: "Work rates, pipes and cisterns." }
           - {
               id: apt-time-distance,
-              name: Time,
-              speed and distance,
+              name: "Time, speed and distance",
               summary: "Relative speed, trains, boats and streams.",
             }
           - {
               id: apt-ratio-mixture,
-              name: Ratio,
-              percentage and mixtures,
+              name: "Ratio, percentage and mixtures",
               summary: "Ratios, percentages, mixture and alligation.",
             }
