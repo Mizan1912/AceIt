@@ -1,0 +1,103 @@
+/**
+ * Acquisition profiles: what to look for, per exam. Profiles live next to the
+ * exam content (packages/content/data/<exam>/acquisition.yaml) so changing or
+ * adding an exam means adding a profile, not changing code.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DEFAULT_CONTENT_DIR } from "@studyos/content";
+import { ACQ_CONTENT_KINDS } from "@studyos/shared";
+import { parse } from "yaml";
+import { z } from "zod";
+
+export const profileSchema = z.object({
+  examId: z.string().min(1),
+  names: z.array(z.string().min(1)).min(1),
+  officialDomains: z.array(z.string().min(1)),
+  seeds: z
+    .array(
+      z.object({
+        url: z.url(),
+        kind: z.enum(ACQ_CONTENT_KINDS).default("listing"),
+        monitor: z.boolean().default(false),
+      }),
+    )
+    .default([]),
+  searchQueries: z.array(z.string().min(1)).default([]),
+  years: z.array(z.number().int()).default([]),
+  relevanceKeywords: z
+    .object({
+      strong: z.array(z.string()).default([]),
+      medium: z.array(z.string()).default([]),
+      weak: z.array(z.string()).default([]),
+    })
+    .default({ strong: [], medium: [], weak: [] }),
+  knownThirdParty: z.array(z.object({ domain: z.string(), publisher: z.string() })).default([]),
+  blockedDomains: z.array(z.string()).default([]),
+  limits: z
+    .object({
+      maxSources: z.number().int().positive().default(400),
+      maxDepth: z.number().int().min(0).default(2),
+      perDomainDelayMs: z.number().int().min(500).default(2500),
+    })
+    .default({ maxSources: 400, maxDepth: 2, perDomainDelayMs: 2500 }),
+});
+export type AcquisitionProfile = z.infer<typeof profileSchema>;
+
+export const profilePath = (examId: string, dir = DEFAULT_CONTENT_DIR) =>
+  join(dir, examId, "acquisition.yaml");
+
+export function loadProfile(examId: string, dir = DEFAULT_CONTENT_DIR): AcquisitionProfile {
+  const file = profilePath(examId, dir);
+  if (!existsSync(file)) {
+    throw new Error(
+      `No acquisition profile for "${examId}" at ${file}. Draft one with: pnpm acquire profile --exam ${examId} --name "<exam name>"`,
+    );
+  }
+  return profileSchema.parse(parse(readFileSync(file, "utf8")));
+}
+
+/** Expand {exam}, {year} and {subject} in the profile's query templates. */
+export function expandQueries(p: AcquisitionProfile, subjects: string[]): string[] {
+  const out = new Set<string>();
+  const exam = p.names[0]!;
+  for (const tpl of p.searchQueries) {
+    const years: (number | null)[] = tpl.includes("{year}") ? p.years : [null];
+    const subs: (string | null)[] = tpl.includes("{subject}") ? subjects : [null];
+    for (const y of years)
+      for (const s of subs) {
+        out.add(
+          tpl
+            .replaceAll("{exam}", exam)
+            .replaceAll("{year}", y == null ? "" : String(y))
+            .replaceAll("{subject}", s ?? "")
+            .replace(/\s+/g, " ")
+            .trim(),
+        );
+      }
+  }
+  return [...out];
+}
+
+export const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+};
+
+const domainMatches = (host: string, domain: string) =>
+  host === domain || host.endsWith("." + domain.replace(/^www\./, ""));
+
+export const isOfficial = (p: AcquisitionProfile, url: string) =>
+  p.officialDomains.some((d) => domainMatches(hostOf(url), d.replace(/^www\./, "")));
+
+export const isBlocked = (p: AcquisitionProfile, url: string) =>
+  p.blockedDomains.some((d) => domainMatches(hostOf(url), d));
+
+export const publisherFor = (p: AcquisitionProfile, url: string) => {
+  const host = hostOf(url);
+  if (isOfficial(p, url)) return p.names.at(-1) ?? host;
+  return p.knownThirdParty.find((k) => domainMatches(host, k.domain))?.publisher ?? host;
+};

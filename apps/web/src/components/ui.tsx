@@ -66,7 +66,12 @@ export function Pill({
 
 export function ProvenanceBadge({ cls }: { cls: ProvenanceClass }) {
   const info = PROVENANCE_INFO[cls];
-  const tone = cls === "actual_pyq" ? "ok" : cls === "ai_generated" ? "warn" : "info";
+  const tone =
+    cls === "actual_pyq" || cls === "third_party_pyq_corroborated"
+      ? "ok"
+      : cls === "ai_generated" || cls === "memory_based" || cls === "third_party_pyq"
+        ? "warn"
+        : "info";
   return (
     <span title={info.description}>
       <Pill tone={tone}>{info.label}</Pill>

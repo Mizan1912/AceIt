@@ -17,7 +17,8 @@
     "db:migrate": "pnpm --filter @studyos/backend db:migrate",
     "db:seed": "pnpm --filter @studyos/backend db:seed",
     "content:validate": "pnpm --filter @studyos/content validate",
-    "setup": "pnpm db:up && pnpm db:migrate && pnpm db:seed"
+    "setup": "pnpm db:up && pnpm db:migrate && pnpm db:seed",
+    "acquire": "pnpm --filter @studyos/backend acquire"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

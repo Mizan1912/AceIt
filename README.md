@@ -7,7 +7,7 @@ This repository holds **milestones 1 and 2** of the plan:
 - **M1 Foundation:** monorepo, Postgres, versioned exam content with a validator, exam and syllabus screens where every fact shows its source and year.
 - **M2 Study loop:** question bank with provenance labels, a deterministic scoring engine, topic practice, timed mock tests with autosave and review, a mistake notebook, attempt history and a dashboard.
 
-Not built yet: focus timer and planner, backup and export (M3), and everything with AI (M4 onwards). No feature needs AI or an upload.
+Also built: the **content acquisition engine** (see below). Not built yet: focus timer and planner, backup and export (M3), and everything with AI (M4 onwards). No feature needs AI or an upload.
 
 ## Run it
 
@@ -21,6 +21,29 @@ pnpm dev        # API on :3001, web app on http://localhost:5173
 ```
 
 Other commands: `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm content:validate`, `pnpm build`. Backend tests need Postgres (`pnpm db:up`); set `TEST_DATABASE_URL` if you use a different database.
+
+## Content engine (PRD v1.1)
+
+StudyOS finds its own exam content on the web instead of waiting for uploads. It is exam-agnostic: each exam has a profile (`packages/content/data/<exam>/acquisition.yaml`) with the official site, seed pages, search queries and keywords.
+
+```bash
+pnpm acquire run                 # discover, fetch, read PDFs (OCR for scans), parse questions, label, de-duplicate, store
+pnpm acquire add <url> [<url>]   # register pages you found yourself; the next run fetches them and follows their links
+pnpm acquire import <file.pdf|url>   # a paper you downloaded yourself (use this for sign-in or bot-protected sites)
+pnpm acquire radar               # check official pages for new or changed notices
+pnpm acquire status              # counts, coverage gaps, recent failures
+pnpm acquire profile --exam jee-main --name "JEE Main"   # draft a profile for a new exam
+```
+
+The same things are on the **Content** screen of the app (coverage, review queue, sources, Exam Radar, activity log). Exam Radar also runs by itself every 12 hours while the app is open (`STUDYOS_RADAR_HOURS`).
+
+How it behaves:
+
+- **Labels are never upgraded silently.** Official model papers are "Official model paper", third-party past papers are "Third-party PYQ (unverified)" or "Memory-based", and only a question seen on two or more independent sites becomes "Third-party PYQ (corroborated)". AI-written questions stay "AI-generated" and are never counted as past-year questions.
+- **No invented answers.** A question with no answer in its source waits in the review queue until you set one.
+- **Public pages only.** It respects robots.txt, waits between requests to one site, retries politely, and reports (does not bypass) logins, paywalls, CAPTCHAs and bot checks. Those pages show as "blocked" in the Sources tab; download the file yourself and use `pnpm acquire import`.
+- **Everything is logged.** Each fetch, parse and failure is recorded with its reason, so "nothing found" always comes with what was tried. Snapshots of fetched files are kept in `storage/` (git-ignored, private).
+- **Web search** needs a free key in `.env` (Brave Search or Google Programmable Search, or your own SearXNG). Search engines forbid scraping their result pages, so the engine does not.
 
 ## Layout
 

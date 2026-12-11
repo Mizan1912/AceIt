@@ -1,0 +1,835 @@
+/**
+ * The acquisition pipeline (PRD v1.1 U2):
+ *   discover -> fetch -> extract/OCR -> classify -> parse -> topic-map ->
+ *   de-duplicate/corroborate -> label -> store -> (review) -> question bank
+ *
+ * Every step is logged to acq_events so failures are visible (U9). Raw
+ * snapshots are kept on disk under storage/acquired/<exam>/ for re-parsing.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { and, asc, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import type { AcqSourceState, ProvenanceClass } from "@studyos/shared";
+import type { Db } from "../db/client";
+import {
+  acqEvents,
+  acqQuestions,
+  acqRuns,
+  acqSources,
+  chapters,
+  questionProvenance,
+  questions,
+  subjects,
+  topics,
+} from "../db/schema";
+import {
+  contentKindFor,
+  provenanceFor,
+  relevance,
+  sessionFrom,
+  sourceTypeFor,
+  yearFrom,
+} from "./classify";
+import { canonicalUrl, fingerprint, jaccard, NEAR_DUPLICATE, sha256, shingles } from "./dedupe";
+import { closeOcr, extract, type Extracted } from "./extract";
+import { PoliteFetcher, renderWithBrowser, type FetchOutcome } from "./http";
+import { parseQuestions, sectionMatcherFor } from "./parse-questions";
+import {
+  expandQueries,
+  hostOf,
+  isBlocked,
+  isOfficial,
+  loadProfile,
+  publisherFor,
+  type AcquisitionProfile,
+} from "./profile";
+import { search, searchProviders } from "./search";
+import { TopicMapper, type TopicRef } from "./topics";
+
+export const STORAGE_DIR =
+  process.env.STUDYOS_STORAGE_DIR ?? fileURLToPath(new URL("../../../storage", import.meta.url));
+
+/** Below this topic-match score a question waits for review instead of joining the bank. */
+export const AUTO_APPROVE_MIN_TOPIC_SCORE = 30;
+
+export interface RunOptions {
+  examId: string;
+  /** Pages to fetch in this run. */
+  maxFetches?: number;
+  /** Search queries to send in this run (0 disables search). */
+  maxQueries?: number;
+  /** Put questions that have a source answer and a topic straight into the bank (labelled, unverified). */
+  autoApprove?: boolean;
+  log?: (msg: string) => void;
+  fetcher?: PoliteFetcher;
+  /** Use this profile instead of the exam's acquisition.yaml (tests). */
+  profile?: AcquisitionProfile;
+}
+
+export interface RunStats {
+  queries: number;
+  discovered: number;
+  fetched: number;
+  failed: number;
+  blocked: number;
+  questionsFound: number;
+  duplicates: number;
+  autoApproved: number;
+  [k: string]: number;
+}
+
+const SUBJECT_ALIASES: Record<string, string[]> = {
+  mathematics: ["Maths", "Math", "Mathematics"],
+  "general-aptitude": ["Aptitude", "General Aptitude", "Reasoning", "Logical Reasoning"],
+  "general-knowledge": ["GK", "General Knowledge", "General Awareness"],
+  english: ["English", "English Language"],
+};
+
+async function loadTopics(
+  db: Db,
+): Promise<{ refs: TopicRef[]; subjects: { id: string; name: string }[] }> {
+  const rows = await db
+    .select({
+      id: topics.id,
+      name: topics.name,
+      summary: topics.summary,
+      chapterName: chapters.name,
+      subjectId: subjects.id,
+      subjectName: subjects.name,
+    })
+    .from(topics)
+    .innerJoin(chapters, eq(chapters.id, topics.chapterId))
+    .innerJoin(subjects, eq(subjects.id, chapters.subjectId));
+  const subs = new Map(rows.map((r) => [r.subjectId, r.subjectName]));
+  return { refs: rows, subjects: [...subs].map(([id, name]) => ({ id, name })) };
+}
+
+export class Pipeline {
+  readonly profile: AcquisitionProfile;
+  private fetcher: PoliteFetcher;
+  private log: (m: string) => void;
+  private runId: string | null = null;
+  private mapper!: TopicMapper;
+  private sectionOf!: ReturnType<typeof sectionMatcherFor>;
+  private subjectNames: string[] = [];
+  private shingleCache: { id: string; subjectId: string | null; sh: Set<string> }[] | null = null;
+  stats: RunStats = {
+    queries: 0,
+    discovered: 0,
+    fetched: 0,
+    failed: 0,
+    blocked: 0,
+    questionsFound: 0,
+    duplicates: 0,
+    autoApproved: 0,
+  };
+
+  constructor(
+    private db: Db,
+    private opts: RunOptions,
+  ) {
+    this.profile = opts.profile ?? loadProfile(opts.examId);
+    this.fetcher =
+      opts.fetcher ?? new PoliteFetcher({ perDomainDelayMs: this.profile.limits.perDomainDelayMs });
+    this.log = opts.log ?? ((m) => console.log(m));
+  }
+
+  get examId() {
+    return this.opts.examId;
+  }
+
+  async init() {
+    const { refs, subjects: subs } = await loadTopics(this.db);
+    this.mapper = new TopicMapper(refs);
+    this.subjectNames = subs.map((s) => s.name);
+    this.sectionOf = sectionMatcherFor(subs.map((s) => ({ ...s, aliases: SUBJECT_ALIASES[s.id] })));
+  }
+
+  private async event(
+    stage: string,
+    target: string,
+    ok: boolean,
+    extra: { sourceId?: string; method?: string; httpStatus?: number; message?: string } = {},
+  ) {
+    await this.db.insert(acqEvents).values({
+      examId: this.examId,
+      runId: this.runId,
+      stage,
+      target: target.slice(0, 2000),
+      ok,
+      sourceId: extra.sourceId ?? null,
+      method: extra.method ?? null,
+      httpStatus: extra.httpStatus ?? null,
+      message: extra.message?.slice(0, 2000) ?? null,
+    });
+  }
+
+  /** Register a URL as a source if it is new. Returns true when it was added. */
+  async addSource(
+    rawUrl: string,
+    info: {
+      title?: string;
+      discoveredFrom?: string;
+      query?: string;
+      relevance: number;
+      depth: number;
+      monitor?: boolean;
+      kind?: string;
+    },
+  ): Promise<boolean> {
+    let url: string;
+    try {
+      url = canonicalUrl(rawUrl);
+    } catch {
+      return false;
+    }
+    if (!/^https?:/.test(url) || isBlocked(this.profile, url)) return false;
+    const title = info.title ?? null;
+    const sourceType = sourceTypeFor(this.profile, url);
+    const res = await this.db
+      .insert(acqSources)
+      .values({
+        examId: this.examId,
+        canonicalUrl: url,
+        discoveredFrom: info.discoveredFrom ?? null,
+        discoveryQuery: info.query ?? null,
+        domain: hostOf(url),
+        publisher: publisherFor(this.profile, url),
+        sourceType,
+        contentKind: contentKindFor(title ?? "", url),
+        title,
+        year: yearFrom(`${title ?? ""} ${url}`),
+        relevance: info.relevance,
+        depth: info.depth,
+        monitor: info.monitor ?? false,
+      })
+      .onConflictDoNothing()
+      .returning({ id: acqSources.id });
+    if (res.length) {
+      this.stats.discovered++;
+      return true;
+    }
+    if (info.monitor) {
+      await this.db
+        .update(acqSources)
+        .set({ monitor: true })
+        .where(and(eq(acqSources.examId, this.examId), eq(acqSources.canonicalUrl, url)));
+    }
+    return false;
+  }
+
+  async addSeeds() {
+    for (const s of this.profile.seeds) {
+      await this.addSource(s.url, { relevance: 100, depth: 0, monitor: s.monitor, kind: s.kind });
+    }
+  }
+
+  async discoverBySearch(maxQueries: number) {
+    if (maxQueries <= 0) return;
+    const providers = searchProviders();
+    // Rotate through queries across runs so every run covers new ground.
+    const all = expandQueries(this.profile, this.subjectNames);
+    const done = await this.db
+      .selectDistinct({ q: acqEvents.target })
+      .from(acqEvents)
+      .where(
+        and(
+          eq(acqEvents.examId, this.examId),
+          eq(acqEvents.stage, "search"),
+          eq(acqEvents.ok, true),
+        ),
+      );
+    const doneSet = new Set(done.map((d) => d.q));
+    const todo = [
+      ...all.filter((q) => !doneSet.has(q)),
+      ...all.filter((q) => doneSet.has(q)),
+    ].slice(0, maxQueries);
+    for (const q of todo) {
+      const r = await search(providers, q);
+      this.stats.queries++;
+      if (!r.provider) {
+        await this.event("search", q, false, {
+          message: r.errors.join("; ") || "No search provider configured",
+        });
+        this.log(`  search failed: ${q} (${r.errors.join("; ")})`);
+        continue;
+      }
+      let added = 0;
+      for (const h of r.hits) {
+        const rel = relevance(this.profile, `${h.title} ${h.snippet}`, h.url);
+        if (rel < 40) continue;
+        if (await this.addSource(h.url, { title: h.title, query: q, relevance: rel, depth: 1 }))
+          added++;
+      }
+      await this.event("search", q, true, {
+        method: r.provider,
+        message: `${r.hits.length} results, ${added} new sources`,
+      });
+      this.log(`  search "${q}": ${r.hits.length} results, ${added} new`);
+    }
+  }
+
+  /** Read sitemaps of official domains for relevant pages. */
+  async discoverFromSitemaps() {
+    for (const d of this.profile.officialDomains) {
+      const url = `https://${d}/sitemap.xml`;
+      const res = await this.fetcher.get(url);
+      if (!res.ok) {
+        await this.event("sitemap", url, false, { message: res.message, httpStatus: res.status });
+        continue;
+      }
+      const locs = [...res.body.toString("utf8").matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map(
+        (m) => m[1]!,
+      );
+      let added = 0;
+      for (const loc of locs.slice(0, 5000)) {
+        const rel = relevance(this.profile, "", loc);
+        if (
+          rel >= 35 &&
+          (await this.addSource(loc, { relevance: rel, depth: 1, discoveredFrom: url }))
+        )
+          added++;
+      }
+      await this.event("sitemap", url, true, {
+        message: `${locs.length} URLs, ${added} new sources`,
+      });
+    }
+  }
+
+  private saveSnapshot(body: Buffer, ext: string) {
+    const hash = sha256(body);
+    const dir = join(STORAGE_DIR, "acquired", this.examId);
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, `${hash.slice(0, 40)}.${ext}`);
+    writeFileSync(path, body);
+    return { hash, path };
+  }
+
+  private async setSource(id: string, set: Partial<typeof acqSources.$inferInsert>) {
+    await this.db.update(acqSources).set(set).where(eq(acqSources.id, id));
+  }
+
+  private lock: Promise<unknown> = Promise.resolve();
+  /** Run fn after every earlier locked step: fetching is parallel, storing is one at a time. */
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.lock.then(fn, fn);
+    this.lock = next.catch(() => undefined);
+    return next;
+  }
+
+  /** Fetch, extract and parse one source. */
+  async processSource(src: typeof acqSources.$inferSelect) {
+    const now = new Date();
+    const res: FetchOutcome = await this.fetcher.get(src.canonicalUrl);
+    if (res.ok) {
+      const ok = res;
+      return this.exclusive(() => this.storeFetched(src, ok, now));
+    }
+    return this.exclusive(() =>
+      this.storeFailure(src, res as Extract<FetchOutcome, { ok: false }>, now),
+    );
+  }
+
+  private async storeFailure(
+    src: typeof acqSources.$inferSelect,
+    res: Extract<FetchOutcome, { ok: false }>,
+    now: Date,
+  ) {
+    this.stats[res.reason === "blocked" || res.reason === "robots" ? "blocked" : "failed"]++;
+    const state: AcqSourceState =
+      res.reason === "blocked" || res.reason === "robots" ? "blocked" : "fetch_failed";
+    await this.setSource(src.id, {
+      state,
+      httpStatus: res.status ?? null,
+      lastCheckedAt: now,
+      retryCount: src.retryCount + 1,
+      lastError: `${res.reason}: ${res.message}`,
+    });
+    await this.event("fetch", src.canonicalUrl, false, {
+      sourceId: src.id,
+      method: res.method,
+      httpStatus: res.status,
+      message: res.message,
+    });
+    this.log(`  x ${src.canonicalUrl} (${res.reason}: ${res.message})`);
+  }
+
+  private async storeFetched(
+    src: typeof acqSources.$inferSelect,
+    fetched: Extract<FetchOutcome, { ok: true }>,
+    now: Date,
+  ) {
+    let res: FetchOutcome = fetched;
+    let ex: Extracted = await extract(res.body, res.contentType, res.finalUrl);
+    // JavaScript-built page: little text but lots of script. Try a real browser.
+    if (
+      ex.method === "html" &&
+      (ex.pages[0]?.length ?? 0) < 400 &&
+      /<script/i.test(res.body.toString("utf8"))
+    ) {
+      const rendered = await renderWithBrowser(src.canonicalUrl);
+      if (rendered?.ok) {
+        const ex2 = await extract(rendered.body, rendered.contentType, rendered.finalUrl);
+        if ((ex2.pages[0]?.length ?? 0) > (ex.pages[0]?.length ?? 0)) {
+          ex = ex2;
+          res = rendered;
+        }
+      }
+    }
+    this.stats.fetched++;
+    const isPdfDoc = ex.method.startsWith("pdf");
+    const snap = this.saveSnapshot(res.body, isPdfDoc ? "pdf" : "html");
+    const text = ex.pages.join("\n");
+    const title = src.title || ex.title || null;
+
+    // Same bytes as another source (mirror or copy): record and stop.
+    const [twin] = await this.db
+      .select({ id: acqSources.id, url: acqSources.canonicalUrl })
+      .from(acqSources)
+      .where(
+        and(
+          eq(acqSources.examId, this.examId),
+          eq(acqSources.contentHash, snap.hash),
+          ne(acqSources.id, src.id),
+        ),
+      )
+      .limit(1);
+
+    // Title and URL say what a document is; the body is only a fallback (a paper often contains its own answer key).
+    const byTitle = contentKindFor(title ?? "", res.finalUrl);
+    const kind = byTitle !== "other" ? byTitle : contentKindFor(text.slice(0, 1500), res.finalUrl);
+    const pageRelevance = relevance(
+      this.profile,
+      `${title ?? ""} ${text.slice(0, 5000)}`,
+      res.finalUrl,
+    );
+    await this.setSource(src.id, {
+      fetchedAt: now,
+      lastCheckedAt: now,
+      httpStatus: res.status,
+      contentHash: snap.hash,
+      snapshotPath: snap.path,
+      mimeType: res.contentType.split(";")[0] ?? null,
+      extractionMethod: res.method === "browser" ? `browser+${ex.method}` : ex.method,
+      pageCount: ex.pages.length,
+      textChars: text.length,
+      title,
+      contentKind: kind,
+      year: src.year ?? yearFrom(`${title ?? ""} ${res.finalUrl}`) ?? yearFrom(text.slice(0, 600)),
+      session: sessionFrom(`${title ?? ""} ${text.slice(0, 600)}`),
+      relevance: Math.max(src.relevance, pageRelevance),
+      lastError: ex.warnings.length ? ex.warnings.join(" ") : null,
+      state: twin ? "duplicate" : "extracted",
+    });
+    await this.event("fetch", src.canonicalUrl, true, {
+      sourceId: src.id,
+      method: `${res.method}/${ex.method}`,
+      httpStatus: res.status,
+      message: `${ex.pages.length} page(s), ${text.length} chars${twin ? `; same file as ${twin.url}` : ""}`,
+    });
+    this.log(`  ok ${src.canonicalUrl} [${ex.method}, ${text.length} chars]`);
+    if (twin) return;
+
+    // Follow links from HTML pages (U2: links found on already-relevant pages).
+    if (!isPdfDoc && src.depth < this.profile.limits.maxDepth) {
+      const official = isOfficial(this.profile, res.finalUrl);
+      for (const l of ex.links) {
+        if (isBlocked(this.profile, l.url)) continue;
+        const rel = relevance(this.profile, l.text, l.url);
+        const linkOfficial = isOfficial(this.profile, l.url);
+        // On official pages follow every document and notice link; elsewhere only relevant ones.
+        const keep =
+          (official && linkOfficial && (/\.pdf($|\?)/i.test(l.url) || rel >= 20)) ||
+          (official && !linkOfficial && rel >= 55) ||
+          (!official && rel >= 55);
+        if (!keep) continue;
+        await this.addSource(l.url, {
+          title: l.text || undefined,
+          discoveredFrom: src.canonicalUrl,
+          relevance: rel,
+          depth: src.depth + 1,
+        });
+      }
+    }
+
+    // Parse questions out of anything that looks like a paper.
+    const found = await this.parseSource(src.id, ex.pages, {
+      sourceType: src.sourceType,
+      title: title ?? "",
+      url: res.finalUrl,
+      year: src.year ?? yearFrom(`${title ?? ""} ${res.finalUrl}`),
+      session: sessionFrom(`${title ?? ""} ${text.slice(0, 600)}`),
+    });
+    await this.setSource(src.id, {
+      questionsFound: found,
+      state:
+        found > 0 ? "parsed" : pageRelevance < 20 && src.depth > 0 ? "irrelevant" : "extracted",
+    });
+  }
+
+  /** Parse questions from extracted pages and store them as candidates. Returns how many were found. */
+  async parseSource(
+    sourceId: string,
+    pages: string[],
+    meta: {
+      sourceType: string;
+      title: string;
+      url: string;
+      year: number | null;
+      session: string | null;
+    },
+  ): Promise<number> {
+    const parsed = parseQuestions(pages, this.sectionOf);
+    if (!parsed.questions.length) return 0;
+    const cls = provenanceFor(meta.sourceType as never, meta.title, meta.url, pages.join("\n"));
+    await this.loadShingles();
+    let n = 0;
+    for (const q of parsed.questions) {
+      const fp = fingerprint(q.stem, q.options);
+      const map = this.mapper.map(`${q.stem} ${q.options.map((o) => o.text).join(" ")}`, q.section);
+      const sh = shingles(`${q.stem} ${q.options.map((o) => o.text).join(" ")}`);
+      // Already stored from this very source (a re-parse): skip.
+      const [same] = await this.db
+        .select({ id: acqQuestions.id })
+        .from(acqQuestions)
+        .where(and(eq(acqQuestions.sourceId, sourceId), eq(acqQuestions.fingerprint, fp)))
+        .limit(1);
+      if (same) continue;
+      const dupOf = await this.findDuplicate(fp, sh, map.subjectId);
+      const [row] = await this.db
+        .insert(acqQuestions)
+        .values({
+          examId: this.examId,
+          sourceId,
+          page: q.page,
+          questionNumber: q.number,
+          sectionHeading: q.section,
+          stem: q.stem,
+          options: q.options,
+          answerKey: q.answerKey,
+          answerEvidence: q.answerEvidence,
+          explanation: q.explanation,
+          subjectId: map.subjectId,
+          topicId: map.topicId,
+          topicScore: map.score,
+          provenanceClass: cls,
+          year: meta.year,
+          session: meta.session,
+          fingerprint: fp,
+          duplicateOf: dupOf?.id ?? null,
+          state: dupOf ? "duplicate" : "pending_review",
+          parseWarnings: q.warnings,
+        })
+        .returning({ id: acqQuestions.id });
+      n++;
+      this.stats.questionsFound++;
+      if (dupOf) {
+        this.stats.duplicates++;
+        await this.corroborate(dupOf.id, sourceId, meta.url, q.stem, q.answerKey);
+      } else {
+        this.shingleCache!.push({ id: row!.id, subjectId: map.subjectId, sh });
+        if (
+          this.opts.autoApprove &&
+          q.answerKey &&
+          map.topicId &&
+          map.score >= AUTO_APPROVE_MIN_TOPIC_SCORE
+        ) {
+          await approveCandidate(this.db, row!.id, { verified: false });
+          this.stats.autoApproved++;
+        }
+      }
+    }
+    await this.event("parse", meta.url, true, {
+      sourceId,
+      message: `${parsed.questions.length} questions (${parsed.questions.filter((q) => q.answerKey).length} with answers), label ${cls}`,
+    });
+    return n;
+  }
+
+  private async loadShingles() {
+    if (this.shingleCache) return;
+    const rows = await this.db
+      .select({
+        id: acqQuestions.id,
+        subjectId: acqQuestions.subjectId,
+        stem: acqQuestions.stem,
+        options: acqQuestions.options,
+      })
+      .from(acqQuestions)
+      .where(and(eq(acqQuestions.examId, this.examId), ne(acqQuestions.state, "duplicate")));
+    this.shingleCache = rows.map((r) => ({
+      id: r.id,
+      subjectId: r.subjectId,
+      sh: shingles(`${r.stem} ${r.options.map((o) => o.text).join(" ")}`),
+    }));
+  }
+
+  private async findDuplicate(fp: string, sh: Set<string>, subjectId: string | null) {
+    const [exact] = await this.db
+      .select({ id: acqQuestions.id })
+      .from(acqQuestions)
+      .where(
+        and(
+          eq(acqQuestions.examId, this.examId),
+          eq(acqQuestions.fingerprint, fp),
+          ne(acqQuestions.state, "duplicate"),
+        ),
+      )
+      .limit(1);
+    if (exact) return exact;
+    for (const c of this.shingleCache ?? []) {
+      if (subjectId && c.subjectId && c.subjectId !== subjectId) continue;
+      if (jaccard(sh, c.sh) >= NEAR_DUPLICATE) return { id: c.id };
+    }
+    return null;
+  }
+
+  /** Record that another source carries the same question; upgrade or dispute as needed (U3). */
+  private async corroborate(
+    id: string,
+    sourceId: string,
+    url: string,
+    stem: string,
+    answer: string | null,
+  ) {
+    const [orig] = await this.db
+      .select({
+        q: acqQuestions,
+        domain: acqSources.domain,
+      })
+      .from(acqQuestions)
+      .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
+      .where(eq(acqQuestions.id, id));
+    if (!orig) return;
+    const domains = new Set([
+      orig.domain,
+      ...orig.q.variants.map((v) => hostOf(v.url)),
+      hostOf(url),
+    ]);
+    const variants = [...orig.q.variants, { sourceId, url, stem, answerKey: answer }];
+    const answers = new Set(
+      [orig.q.answerKey, ...variants.map((v) => v.answerKey)].filter(Boolean),
+    );
+    let cls: ProvenanceClass = orig.q.provenanceClass;
+    if (cls === "third_party_pyq" && domains.size >= 2) cls = "third_party_pyq_corroborated";
+    const disputed = answers.size > 1;
+    await this.db
+      .update(acqQuestions)
+      .set({
+        variants,
+        corroborations: domains.size,
+        provenanceClass: cls,
+        answerKey: orig.q.answerKey ?? answer,
+        state: disputed && orig.q.state !== "approved" ? "disputed" : orig.q.state,
+      })
+      .where(eq(acqQuestions.id, id));
+    if (orig.q.questionId) {
+      await this.db
+        .update(questions)
+        .set({
+          provenanceClass: cls,
+          ...(disputed ? { verificationStatus: "disputed" as const } : {}),
+        })
+        .where(eq(questions.id, orig.q.questionId));
+    }
+  }
+
+  /** Fetch and process discovered sources, most relevant first. */
+  async crawl(maxFetches: number) {
+    let done = 0;
+    const tried = new Set<string>(); // a failed page is retried on the next run, not again in this one
+    while (done < maxFetches) {
+      const batch = await this.db
+        .select()
+        .from(acqSources)
+        .where(
+          and(
+            eq(acqSources.examId, this.examId),
+            sql`(${acqSources.state} = 'discovered' or (${acqSources.state} = 'fetch_failed' and ${acqSources.retryCount} < 3))`,
+            tried.size ? notInArray(acqSources.id, [...tried]) : undefined,
+          ),
+        )
+        .orderBy(desc(acqSources.relevance), asc(acqSources.depth), asc(acqSources.firstSeenAt))
+        .limit(Math.min(8, maxFetches - done));
+      if (!batch.length) break;
+      for (const b of batch) tried.add(b.id);
+      // Different domains in parallel; the fetcher serialises each domain.
+      await Promise.all(
+        batch.map((s) =>
+          this.processSource(s).catch(async (e) => {
+            this.stats.failed++;
+            await this.setSource(s.id, {
+              state: "fetch_failed",
+              lastError: (e as Error).message,
+              retryCount: s.retryCount + 1,
+            });
+            await this.event("process", s.canonicalUrl, false, {
+              sourceId: s.id,
+              message: (e as Error).stack ?? String(e),
+            });
+          }),
+        ),
+      );
+      done += batch.length;
+    }
+  }
+
+  async startRun(kind: string) {
+    const [r] = await this.db
+      .insert(acqRuns)
+      .values({ examId: this.examId, kind })
+      .returning({ id: acqRuns.id });
+    this.runId = r!.id;
+    return r!.id;
+  }
+
+  async finishRun(status: "finished" | "failed", message?: string) {
+    if (!this.runId) return;
+    await this.db
+      .update(acqRuns)
+      .set({ status, finishedAt: new Date(), stats: this.stats, message: message ?? null })
+      .where(eq(acqRuns.id, this.runId));
+  }
+}
+
+/** One full acquisition run. */
+export async function runAcquisition(db: Db, opts: RunOptions) {
+  const p = new Pipeline(db, opts);
+  await p.init();
+  await p.startRun("acquire");
+  const log = opts.log ?? console.log;
+  try {
+    log(`Acquisition run for ${opts.examId}`);
+    await p.addSeeds();
+    await p.discoverFromSitemaps();
+    await p.discoverBySearch(opts.maxQueries ?? 12);
+    await p.crawl(opts.maxFetches ?? 60);
+    await p.finishRun("finished");
+  } catch (e) {
+    await p.finishRun("failed", (e as Error).message);
+    throw e;
+  } finally {
+    await closeOcr();
+  }
+  return p.stats;
+}
+
+/** Re-run the parser over stored snapshots (after improving the parser). */
+export async function reparseAll(db: Db, examId: string, log = console.log) {
+  const p = new Pipeline(db, { examId, log });
+  await p.init();
+  await p.startRun("reparse");
+  const rows = await db
+    .select()
+    .from(acqSources)
+    .where(and(eq(acqSources.examId, examId), inArray(acqSources.state, ["extracted", "parsed"])));
+  for (const s of rows) {
+    if (!s.snapshotPath) continue;
+    const body = readFileSync(s.snapshotPath);
+    const ex = await extract(body, s.mimeType ?? "", s.canonicalUrl);
+    const n = await p.parseSource(s.id, ex.pages, {
+      sourceType: s.sourceType,
+      title: s.title ?? "",
+      url: s.canonicalUrl,
+      year: s.year,
+      session: s.session,
+    });
+    if (n) {
+      await db
+        .update(acqSources)
+        .set({
+          state: "parsed",
+          questionsFound: sql`coalesce(${acqSources.questionsFound}, 0) + ${n}`,
+        })
+        .where(eq(acqSources.id, s.id));
+      log(`  ${s.canonicalUrl}: ${n} new questions`);
+    }
+  }
+  await p.finishRun("finished");
+  await closeOcr();
+  return p.stats;
+}
+
+/**
+ * Move a candidate into the question bank. A person approving it marks it
+ * verified; auto-approval keeps it unverified. The provenance label is kept.
+ */
+export async function approveCandidate(
+  db: Db,
+  id: string,
+  edits: { answerKey?: string; topicId?: string; stem?: string; verified: boolean },
+) {
+  const [row] = await db
+    .select({ q: acqQuestions, url: acqSources.canonicalUrl, publisher: acqSources.publisher })
+    .from(acqQuestions)
+    .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
+    .where(eq(acqQuestions.id, id));
+  if (!row) throw new Error("Candidate not found");
+  const q = row.q;
+  const answerKey = edits.answerKey ?? q.answerKey;
+  const topicId = edits.topicId ?? q.topicId;
+  if (!answerKey) throw new Error("An answer is needed before a question can join the bank.");
+  if (!topicId) throw new Error("A topic is needed before a question can join the bank.");
+  if (!q.options.some((o) => o.key === answerKey))
+    throw new Error(`Answer ${answerKey} is not one of the options.`);
+  const qid = q.questionId ?? `acq-${q.id.slice(0, 8)}${q.id.slice(9, 13)}`;
+  const values = {
+    id: qid,
+    examId: q.examId,
+    topicId,
+    type: "single_choice",
+    stem: edits.stem ?? q.stem,
+    options: q.options,
+    answerKey,
+    explanation: q.explanation,
+    difficulty: null,
+    provenanceClass: q.provenanceClass,
+    verificationStatus: (edits.verified ? "verified" : "unverified") as "verified" | "unverified",
+    year: q.year,
+    session: q.session,
+    active: true,
+  };
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(questions)
+      .values(values)
+      .onConflictDoUpdate({ target: questions.id, set: values });
+    const prov = {
+      questionId: qid,
+      sourceIds: [row.url, ...q.variants.map((v) => v.url)],
+      licence: null,
+      author: row.publisher,
+      notes: `Acquired ${q.createdAt.toISOString().slice(0, 10)} from ${row.url}${q.page ? `, page ${q.page}` : ""}${
+        q.questionNumber ? `, Q${q.questionNumber}` : ""
+      }. Answer: ${edits.answerKey ? "set by reviewer" : (q.answerEvidence ?? "unknown")}.`,
+    };
+    await tx
+      .insert(questionProvenance)
+      .values(prov)
+      .onConflictDoUpdate({ target: questionProvenance.questionId, set: prov });
+    await tx
+      .update(acqQuestions)
+      .set({
+        state: "approved",
+        questionId: qid,
+        answerKey,
+        topicId,
+        stem: edits.stem ?? q.stem,
+        reviewedAt: edits.verified ? new Date() : null,
+      })
+      .where(eq(acqQuestions.id, id));
+  });
+  return qid;
+}
+
+export async function rejectCandidate(db: Db, id: string) {
+  const [row] = await db.select().from(acqQuestions).where(eq(acqQuestions.id, id));
+  if (!row) throw new Error("Candidate not found");
+  if (row.questionId)
+    await db.update(questions).set({ active: false }).where(eq(questions.id, row.questionId));
+  await db
+    .update(acqQuestions)
+    .set({ state: "rejected", reviewedAt: new Date() })
+    .where(eq(acqQuestions.id, id));
+}

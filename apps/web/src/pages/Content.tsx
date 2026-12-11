@@ -1,0 +1,641 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  ACQ_SOURCE_TYPE_LABELS,
+  PROVENANCE_INFO,
+  type AcqSourceType,
+  type ProvenanceClass,
+} from "@studyos/shared";
+import {
+  Card,
+  Empty,
+  ErrorNote,
+  Loading,
+  PageTitle,
+  Pill,
+  ProvenanceBadge,
+  Stat,
+  btnPrimary,
+  btnSecondary,
+} from "../components/ui";
+import { api, type Candidate, type ContentOverview } from "../lib/api";
+import { when } from "../lib/format";
+
+const TABS = [
+  { id: "overview", label: "Coverage" },
+  { id: "review", label: "Review queue" },
+  { id: "sources", label: "Sources" },
+  { id: "radar", label: "Exam Radar" },
+  { id: "log", label: "Activity" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+export function ContentPage() {
+  const [tab, setTab] = useState<Tab>("overview");
+  const qc = useQueryClient();
+  const ov = useQuery({
+    queryKey: ["content", "overview"],
+    queryFn: api.content.overview,
+    refetchInterval: (q) => (q.state.data?.running ? 3000 : false),
+  });
+  const run = useMutation({
+    mutationFn: (kind: "acquire" | "radar") => api.content.run(kind),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content"] }),
+  });
+
+  if (ov.error) return <ErrorNote error={ov.error} />;
+  if (!ov.data) return <Loading />;
+  const o = ov.data;
+  const busy = !!o.running || run.isPending;
+
+  return (
+    <>
+      <PageTitle
+        title="Content engine"
+        sub="Finds past papers, model papers, notices and study material on the web, extracts the questions, and keeps track of where each one came from."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <button className={btnSecondary} disabled={busy} onClick={() => run.mutate("radar")}>
+              Check official pages
+            </button>
+            <button className={btnPrimary} disabled={busy} onClick={() => run.mutate("acquire")}>
+              {o.running ? "Running…" : "Find more content"}
+            </button>
+          </div>
+        }
+      />
+      {o.profileError && (
+        <Card className="mb-4">
+          <p className="text-sm text-bad">{o.profileError}</p>
+        </Card>
+      )}
+      {run.error && (
+        <div className="mb-4">
+          <ErrorNote error={run.error} />
+        </div>
+      )}
+      {o.running && (
+        <Card className="mb-4">
+          <p className="text-sm font-medium">
+            {o.running.kind === "radar" ? "Checking official pages" : "Finding content"} since{" "}
+            {when(o.running.startedAt)}
+          </p>
+          <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-muted">
+            {o.running.log.join("\n") || "Starting…"}
+          </pre>
+        </Card>
+      )}
+
+      <div role="tablist" className="mb-4 flex flex-wrap gap-2">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`rounded-md border px-3 py-1.5 text-sm ${
+              tab === t.id ? "border-brand bg-blue-50 text-brand" : "border-line bg-surface"
+            }`}
+          >
+            {t.label}
+            {t.id === "review" &&
+              o.coverage.candidates.pending + o.coverage.candidates.disputed > 0 && (
+                <span className="ml-1 text-muted">
+                  ({o.coverage.candidates.pending + o.coverage.candidates.disputed})
+                </span>
+              )}
+            {t.id === "radar" && o.newChanges > 0 && (
+              <span className="ml-1 text-bad">({o.newChanges} new)</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {tab === "overview" && <Overview o={o} />}
+      {tab === "review" && <Review />}
+      {tab === "sources" && <Sources />}
+      {tab === "radar" && <Radar />}
+      {tab === "log" && <Log />}
+    </>
+  );
+}
+
+function Overview({ o }: { o: ContentOverview }) {
+  const c = o.coverage;
+  const real = Object.entries(c.byClass)
+    .filter(([k]) => k !== "ai_generated")
+    .reduce((n, [, v]) => n + (v ?? 0), 0);
+  const [showAll, setShowAll] = useState(false);
+  const topics = showAll ? c.topics : c.topics.slice(0, 15);
+  return (
+    <>
+      <Card className="mb-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Stat
+            label="Real questions in bank"
+            value={real}
+            note={`plus ${c.byClass.ai_generated ?? 0} AI-written`}
+          />
+          <Stat
+            label="Waiting for review"
+            value={c.candidates.pending + c.candidates.disputed}
+            note={`${c.candidates.disputed} disputed`}
+          />
+          <Stat
+            label="Topics with none"
+            value={`${c.topicsWithNone} / ${c.topicCount}`}
+            note={`${c.topicsWithFew} with only 1–2`}
+          />
+          <Stat
+            label="Duplicates caught"
+            value={c.candidates.duplicates}
+            note={`${c.duplicateRate}% of extracted`}
+          />
+        </div>
+      </Card>
+      <div className="mb-4 grid gap-4 md:grid-cols-2">
+        <Card>
+          <h2 className="font-semibold">Questions by label</h2>
+          <ul className="mt-3 space-y-1 text-sm">
+            {(Object.keys(PROVENANCE_INFO) as ProvenanceClass[]).map((k) => (
+              <li key={k} className="flex justify-between gap-2">
+                <span>
+                  <ProvenanceBadge cls={k} />
+                </span>
+                <span className="tabular-nums">{c.byClass[k] ?? 0}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted">
+            Only Official PYQs and corroborated third-party PYQs count towards past-year topic
+            frequency.
+          </p>
+        </Card>
+        <Card>
+          <h2 className="font-semibold">Years covered</h2>
+          {c.years.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              No real questions yet. Press “Find more content”.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-1 text-sm">
+              {c.years.map((y) => (
+                <li key={String(y.year)} className="flex justify-between">
+                  <span>{y.year ?? "Year unknown"}</span>
+                  <span className="tabular-nums">{y.n}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <h2 className="mt-5 font-semibold">Sources that gave questions</h2>
+          <ul className="mt-2 space-y-1 text-sm">
+            {Object.entries(c.sourcesWithQuestions).map(([k, v]) => (
+              <li key={k} className="flex justify-between">
+                <span>{ACQ_SOURCE_TYPE_LABELS[k as AcqSourceType] ?? k}</span>
+                <span className="tabular-nums">{v}</span>
+              </li>
+            ))}
+            {Object.keys(c.sourcesWithQuestions).length === 0 && (
+              <li className="text-muted">None yet.</li>
+            )}
+          </ul>
+          <p className="mt-3 text-xs text-muted">
+            Web search: {o.searchProviders.join(", ") || "none"}. Add a free Brave or Google search
+            key in .env for wider discovery.
+          </p>
+        </Card>
+      </div>
+      <Card>
+        <h2 className="font-semibold">Topic coverage (fewest first)</h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-muted">
+                <th className="py-2 pr-4 font-medium">Topic</th>
+                <th className="py-2 pr-4 font-medium">Subject</th>
+                <th className="py-2 pr-4 text-right font-medium">Real</th>
+                <th className="py-2 pr-4 text-right font-medium">PYQ</th>
+                <th className="py-2 pr-4 text-right font-medium">AI</th>
+                <th className="py-2 text-right font-medium">To review</th>
+              </tr>
+            </thead>
+            <tbody>
+              {topics.map((t) => (
+                <tr key={t.topicId} className="border-b border-line last:border-0">
+                  <td className="py-1.5 pr-4">{t.topicName}</td>
+                  <td className="py-1.5 pr-4 text-muted">{t.subjectName}</td>
+                  <td
+                    className={`py-1.5 pr-4 text-right tabular-nums ${t.real === 0 ? "text-bad" : ""}`}
+                  >
+                    {t.real}
+                  </td>
+                  <td className="py-1.5 pr-4 text-right tabular-nums">{t.pyq}</td>
+                  <td className="py-1.5 pr-4 text-right tabular-nums text-muted">{t.ai}</td>
+                  <td className="py-1.5 text-right tabular-nums">{t.pending}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {c.topics.length > 15 && (
+          <button
+            className="mt-3 text-sm text-brand underline"
+            onClick={() => setShowAll(!showAll)}
+          >
+            {showAll ? "Show fewer" : `Show all ${c.topics.length} topics`}
+          </button>
+        )}
+      </Card>
+      {o.runs.length > 0 && (
+        <Card className="mt-4">
+          <h2 className="font-semibold">Recent runs</h2>
+          <ul className="mt-2 space-y-1 text-sm">
+            {o.runs.map((r) => (
+              <li key={r.id}>
+                <span className="text-muted">{when(r.startedAt)}</span> · {r.kind} ·{" "}
+                <Pill tone={r.status === "failed" ? "bad" : r.status === "running" ? "info" : "ok"}>
+                  {r.status}
+                </Pill>{" "}
+                {r.stats &&
+                  Object.entries(r.stats)
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => `${k} ${v}`)
+                    .join(", ")}
+                {r.message && <span className="text-bad"> {r.message}</span>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function Review() {
+  const [state, setState] = useState<
+    "pending_review" | "disputed" | "approved" | "rejected" | "duplicate"
+  >("pending_review");
+  const [offset, setOffset] = useState(0);
+  const q = useQuery({
+    queryKey: ["content", "candidates", state, offset],
+    queryFn: () => api.content.candidates(state, offset),
+  });
+  const topics = useQuery({
+    queryKey: ["content", "topics"],
+    queryFn: api.content.topics,
+    staleTime: Infinity,
+  });
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap gap-2 text-sm">
+        {(["pending_review", "disputed", "approved", "rejected", "duplicate"] as const).map((s) => (
+          <button
+            key={s}
+            onClick={() => {
+              setState(s);
+              setOffset(0);
+            }}
+            className={`rounded-md border px-3 py-1 ${state === s ? "border-brand text-brand" : "border-line"}`}
+          >
+            {s.replace("_", " ")}
+          </button>
+        ))}
+      </div>
+      <p className="mb-3 text-sm text-muted">
+        Questions the engine found that are not in your practice bank yet, usually because the
+        source gave no answer or the topic match was weak. Approving one marks it checked by you;
+        its source label stays.
+      </p>
+      {q.error && <ErrorNote error={q.error} />}
+      {!q.data ? (
+        <Loading />
+      ) : q.data.candidates.length === 0 ? (
+        <Empty title="Nothing here">Run “Find more content” to look for questions.</Empty>
+      ) : (
+        <>
+          <p className="mb-2 text-sm text-muted">
+            {offset + 1}–{offset + q.data.candidates.length} of {q.data.total}
+          </p>
+          <div className="space-y-3">
+            {q.data.candidates.map((c) => (
+              <CandidateCard
+                key={c.id}
+                c={c}
+                topics={topics.data?.topics ?? []}
+                readOnly={state === "approved" || state === "duplicate"}
+              />
+            ))}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button
+              className={btnSecondary}
+              disabled={offset === 0}
+              onClick={() => setOffset(Math.max(0, offset - 30))}
+            >
+              Previous
+            </button>
+            <button
+              className={btnSecondary}
+              disabled={offset + 30 >= q.data.total}
+              onClick={() => setOffset(offset + 30)}
+            >
+              Next
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function CandidateCard({
+  c,
+  topics,
+  readOnly,
+}: {
+  c: Candidate;
+  topics: { id: string; name: string; chapter: string; subject: string }[];
+  readOnly: boolean;
+}) {
+  const qc = useQueryClient();
+  const [answer, setAnswer] = useState(c.answerKey ?? "");
+  const [topicId, setTopicId] = useState(c.topicId ?? "");
+  const refresh = () => qc.invalidateQueries({ queryKey: ["content"] });
+  const approve = useMutation({
+    mutationFn: () =>
+      api.content.approve(c.id, { answerKey: answer || undefined, topicId: topicId || undefined }),
+    onSuccess: refresh,
+  });
+  const reject = useMutation({ mutationFn: () => api.content.reject(c.id), onSuccess: refresh });
+  const answers = new Set([c.answerKey, ...c.variants.map((v) => v.answerKey)].filter(Boolean));
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <ProvenanceBadge cls={c.provenanceClass} />
+        {c.year && <span>{c.year}</span>}
+        <span>
+          {c.publisher ?? "Unknown"}
+          {c.page ? `, page ${c.page}` : ""}
+          {c.questionNumber ? `, Q${c.questionNumber}` : ""}
+        </span>
+        <a href={c.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+          source
+        </a>
+        {c.corroborations > 1 && <Pill tone="ok">found on {c.corroborations} sites</Pill>}
+        {answers.size > 1 && <Pill tone="bad">sources disagree: {[...answers].join(" vs ")}</Pill>}
+      </div>
+      <p className="mt-2 whitespace-pre-wrap">{c.stem}</p>
+      <ul className="mt-2 space-y-1 text-sm">
+        {c.options.map((o) => (
+          <li key={o.key} className={o.key === answer ? "font-medium text-ok" : ""}>
+            {o.key}. {o.text}
+          </li>
+        ))}
+      </ul>
+      {c.explanation && <p className="mt-2 text-sm text-muted">{c.explanation}</p>}
+      {c.parseWarnings.length > 0 && (
+        <p className="mt-2 text-xs text-warn">{c.parseWarnings.join(" ")}</p>
+      )}
+      {!readOnly && (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="text-sm">
+            <span className="block text-xs text-muted">
+              Answer {c.answerEvidence ? `(source: ${c.answerEvidence})` : "(none in source)"}
+            </span>
+            <select
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              className="mt-1 rounded-md border border-line px-2 py-1"
+            >
+              <option value="">Not known</option>
+              {c.options.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.key}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="block text-xs text-muted">
+              Topic {c.topicScore ? `(match ${c.topicScore}%)` : ""}
+            </span>
+            <select
+              value={topicId}
+              onChange={(e) => setTopicId(e.target.value)}
+              className="mt-1 max-w-xs rounded-md border border-line px-2 py-1"
+            >
+              <option value="">Choose a topic</option>
+              {topics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.subject}: {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className={btnPrimary}
+            disabled={!answer || !topicId || approve.isPending}
+            onClick={() => approve.mutate()}
+          >
+            Add to question bank
+          </button>
+          <button
+            className={btnSecondary}
+            disabled={reject.isPending}
+            onClick={() => reject.mutate()}
+          >
+            Reject
+          </button>
+        </div>
+      )}
+      {(approve.error || reject.error) && (
+        <div className="mt-2">
+          <ErrorNote error={approve.error ?? reject.error} />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const STATE_TONE: Record<string, "ok" | "warn" | "bad" | "info" | "neutral"> = {
+  parsed: "ok",
+  extracted: "info",
+  discovered: "neutral",
+  fetch_failed: "bad",
+  blocked: "warn",
+  duplicate: "neutral",
+  irrelevant: "neutral",
+};
+
+function Sources() {
+  const [state, setState] = useState("");
+  const [search, setSearch] = useState("");
+  const q = useQuery({
+    queryKey: ["content", "sources", state, search],
+    queryFn: () => api.content.sources(state, search),
+  });
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <select
+          value={state}
+          onChange={(e) => setState(e.target.value)}
+          className="rounded-md border border-line px-2 py-1 text-sm"
+          aria-label="State"
+        >
+          <option value="">All states</option>
+          {[
+            "discovered",
+            "parsed",
+            "extracted",
+            "fetch_failed",
+            "blocked",
+            "duplicate",
+            "irrelevant",
+          ].map((s) => (
+            <option key={s} value={s}>
+              {s.replace("_", " ")}
+            </option>
+          ))}
+        </select>
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Filter by URL or title"
+          aria-label="Filter sources"
+          className="rounded-md border border-line px-2 py-1 text-sm"
+        />
+      </div>
+      {!q.data ? (
+        <Loading />
+      ) : q.data.sources.length === 0 ? (
+        <Empty title="No sources yet">Run “Find more content”.</Empty>
+      ) : (
+        <Card>
+          <ul className="divide-y divide-line text-sm">
+            {q.data.sources.map((s) => (
+              <li key={s.id} className="py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Pill tone={STATE_TONE[s.state] ?? "neutral"}>{s.state.replace("_", " ")}</Pill>
+                  <Pill tone={s.sourceType === "official" ? "ok" : "neutral"}>
+                    {ACQ_SOURCE_TYPE_LABELS[s.sourceType as AcqSourceType] ?? s.sourceType}
+                  </Pill>
+                  {s.monitor && <Pill tone="info">watched</Pill>}
+                  {s.questionsFound ? (
+                    <span className="font-medium">{s.questionsFound} questions</span>
+                  ) : null}
+                  {s.year && <span className="text-muted">{s.year}</span>}
+                </div>
+                <a
+                  href={s.canonicalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 block break-all text-brand underline"
+                >
+                  {s.title || s.canonicalUrl}
+                </a>
+                <p className="text-xs text-muted">
+                  {s.publisher} · {s.contentKind ?? "unknown kind"}
+                  {s.extractionMethod && ` · ${s.extractionMethod}`}
+                  {s.pageCount ? ` · ${s.pageCount} page(s)` : ""}
+                  {s.lastCheckedAt && ` · checked ${when(s.lastCheckedAt)}`}
+                  {s.discoveryQuery && ` · found by search “${s.discoveryQuery}”`}
+                </p>
+                {s.lastError && <p className="text-xs text-bad">{s.lastError}</p>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function Radar() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["content", "changes"], queryFn: api.content.changes });
+  const seen = useMutation({
+    mutationFn: (id: string) => api.content.seen(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content"] }),
+  });
+  if (!q.data) return <Loading />;
+  if (!q.data.changes.length)
+    return (
+      <Empty title="No changes recorded yet">
+        Press “Check official pages”. The first check records each page; later checks report what
+        changed.
+      </Empty>
+    );
+  return (
+    <div className="space-y-3">
+      {q.data.changes.map((c) => (
+        <Card key={c.id}>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {c.status === "new" && <Pill tone="bad">new</Pill>}
+            <span className="text-muted">{when(c.detectedAt)}</span>
+            <a
+              href={c.url}
+              target="_blank"
+              rel="noreferrer"
+              className="break-all text-brand underline"
+            >
+              {c.title || c.url}
+            </a>
+          </div>
+          <p className="mt-2 text-sm">{c.summary}</p>
+          {c.addedLinks.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-sm">
+              {c.addedLinks.slice(0, 12).map((l) => (
+                <li key={l.url}>
+                  <a href={l.url} target="_blank" rel="noreferrer" className="underline">
+                    {l.text || l.url}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {c.status === "new" && (
+            <button className={`${btnSecondary} mt-3`} onClick={() => seen.mutate(c.id)}>
+              Mark as seen
+            </button>
+          )}
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function Log() {
+  const [failed, setFailed] = useState(true);
+  const q = useQuery({
+    queryKey: ["content", "events", failed],
+    queryFn: () => api.content.events(failed),
+  });
+  return (
+    <>
+      <label className="mb-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={failed} onChange={(e) => setFailed(e.target.checked)} />
+        Show only failures
+      </label>
+      {!q.data ? (
+        <Loading />
+      ) : q.data.events.length === 0 ? (
+        <Empty title={failed ? "No failures" : "No activity yet"} />
+      ) : (
+        <Card>
+          <ul className="divide-y divide-line text-xs">
+            {q.data.events.map((e) => (
+              <li key={e.id} className="py-1.5">
+                <span className={e.ok ? "text-ok" : "text-bad"}>{e.ok ? "ok" : "failed"}</span> ·{" "}
+                {e.stage} · <span className="text-muted">{when(e.at)}</span>
+                {e.httpStatus ? ` · HTTP ${e.httpStatus}` : ""}
+                <div className="break-all">{e.target}</div>
+                {e.message && <div className="text-muted">{e.message}</div>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
+  );
+}
