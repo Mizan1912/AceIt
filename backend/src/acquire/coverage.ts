@@ -6,9 +6,17 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { acqQuestions, acqSources, chapters, questions, subjects, topics } from "../db/schema";
+import { examTopics } from "./exam-topics";
+import { UNSORTED_PREFIX } from "./topics";
 
 export async function coverage(db: Db, examId: string) {
-  const perTopic = await db
+  // Only this exam's syllabus topics; "Not sorted yet" buckets are not gaps.
+  const mine = new Set(
+    (await examTopics(db, examId))
+      .filter((t) => !t.id.startsWith(UNSORTED_PREFIX))
+      .map((t) => t.id),
+  );
+  const allTopics = await db
     .select({
       topicId: topics.id,
       topicName: topics.name,
@@ -23,6 +31,7 @@ export async function coverage(db: Db, examId: string) {
     .innerJoin(subjects, eq(subjects.id, chapters.subjectId))
     .leftJoin(questions, and(eq(questions.topicId, topics.id), eq(questions.examId, examId)))
     .groupBy(topics.id, topics.name, subjects.id, subjects.name);
+  const perTopic = allTopics.filter((t) => mine.has(t.topicId));
 
   const pending = await db
     .select({ topicId: acqQuestions.topicId, n: sql<number>`count(*)::int` })
@@ -62,6 +71,7 @@ export async function coverage(db: Db, examId: string) {
       noTopic: sql<number>`count(*) filter (where ${acqQuestions.topicId} is null and ${acqQuestions.state} <> 'duplicate')::int`,
       disputed: sql<number>`count(*) filter (where ${acqQuestions.state} = 'disputed')::int`,
       pending: sql<number>`count(*) filter (where ${acqQuestions.state} = 'pending_review')::int`,
+      needsAnswer: sql<number>`count(*) filter (where ${acqQuestions.state} = 'needs_answer')::int`,
     })
     .from(acqQuestions)
     .where(eq(acqQuestions.examId, examId));
@@ -88,6 +98,7 @@ export async function coverage(db: Db, examId: string) {
       noTopic: 0,
       disputed: 0,
       pending: 0,
+      needsAnswer: 0,
     },
     duplicateRate: cand && cand.total ? Math.round((cand.duplicates / cand.total) * 100) : 0,
     sourcesWithQuestions: Object.fromEntries(srcMix.map((s) => [s.type, s.n])),

@@ -198,21 +198,37 @@ export class TopicMapper {
     return best ? best[0] : null;
   }
 
+  /** The n most likely topics, best first, each with a 0-100 confidence. */
+  rank(
+    text: string,
+    subjectId: string | null,
+    n = 5,
+  ): { topicId: string; score: number; subjectId: string }[] {
+    const sub = subjectId ?? this.guessSubject(text);
+    const ws = words(text).map(stem);
+    const out: { topicId: string; score: number; subjectId: string }[] = [];
+    for (const { topic, terms } of this.index) {
+      if (sub && topic.subjectId !== sub) continue;
+      if (topic.id.startsWith(UNSORTED_PREFIX)) continue;
+      let s = 0;
+      for (const w of ws) s += terms.get(w) ?? 0;
+      if (s > 0)
+        out.push({ topicId: topic.id, score: Math.min(100, s * 12), subjectId: topic.subjectId });
+    }
+    return out.sort((a, b) => b.score - a.score).slice(0, n);
+  }
+
   /** Best topic and a 0-100 confidence. */
   map(
     text: string,
     subjectId: string | null,
   ): { topicId: string | null; score: number; subjectId: string | null } {
     const sub = subjectId ?? this.guessSubject(text);
-    const ws = words(text).map(stem);
-    let best: { id: string; s: number } | null = null;
-    for (const { topic, terms } of this.index) {
-      if (sub && topic.subjectId !== sub) continue;
-      let s = 0;
-      for (const w of ws) s += terms.get(w) ?? 0;
-      if (s > 0 && (!best || s > best.s)) best = { id: topic.id, s };
-    }
+    const [best] = this.rank(text, sub, 1);
     if (!best) return { topicId: null, score: 0, subjectId: sub };
-    return { topicId: best.id, score: Math.min(100, best.s * 12), subjectId: sub };
+    return { topicId: best.topicId, score: best.score, subjectId: sub };
   }
 }
+
+/** Topics created on demand for questions nobody has sorted yet ("unsorted-<subject>"). */
+export const UNSORTED_PREFIX = "unsorted-";

@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "test": "turbo run test",
     "format": "prettier --write .",
-    "db:up": "docker compose up -d db",
+    "db:up": "docker compose up -d db search",
     "db:migrate": "pnpm --filter @studyos/backend db:migrate",
     "db:seed": "pnpm --filter @studyos/backend db:seed",
     "content:validate": "pnpm --filter @studyos/content validate",

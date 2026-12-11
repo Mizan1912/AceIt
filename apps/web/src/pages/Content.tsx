@@ -18,7 +18,7 @@ import {
   btnPrimary,
   btnSecondary,
 } from "../components/ui";
-import { api, type Candidate, type ContentOverview } from "../lib/api";
+import { api, type Candidate, type ContentOverview, type TopicOption } from "../lib/api";
 import { when } from "../lib/format";
 
 const TABS = [
@@ -139,7 +139,7 @@ function Overview({ o }: { o: ContentOverview }) {
           <Stat
             label="Waiting for review"
             value={c.candidates.pending + c.candidates.disputed}
-            note={`${c.candidates.disputed} disputed`}
+            note={`${c.candidates.disputed} disputed, ${c.candidates.needsAnswer} kept without an answer`}
           />
           <Stat
             label="Topics with none"
@@ -200,8 +200,8 @@ function Overview({ o }: { o: ContentOverview }) {
             )}
           </ul>
           <p className="mt-3 text-xs text-muted">
-            Web search: {o.searchProviders.join(", ") || "none"}. Add a free Brave or Google search
-            key in .env for wider discovery.
+            Web search: {o.searchProviders.join(", ") || "none (start it with pnpm run setup)"}. The
+            local search engine needs no account or key.
           </p>
         </Card>
       </div>
@@ -271,11 +271,20 @@ function Overview({ o }: { o: ContentOverview }) {
   );
 }
 
+const REVIEW_STATES = [
+  { id: "pending_review", label: "To review" },
+  { id: "needs_answer", label: "Answer needed" },
+  { id: "disputed", label: "Sources disagree" },
+  { id: "approved", label: "In question bank" },
+  { id: "rejected", label: "Rejected" },
+  { id: "duplicate", label: "Duplicates" },
+] as const;
+type ReviewState = (typeof REVIEW_STATES)[number]["id"];
+
 function Review() {
-  const [state, setState] = useState<
-    "pending_review" | "disputed" | "approved" | "rejected" | "duplicate"
-  >("pending_review");
+  const [state, setState] = useState<ReviewState>("pending_review");
   const [offset, setOffset] = useState(0);
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["content", "candidates", state, offset],
     queryFn: () => api.content.candidates(state, offset),
@@ -285,27 +294,51 @@ function Review() {
     queryFn: api.content.topics,
     staleTime: Infinity,
   });
+  const keepReady = useMutation({
+    mutationFn: api.content.approveReady,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content"] }),
+  });
   return (
     <>
-      <div className="mb-3 flex flex-wrap gap-2 text-sm">
-        {(["pending_review", "disputed", "approved", "rejected", "duplicate"] as const).map((s) => (
+      <div className="mb-3 flex flex-wrap gap-2 text-sm" role="tablist" aria-label="Question state">
+        {REVIEW_STATES.map((s) => (
           <button
-            key={s}
+            key={s.id}
+            role="tab"
+            aria-selected={state === s.id}
             onClick={() => {
-              setState(s);
+              setState(s.id);
               setOffset(0);
             }}
-            className={`rounded-md border px-3 py-1 ${state === s ? "border-brand text-brand" : "border-line"}`}
+            className={`rounded-md border px-3 py-1 ${state === s.id ? "border-brand text-brand" : "border-line"}`}
           >
-            {s.replace("_", " ")}
+            {s.label}
           </button>
         ))}
       </div>
       <p className="mb-3 text-sm text-muted">
-        Questions the engine found that are not in your practice bank yet, usually because the
-        source gave no answer or the topic match was weak. Approving one marks it checked by you;
-        its source label stays.
+        {state === "needs_answer"
+          ? "Questions you kept whose answer is not known yet. They join practice as soon as you pick an answer."
+          : "Questions the engine found that are not in your practice bank yet. Pick a suggested topic or leave it: a question without a topic goes to “Not sorted yet”, and one without an answer waits under “Answer needed”. The source label always stays."}
       </p>
+      {state === "pending_review" && (
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <button
+            className={btnSecondary}
+            disabled={keepReady.isPending}
+            onClick={() => keepReady.mutate()}
+          >
+            {keepReady.isPending ? "Keeping…" : "Keep every question that has an answer"}
+          </button>
+          {keepReady.data && (
+            <span className="text-sm text-muted">
+              Added {keepReady.data.added} to the bank, each under its best topic (marked
+              unverified).
+            </span>
+          )}
+          {keepReady.error && <ErrorNote error={keepReady.error} />}
+        </div>
+      )}
       {q.error && <ErrorNote error={q.error} />}
       {!q.data ? (
         <Loading />
@@ -348,18 +381,111 @@ function Review() {
   );
 }
 
+/** Pick a topic: the best matches as one-tap choices, or search the whole syllabus. */
+function TopicPicker({
+  c,
+  topics,
+  value,
+  onChange,
+}: {
+  c: Candidate;
+  topics: TopicOption[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const chosen = topics.find((t) => t.id === value);
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = words.length
+    ? topics
+        .filter((t) => {
+          const s = `${t.subject} ${t.chapter} ${t.name}`.toLowerCase();
+          return words.every((w) => s.includes(w));
+        })
+        .slice(0, 8)
+    : [];
+  const chip = (active: boolean) =>
+    `rounded-md border px-2 py-1 text-left text-xs ${active ? "border-brand bg-blue-50 text-brand" : "border-line bg-surface hover:border-brand"}`;
+  return (
+    <fieldset className="text-sm">
+      <legend className="text-xs text-muted">
+        Topic{" "}
+        {chosen ? (
+          <span className="text-ink">
+            : {chosen.subject} › {chosen.chapter} › {chosen.name}
+          </span>
+        ) : (
+          "(optional: unpicked goes to “Not sorted yet”)"
+        )}
+      </legend>
+      {c.suggestions.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {c.suggestions.map((s) => (
+            <button
+              type="button"
+              key={s.topicId}
+              aria-pressed={value === s.topicId}
+              className={chip(value === s.topicId)}
+              onClick={() => onChange(value === s.topicId ? "" : s.topicId)}
+              title={`${s.subject} › ${s.chapter} · match ${s.score}%`}
+            >
+              {s.name} <span className="text-muted">· {s.subject}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <label className="mt-1.5 block">
+        <span className="sr-only">Search all topics</span>
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search all topics, e.g. capacitor"
+          className="w-full max-w-sm rounded-md border border-line px-2 py-1 text-sm"
+        />
+      </label>
+      {matches.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {matches.map((t) => (
+            <button
+              type="button"
+              key={t.id}
+              aria-pressed={value === t.id}
+              className={chip(value === t.id)}
+              onClick={() => {
+                onChange(t.id);
+                setSearch("");
+              }}
+            >
+              {t.name}{" "}
+              <span className="text-muted">
+                · {t.subject} › {t.chapter}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {words.length > 0 && matches.length === 0 && (
+        <p className="mt-1 text-xs text-muted">No topic matches “{search}”.</p>
+      )}
+    </fieldset>
+  );
+}
+
 function CandidateCard({
   c,
   topics,
   readOnly,
 }: {
   c: Candidate;
-  topics: { id: string; name: string; chapter: string; subject: string }[];
+  topics: TopicOption[];
   readOnly: boolean;
 }) {
   const qc = useQueryClient();
   const [answer, setAnswer] = useState(c.answerKey ?? "");
-  const [topicId, setTopicId] = useState(c.topicId ?? "");
+  // Pre-select a confident match; otherwise leave it to the reviewer.
+  const [topicId, setTopicId] = useState(
+    c.topicId && (c.state === "needs_answer" || (c.topicScore ?? 0) >= 30) ? c.topicId : "",
+  );
   const refresh = () => qc.invalidateQueries({ queryKey: ["content"] });
   const approve = useMutation({
     mutationFn: () =>
@@ -383,6 +509,7 @@ function CandidateCard({
         </a>
         {c.corroborations > 1 && <Pill tone="ok">found on {c.corroborations} sites</Pill>}
         {answers.size > 1 && <Pill tone="bad">sources disagree: {[...answers].join(" vs ")}</Pill>}
+        {readOnly && c.topicName && <span>· {c.topicName}</span>}
       </div>
       <p className="mt-2 whitespace-pre-wrap">{c.stem}</p>
       <ul className="mt-2 space-y-1 text-sm">
@@ -397,55 +524,41 @@ function CandidateCard({
         <p className="mt-2 text-xs text-warn">{c.parseWarnings.join(" ")}</p>
       )}
       {!readOnly && (
-        <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="text-sm">
-            <span className="block text-xs text-muted">
-              Answer {c.answerEvidence ? `(source: ${c.answerEvidence})` : "(none in source)"}
-            </span>
-            <select
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              className="mt-1 rounded-md border border-line px-2 py-1"
+        <div className="mt-3 space-y-3">
+          <TopicPicker c={c} topics={topics} value={topicId} onChange={setTopicId} />
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-sm">
+              <span className="block text-xs text-muted">
+                Answer {c.answerEvidence ? `(source: ${c.answerEvidence})` : "(none in source)"}
+              </span>
+              <select
+                value={answer}
+                onChange={(e) => setAnswer(e.target.value)}
+                className="mt-1 rounded-md border border-line px-2 py-1"
+              >
+                <option value="">Not known yet</option>
+                {c.options.map((o) => (
+                  <option key={o.key} value={o.key}>
+                    {o.key}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className={btnPrimary}
+              disabled={approve.isPending}
+              onClick={() => approve.mutate()}
             >
-              <option value="">Not known</option>
-              {c.options.map((o) => (
-                <option key={o.key} value={o.key}>
-                  {o.key}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            <span className="block text-xs text-muted">
-              Topic {c.topicScore ? `(match ${c.topicScore}%)` : ""}
-            </span>
-            <select
-              value={topicId}
-              onChange={(e) => setTopicId(e.target.value)}
-              className="mt-1 max-w-xs rounded-md border border-line px-2 py-1"
+              {answer ? "Add to question bank" : "Keep, answer later"}
+            </button>
+            <button
+              className={btnSecondary}
+              disabled={reject.isPending}
+              onClick={() => reject.mutate()}
             >
-              <option value="">Choose a topic</option>
-              {topics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.subject}: {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className={btnPrimary}
-            disabled={!answer || !topicId || approve.isPending}
-            onClick={() => approve.mutate()}
-          >
-            Add to question bank
-          </button>
-          <button
-            className={btnSecondary}
-            disabled={reject.isPending}
-            onClick={() => reject.mutate()}
-          >
-            Reject
-          </button>
+              Reject
+            </button>
+          </div>
         </div>
       )}
       {(approve.error || reject.error) && (

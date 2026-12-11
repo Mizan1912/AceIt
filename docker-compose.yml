@@ -14,5 +14,13 @@ services:
       test: ["CMD-SHELL", "pg_isready -U studyos"]
       interval: 5s
       retries: 10
+  # Web search for content discovery, without an API key (SEARXNG_URL in .env).
+  search:
+    image: searxng/searxng:2026.10.7-6671d89be
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped
 volumes:
   studyos-db:

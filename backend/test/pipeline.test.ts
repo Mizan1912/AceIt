@@ -166,9 +166,17 @@ describe("acquisition pipeline", () => {
     expect(orig!.corroborations).toBe(2);
     const noAnswer = cands.find((c) => c.stem.includes("scalar"))!;
     expect(noAnswer).toMatchObject({ state: "pending_review", answerKey: null });
-    // A person can supply the answer and approve it.
+    // Kept without an answer or a topic: it leaves the queue as "needs_answer",
+    // under the subject's "Not sorted yet" topic, and is not in the bank yet.
+    await db.update(acqQuestions).set({ topicId: null }).where(eq(acqQuestions.id, noAnswer.id));
+    expect(await approveCandidate(db, noAnswer.id, { verified: true })).toBeNull();
+    const [kept] = await db.select().from(acqQuestions).where(eq(acqQuestions.id, noAnswer.id));
+    expect(kept!.state).toBe("needs_answer");
+    expect(kept!.topicId).toMatch(/^unsorted-imu-cet-/);
+    // A person can supply the answer later and it joins the bank.
     const qid = await approveCandidate(db, noAnswer.id, { answerKey: "A", verified: true });
-    const [q] = await db.select().from(questions).where(eq(questions.id, qid));
+    expect(qid).not.toBeNull();
+    const [q] = await db.select().from(questions).where(eq(questions.id, qid!));
     expect(q).toMatchObject({
       verificationStatus: "verified",
       provenanceClass: "memory_based",

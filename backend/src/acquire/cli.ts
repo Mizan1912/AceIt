@@ -238,6 +238,7 @@ async function draftProfile(exam: string, name: string, domain?: string) {
       ],
       weak: [],
     },
+    excludeKeywords: [],
     knownThirdParty: [],
     blockedDomains: [
       "facebook.com",
@@ -247,9 +248,15 @@ async function draftProfile(exam: string, name: string, domain?: string) {
       "t.me",
       "telegram.me",
       "whatsapp.com",
+      "wa.me",
       "linkedin.com",
       "accounts.google.com",
       "forms.gle",
+      "youtube.com",
+      "amazon.in",
+      "amazon.com",
+      "quora.com",
+      "scribd.com",
     ],
     limits: { maxSources: 400, maxDepth: 2, perDomainDelayMs: 2500 },
   };

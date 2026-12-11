@@ -7,34 +7,48 @@ sources:
     url: https://www.imu.edu.in
     publisher: Indian Maritime University
     kind: official
-    accessedAt: "2026-12-11"
-    notes: >-
-      Official home for IMU-CET notices. On 2026-12-11 the home page showed no
-      IMU-CET notice, bulletin or syllabus link, so the official 2026 bulletin
-      has not been captured yet.
+    accessedAt: 2026-12-11
+    notes: Official home for IMU-CET notices. On 2026-12-11 the home page showed no IMU-CET notice,
+      bulletin or syllabus link, so the official 2026 bulletin has not been captured yet.
+  - id: imu-prospectus-2026
+    title: IMU Admission Prospectus 2026-27
+    url: https://www.imu.edu.in/imunew/uploads/files/admissions/2026/Prospectus_2026-27_19032026.pdf
+    publisher: Indian Maritime University
+    kind: official
+    accessedAt: 2026-12-12
+    notes:
+      "Section 12 (page 36): UG technical CET has 200 multiple-choice questions on English, General
+      Aptitude, Physics, Chemistry and Mathematics at 12th grade / CBSE level; 0.25 deducted per
+      wrong answer; CBT, 11 AM to 2 PM (three hours)."
+  - id: cbse-class12-curriculum
+    title: "CBSE Senior Secondary Curriculum (Class XII): Physics, Chemistry, Mathematics"
+    url: https://cbseacademic.nic.in/
+    publisher: Central Board of Secondary Education
+    kind: official
+    accessedAt: 2026-12-12
+    notes: Unit and chapter list used for the PCM chapters, since IMU sets the level as 12th grade / CBSE.
   - id: careers360-pattern-syllabus
     title: IMU CET Exam Pattern & Syllabus (Careers360)
     url: https://engineering.careers360.com/articles/imu-cet-exam-pattern-syllabus
     publisher: Careers360
     kind: secondary
-    accessedAt: "2026-12-11"
-    notes: >-
-      Gives a 200-question, 180-minute CBT with +1 / -0.25 marking and the
-      per-subject split. The page itself says the next pattern is not yet
-      officially released.
+    accessedAt: 2026-12-11
+    notes:
+      Gives a 200-question, 180-minute CBT with +1 / -0.25 marking and the per-subject split. The
+      page itself says the next pattern is not yet officially released.
   - id: collegedekho-imu-cet
     title: IMU CET exam overview (CollegeDekho)
     url: https://www.collegedekho.com/exam/imu-cet
     publisher: CollegeDekho
     kind: secondary
-    accessedAt: "2026-12-11"
-    notes: >-
-      Gives eligibility and age limits. Its English-percentage rule is
-      inconsistent within the page (10th or 12th vs. both).
+    accessedAt: 2026-12-11
+    notes:
+      Gives eligibility and age limits. Its English-percentage rule is inconsistent within the page
+      (10th or 12th vs. both).
   - id: studyos-authored
     title: Written for StudyOS
-    url: https://github.com/Mizan-GS/AceIt
+    url: https://github.com/Mizan1912/AceIt
     publisher: StudyOS
     kind: app_authored
-    accessedAt: "2026-12-11"
+    accessedAt: 2026-12-11
     notes: Topic breakdowns and practice questions written for this app. Not official exam material.

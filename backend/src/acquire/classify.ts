@@ -81,9 +81,38 @@ export function provenanceFor(
   return "third_party_practice";
 }
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** True when a title or address says the document is for another exam or course (profile excludeKeywords). */
+export function offTarget(p: AcquisitionProfile, text: string, url = ""): boolean {
+  if (!p.excludeKeywords.length) return false;
+  let decoded = url;
+  try {
+    decoded = decodeURIComponent(url);
+  } catch {
+    /* keep raw */
+  }
+  // "UG (except BBA)" names what a document is NOT for.
+  const s = `${text} ${decoded}`
+    .toLowerCase()
+    .replace(/\b(except|excluding|other than)\s+[a-z.]+/g, "");
+  return p.excludeKeywords.some((k) =>
+    new RegExp(`(^|[^a-z0-9])${escapeRe(k.toLowerCase())}([^a-z0-9]|$)`).test(s),
+  );
+}
+
 /** How relevant a page or link looks for this exam: 0 (ignore) to 100. */
 export function relevance(p: AcquisitionProfile, text: string, url: string): number {
-  const s = `${text} ${decodeURIComponent(url)}`.toLowerCase().replace(/[_-]+/g, " ");
+  // Only a link's text, a title or the address decides "another course": a page's
+  // body often lists every course its publisher covers (M.Tech, MBA, ...).
+  if (offTarget(p, text.length <= 300 ? text : "", url)) return 0;
+  let decoded = url;
+  try {
+    decoded = decodeURIComponent(url);
+  } catch {
+    /* keep raw */
+  }
+  const s = `${text} ${decoded}`.toLowerCase().replace(/[_-]+/g, " ");
   let score = 0;
   for (const k of p.relevanceKeywords.strong)
     if (s.includes(k.toLowerCase().replace(/[_-]+/g, " "))) score += 40;

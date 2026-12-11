@@ -103,13 +103,14 @@ export const api = {
         "GET",
         `/api/content/candidates?state=${state}&offset=${offset}`,
       ),
-    topics: () =>
-      req<{ topics: { id: string; name: string; chapter: string; subject: string }[] }>(
-        "GET",
-        "/api/content/topics",
-      ),
+    topics: () => req<{ topics: TopicOption[] }>("GET", "/api/content/topics"),
     approve: (id: string, b: { answerKey?: string; topicId?: string }) =>
-      req<{ questionId: string }>("POST", `/api/content/candidates/${id}/approve`, b),
+      req<{ questionId: string | null; needsAnswer: boolean }>(
+        "POST",
+        `/api/content/candidates/${id}/approve`,
+        b,
+      ),
+    approveReady: () => req<{ added: number }>("POST", "/api/content/candidates/approve-ready", {}),
     reject: (id: string) => req("POST", `/api/content/candidates/${id}/reject`, {}),
     changes: () => req<{ changes: RadarChange[] }>("GET", "/api/content/changes"),
     seen: (id: string) => req("POST", `/api/content/changes/${id}/seen`, {}),
@@ -157,6 +158,7 @@ export interface ContentOverview {
       noTopic: number;
       disputed: number;
       pending: number;
+      needsAnswer: number;
     };
     duplicateRate: number;
     sourcesWithQuestions: Record<string, number>;
@@ -208,6 +210,22 @@ export interface Candidate {
   sourceTitle: string | null;
   publisher: string | null;
   sourceType: string;
+  /** Most likely topics, best first. */
+  suggestions: {
+    topicId: string;
+    score: number;
+    name: string;
+    chapter: string;
+    subject: string;
+  }[];
+}
+
+export interface TopicOption {
+  id: string;
+  name: string;
+  chapter: string;
+  subject: string;
+  subjectId: string;
 }
 
 export interface RadarChange {

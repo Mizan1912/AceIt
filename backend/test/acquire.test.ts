@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
-import { contentKindFor, provenanceFor, yearFrom } from "../src/acquire/classify";
+import {
+  contentKindFor,
+  offTarget,
+  provenanceFor,
+  relevance,
+  yearFrom,
+} from "../src/acquire/classify";
+import { profileSchema } from "../src/acquire/profile";
 import {
   canonicalUrl,
   fingerprint,
@@ -167,6 +174,23 @@ describe("classify", () => {
     );
     expect(yearFrom("Admissions 2026-27")).toBe(2026);
   });
+  it("spots documents for other courses, but not 'except' mentions", () => {
+    const p = profileSchema.parse({
+      examId: "imu-cet",
+      names: ["IMU CET"],
+      officialDomains: ["imu.edu.in"],
+      excludeKeywords: ["mtech", "m.tech", "bba", "pg"],
+    });
+    expect(offTarget(p, "", "https://imu.edu.in/images/SampleQP_MTech_ME_01062022.pdf")).toBe(true);
+    expect(offTarget(p, "M.Tech entrance sample paper", "https://x.in/a")).toBe(true);
+    expect(
+      offTarget(p, "", "https://imu.edu.in/01%20Sample%20QP%20-%20UG%20(except%20BBA)%20CET.pdf"),
+    ).toBe(false);
+    expect(offTarget(p, "Physics page 3", "https://imu.edu.in/SampleQP_UG_Physics.pdf")).toBe(
+      false,
+    );
+    expect(relevance(p, "IMU CET MTech paper", "https://imu.edu.in/a.pdf")).toBe(0);
+  });
 });
 
 describe("extractHtml", () => {
@@ -205,6 +229,11 @@ describe("TopicMapper", () => {
       "lens",
     );
     expect(m.map("For a first order reaction the half-life is", null).topicId).toBe("kin");
+  });
+  it("ranks suggestions best first", () => {
+    const r = m.rank("convex lens power", "physics", 5);
+    expect(r[0]).toMatchObject({ topicId: "lens", subjectId: "physics" });
+    expect(r.every((x) => x.score > 0)).toBe(true);
   });
 });
 

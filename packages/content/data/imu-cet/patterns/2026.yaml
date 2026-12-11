@@ -37,10 +37,11 @@ sections:
     name: General Aptitude
     questionCount: 20
     marking: { marksPerCorrect: 1, negativePerWrong: 0.25 }
-sourceIds: [careers360-pattern-syllabus, collegedekho-imu-cet]
+sourceIds: [imu-prospectus-2026, careers360-pattern-syllabus, collegedekho-imu-cet]
 verificationStatus: unverified
 lastCheckedAt: "2026-12-11"
 notes: >-
-  Taken from secondary sources. The total (200 questions, 180 minutes, -0.25)
-  agrees across sources; the per-subject split comes from one source only.
-  Replace with the official 2026 information bulletin and mark verified.
+  The total (200 questions, 180 minutes, 11 AM to 2 PM, CBT, -0.25 per wrong
+  answer) is official, from the IMU 2026-27 prospectus. The per-subject split is
+  from secondary sources only; the official syllabus names English, General
+  Aptitude, Physics, Chemistry and Mathematics, and does not list General Knowledge.

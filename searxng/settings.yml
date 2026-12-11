@@ -1,0 +1,13 @@
+# Local SearXNG for the content engine's web search (pnpm acquire / "Find more content").
+# Runs only on this computer (bound to 127.0.0.1 in docker-compose.yml), needs no
+# account or API key, and asks several public search engines at once.
+use_default_settings: true
+server:
+  # Only reachable from this machine; change if you ever expose it.
+  secret_key: "aceit-local-searxng"
+  limiter: false
+  image_proxy: false
+search:
+  safe_search: 0
+  # The engine reads results as JSON.
+  formats: [html, json]

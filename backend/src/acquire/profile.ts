@@ -32,7 +32,22 @@ export const profileSchema = z.object({
       weak: z.array(z.string()).default([]),
     })
     .default({ strong: [], medium: [], weak: [] }),
-  knownThirdParty: z.array(z.object({ domain: z.string(), publisher: z.string() })).default([]),
+  /**
+   * Words that mark a document as being for another exam or course run by the
+   * same body (an M.Tech paper on a UG exam's site). Such documents are not
+   * parsed for questions and their links are not followed. Whole words only.
+   */
+  excludeKeywords: z.array(z.string().min(1)).default([]),
+  knownThirdParty: z
+    .array(
+      z.object({
+        domain: z.string(),
+        publisher: z.string(),
+        /** Pages on that site to start from (listing or search pages). */
+        seeds: z.array(z.url()).default([]),
+      }),
+    )
+    .default([]),
   blockedDomains: z.array(z.string()).default([]),
   limits: z
     .object({

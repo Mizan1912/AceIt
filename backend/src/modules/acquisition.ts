@@ -7,20 +7,13 @@ import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ACQ_CANDIDATE_STATES, ACQ_SOURCE_STATES } from "@studyos/shared";
 import type { Db } from "../db/client";
-import {
-  acqChanges,
-  acqEvents,
-  acqQuestions,
-  acqRuns,
-  acqSources,
-  chapters,
-  subjects,
-  topics,
-} from "../db/schema";
+import { acqChanges, acqEvents, acqQuestions, acqRuns, acqSources, topics } from "../db/schema";
 import { HttpError, parse } from "../lib/http";
 import { currentProfile } from "../lib/user";
 import { coverage } from "../acquire/coverage";
+import { examTopics } from "../acquire/exam-topics";
 import { approveCandidate, rejectCandidate, runAcquisition } from "../acquire/pipeline";
+import { TopicMapper } from "../acquire/topics";
 import { loadProfile } from "../acquire/profile";
 import { runRadar } from "../acquire/radar";
 
@@ -176,6 +169,10 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
       .select({ n: sql<number>`count(*)::int` })
       .from(acqQuestions)
       .where(and(eq(acqQuestions.examId, examId), eq(acqQuestions.state, q.state)));
+    // The most likely topics for each question, so the reviewer picks from a few instead of all.
+    const refs = await examTopics(db, examId);
+    const mapper = new TopicMapper(refs.filter((t) => t.subjectId !== "unsorted"));
+    const byId = new Map(refs.map((t) => [t.id, t]));
     return {
       total: total?.n ?? 0,
       candidates: rows.map((r) => ({
@@ -185,18 +182,55 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
         publisher: r.publisher,
         sourceType: r.sourceType,
         topicName: r.topicName,
+        suggestions: mapper
+          .rank(`${r.c.stem} ${r.c.options.map((o) => o.text).join(" ")}`, r.c.subjectId, 5)
+          .map((s) => {
+            const t = byId.get(s.topicId)!;
+            return {
+              topicId: s.topicId,
+              score: s.score,
+              name: t.name,
+              chapter: t.chapterName,
+              subject: t.subjectName,
+            };
+          }),
       })),
     };
   });
 
   app.get("/api/content/topics", async () => {
-    const rows = await db
-      .select({ id: topics.id, name: topics.name, chapter: chapters.name, subject: subjects.name })
-      .from(topics)
-      .innerJoin(chapters, eq(chapters.id, topics.chapterId))
-      .innerJoin(subjects, eq(subjects.id, chapters.subjectId))
-      .orderBy(subjects.name, chapters.name, topics.name);
-    return { topics: rows };
+    const rows = await examTopics(db, await examIdOf(db));
+    return {
+      topics: rows.map((t) => ({
+        id: t.id,
+        name: t.name,
+        chapter: t.chapterName,
+        subject: t.subjectName,
+        subjectId: t.subjectId,
+      })),
+    };
+  });
+
+  /**
+   * Keep every waiting question that already has an answer from its source,
+   * each under its best-matching topic (or "Not sorted yet"). They stay
+   * marked unverified (nobody checked each one); the source label stays.
+   */
+  app.post("/api/content/candidates/approve-ready", async () => {
+    const examId = await examIdOf(db);
+    const ready = await db
+      .select({ id: acqQuestions.id })
+      .from(acqQuestions)
+      .where(
+        and(
+          eq(acqQuestions.examId, examId),
+          eq(acqQuestions.state, "pending_review"),
+          sql`${acqQuestions.answerKey} is not null`,
+        ),
+      );
+    let added = 0;
+    for (const r of ready) if (await approveCandidate(db, r.id, { verified: false })) added++;
+    return { added };
   });
 
   app.post("/api/content/candidates/:id/approve", async (req) => {
@@ -210,7 +244,8 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
       req.body,
     );
     try {
-      return { questionId: await approveCandidate(db, id, { ...b, verified: true }) };
+      const questionId = await approveCandidate(db, id, { ...b, verified: true });
+      return { questionId, needsAnswer: questionId === null };
     } catch (e) {
       throw new HttpError(400, "cannot_approve", (e as Error).message);
     }

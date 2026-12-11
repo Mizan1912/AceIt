@@ -186,6 +186,8 @@ export type AcqContentKind = (typeof ACQ_CONTENT_KINDS)[number];
 
 export const ACQ_CANDIDATE_STATES = [
   "pending_review",
+  /** Kept by the reviewer, but no answer is known yet; joins the bank once one is set. */
+  "needs_answer",
   "approved",
   "rejected",
   "disputed",

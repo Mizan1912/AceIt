@@ -17,14 +17,12 @@ import {
   acqQuestions,
   acqRuns,
   acqSources,
-  chapters,
   questionProvenance,
   questions,
-  subjects,
-  topics,
 } from "../db/schema";
 import {
   contentKindFor,
+  offTarget,
   provenanceFor,
   relevance,
   sessionFrom,
@@ -52,6 +50,7 @@ import {
   publisherFor,
   type AcquisitionProfile,
 } from "./profile";
+import { ensureUnsortedTopic, examTopics } from "./exam-topics";
 import { search, searchProviders } from "./search";
 import { TopicMapper, type TopicRef } from "./topics";
 
@@ -60,6 +59,9 @@ export const STORAGE_DIR =
 
 /** Below this topic-match score a question waits for review instead of joining the bank. */
 export const AUTO_APPROVE_MIN_TOPIC_SCORE = 30;
+
+/** Document kinds that are never question papers. */
+const NOT_PAPERS = new Set(["notification", "prospectus", "syllabus"]);
 
 export interface RunOptions {
   examId: string;
@@ -96,19 +98,9 @@ const SUBJECT_ALIASES: Record<string, string[]> = {
 
 async function loadTopics(
   db: Db,
+  examId: string,
 ): Promise<{ refs: TopicRef[]; subjects: { id: string; name: string }[] }> {
-  const rows = await db
-    .select({
-      id: topics.id,
-      name: topics.name,
-      summary: topics.summary,
-      chapterName: chapters.name,
-      subjectId: subjects.id,
-      subjectName: subjects.name,
-    })
-    .from(topics)
-    .innerJoin(chapters, eq(chapters.id, topics.chapterId))
-    .innerJoin(subjects, eq(subjects.id, chapters.subjectId));
+  const rows = (await examTopics(db, examId)).filter((r) => r.subjectId !== "unsorted");
   const subs = new Map(rows.map((r) => [r.subjectId, r.subjectName]));
   return { refs: rows, subjects: [...subs].map(([id, name]) => ({ id, name })) };
 }
@@ -148,7 +140,7 @@ export class Pipeline {
   }
 
   async init() {
-    const { refs, subjects: subs } = await loadTopics(this.db);
+    const { refs, subjects: subs } = await loadTopics(this.db, this.examId);
     this.mapper = new TopicMapper(refs);
     this.subjectNames = subs.map((s) => s.name);
     this.sectionOf = sectionMatcherFor(subs.map((s) => ({ ...s, aliases: SUBJECT_ALIASES[s.id] })));
@@ -231,6 +223,41 @@ export class Pipeline {
     for (const s of this.profile.seeds) {
       await this.addSource(s.url, { relevance: 100, depth: 0, monitor: s.monitor, kind: s.kind });
     }
+    // Known third-party sites: their listed pages, else the site's own search for the exam name
+    // (WordPress-style ?s=; other sites answer with their home page, whose links are still filtered).
+    for (const k of this.profile.knownThirdParty) {
+      const host = k.domain.replace(/^https?:\/\//, "");
+      const urls = k.seeds.length
+        ? k.seeds
+        : [`https://${host}/?s=${encodeURIComponent(this.profile.names[0]!)}`];
+      for (const u of urls) await this.addSource(u, { relevance: 80, depth: 0 });
+    }
+  }
+
+  /** Read a sitemap (following a sitemap index a little way) and return page addresses. */
+  private async sitemapUrls(url: string, budget = { files: 12 }): Promise<string[]> {
+    if (budget.files-- <= 0) return [];
+    const res = await this.fetcher.get(url);
+    if (!res.ok) {
+      await this.event("sitemap", url, false, { message: res.message, httpStatus: res.status });
+      return [];
+    }
+    const xml = res.body.toString("utf8");
+    const locs = [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?([^<\s\]]+)(?:\]\]>)?\s*<\/loc>/g)].map(
+      (m) => m[1]!,
+    );
+    if (!/<sitemapindex/i.test(xml)) return locs;
+    // An index: open the child sitemaps most likely to hold posts and documents first.
+    const score = (u: string) =>
+      (/post|article|exam|paper|news|page|pdf|download/i.test(u) ? 2 : 0) +
+      (/(19|20)\d\d/.test(u) ? 1 : 0);
+    const children = locs.sort((a, b) => score(b) - score(a));
+    const out: string[] = [];
+    for (const c of children) {
+      if (budget.files <= 0) break;
+      out.push(...(await this.sitemapUrls(c, budget)));
+    }
+    return out;
   }
 
   async discoverBySearch(maxQueries: number) {
@@ -278,23 +305,47 @@ export class Pipeline {
     }
   }
 
-  /** Read sitemaps of official domains for relevant pages. */
+  /**
+   * Read sitemaps of official domains and known third-party sites for relevant
+   * pages. A site's sitemap lists every page it has, so this finds papers that
+   * no link or search result leads to. Third-party pages must name the exam.
+   */
   async discoverFromSitemaps() {
-    for (const d of this.profile.officialDomains) {
+    const sites = [
+      ...this.profile.officialDomains.map((d) => ({ d, official: true })),
+      ...this.profile.knownThirdParty.map((k) => ({
+        d: k.domain.replace(/^https?:\/\//, ""),
+        official: false,
+      })),
+    ];
+    const seen = new Set<string>();
+    for (const { d, official } of sites) {
+      const host = d.replace(/^www\./, "");
+      if (seen.has(host)) continue;
+      seen.add(host);
       const url = `https://${d}/sitemap.xml`;
-      const res = await this.fetcher.get(url);
-      if (!res.ok) {
-        await this.event("sitemap", url, false, { message: res.message, httpStatus: res.status });
-        continue;
-      }
-      const locs = [...res.body.toString("utf8").matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map(
-        (m) => m[1]!,
-      );
+      // Sitemaps change slowly: read each at most once a week.
+      const [recent] = await this.db
+        .select({ at: acqEvents.at })
+        .from(acqEvents)
+        .where(
+          and(
+            eq(acqEvents.examId, this.examId),
+            eq(acqEvents.stage, "sitemap"),
+            eq(acqEvents.target, url),
+            eq(acqEvents.ok, true),
+            sql`${acqEvents.at} > now() - interval '7 days'`,
+          ),
+        )
+        .limit(1);
+      if (recent) continue;
+      const locs = await this.sitemapUrls(url);
+      if (!locs.length) continue;
       let added = 0;
-      for (const loc of locs.slice(0, 5000)) {
+      for (const loc of locs.slice(0, 20000)) {
         const rel = relevance(this.profile, "", loc);
         if (
-          rel >= 35 &&
+          rel >= (official ? 35 : 55) &&
           (await this.addSource(loc, { relevance: rel, depth: 1, discoveredFrom: url }))
         )
           added++;
@@ -302,6 +353,7 @@ export class Pipeline {
       await this.event("sitemap", url, true, {
         message: `${locs.length} URLs, ${added} new sources`,
       });
+      this.log(`  sitemap ${d}: ${locs.length} pages, ${added} new`);
     }
   }
 
@@ -460,7 +512,7 @@ export class Pipeline {
         const linkOfficial = isOfficial(this.profile, l.url);
         // On official pages follow every document and notice link; elsewhere only relevant ones.
         const keep =
-          (official && linkOfficial && (/\.pdf($|\?)/i.test(l.url) || rel >= 20)) ||
+          (official && linkOfficial && rel > 0 && (/\.pdf($|\?)/i.test(l.url) || rel >= 20)) ||
           (official && !linkOfficial && rel >= 55) ||
           (!official && rel >= 55);
         if (!keep) continue;
@@ -480,12 +532,23 @@ export class Pipeline {
       url: res.finalUrl,
       year: src.year ?? yearFrom(`${title ?? ""} ${res.finalUrl}`),
       session: sessionFrom(`${title ?? ""} ${text.slice(0, 600)}`),
+      kind,
     });
     await this.setSource(src.id, {
       questionsFound: found,
       state:
         found > 0 ? "parsed" : pageRelevance < 20 && src.depth > 0 ? "irrelevant" : "extracted",
     });
+  }
+
+  /**
+   * Whether a document should be searched for questions: not a notice,
+   * prospectus or syllabus (their numbered lists look like questions), and not
+   * for another exam or course run by the same body (profile excludeKeywords).
+   */
+  worthParsing(title: string, url: string, kind?: string | null) {
+    if (offTarget(this.profile, title, url)) return false;
+    return !kind || !NOT_PAPERS.has(kind);
   }
 
   /** Parse questions from extracted pages and store them as candidates. Returns how many were found. */
@@ -498,8 +561,11 @@ export class Pipeline {
       url: string;
       year: number | null;
       session: string | null;
+      /** What the document is; notices, prospectuses and syllabi are not papers. */
+      kind?: string | null;
     },
   ): Promise<number> {
+    if (!this.worthParsing(meta.title, meta.url, meta.kind)) return 0;
     const parsed = parseQuestions(pages, this.sectionOf);
     if (!parsed.questions.length) return 0;
     const cls = provenanceFor(meta.sourceType as never, meta.title, meta.url, pages.join("\n"));
@@ -655,6 +721,42 @@ export class Pipeline {
     }
   }
 
+  /**
+   * Take questions out of the review queue when their document turns out not
+   * to be a paper for this exam (a notice, the prospectus, another course's
+   * paper). They are marked rejected, never deleted, so a reviewer can still see them.
+   */
+  async pruneNonPapers() {
+    const rows = await this.db
+      .select({
+        id: acqQuestions.id,
+        title: acqSources.title,
+        url: acqSources.canonicalUrl,
+        kind: acqSources.contentKind,
+      })
+      .from(acqQuestions)
+      .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
+      .where(
+        and(
+          eq(acqQuestions.examId, this.examId),
+          inArray(acqQuestions.state, ["pending_review", "disputed", "duplicate"]),
+        ),
+      );
+    const drop = rows
+      .filter((r) => !this.worthParsing(r.title ?? "", r.url, r.kind))
+      .map((r) => r.id);
+    if (!drop.length) return 0;
+    await this.db
+      .update(acqQuestions)
+      .set({
+        state: "rejected",
+        parseWarnings: sql`array_append(${acqQuestions.parseWarnings}, 'Taken out automatically: the document is not a question paper for this exam.')`,
+      })
+      .where(inArray(acqQuestions.id, drop));
+    this.log(`  took ${drop.length} question(s) from non-papers out of the review queue`);
+    return drop.length;
+  }
+
   /** Fetch and process discovered sources, most relevant first. */
   async crawl(maxFetches: number) {
     let done = 0;
@@ -721,6 +823,7 @@ export async function runAcquisition(db: Db, opts: RunOptions) {
   const log = opts.log ?? console.log;
   try {
     log(`Acquisition run for ${opts.examId}`);
+    await p.pruneNonPapers();
     await p.addSeeds();
     await p.discoverFromSitemaps();
     await p.discoverBySearch(opts.maxQueries ?? 12);
@@ -740,6 +843,7 @@ export async function reparseAll(db: Db, examId: string, log = console.log) {
   const p = new Pipeline(db, { examId, log });
   await p.init();
   await p.startRun("reparse");
+  await p.pruneNonPapers();
   const rows = await db
     .select()
     .from(acqSources)
@@ -754,6 +858,7 @@ export async function reparseAll(db: Db, examId: string, log = console.log) {
       url: s.canonicalUrl,
       year: s.year,
       session: s.session,
+      kind: s.contentKind,
     });
     if (n) {
       await db
@@ -774,12 +879,18 @@ export async function reparseAll(db: Db, examId: string, log = console.log) {
 /**
  * Move a candidate into the question bank. A person approving it marks it
  * verified; auto-approval keeps it unverified. The provenance label is kept.
+ *
+ * Neither a topic nor an answer is required to keep a question:
+ * - no topic: the matcher's best guess is used, else "Not sorted yet" under its subject;
+ * - no answer: the question is kept as "needs_answer" (out of the review queue,
+ *   not yet in practice, since it cannot be scored) and joins the bank as soon
+ *   as an answer is set. Returns the bank question id, or null when kept without one.
  */
 export async function approveCandidate(
   db: Db,
   id: string,
   edits: { answerKey?: string; topicId?: string; stem?: string; verified: boolean },
-) {
+): Promise<string | null> {
   const [row] = await db
     .select({ q: acqQuestions, url: acqSources.canonicalUrl, publisher: acqSources.publisher })
     .from(acqQuestions)
@@ -787,12 +898,23 @@ export async function approveCandidate(
     .where(eq(acqQuestions.id, id));
   if (!row) throw new Error("Candidate not found");
   const q = row.q;
-  const answerKey = edits.answerKey ?? q.answerKey;
-  const topicId = edits.topicId ?? q.topicId;
-  if (!answerKey) throw new Error("An answer is needed before a question can join the bank.");
-  if (!topicId) throw new Error("A topic is needed before a question can join the bank.");
-  if (!q.options.some((o) => o.key === answerKey))
+  const answerKey = edits.answerKey || q.answerKey;
+  const topicId =
+    edits.topicId || q.topicId || (await ensureUnsortedTopic(db, q.examId, q.subjectId));
+  if (answerKey && !q.options.some((o) => o.key === answerKey))
     throw new Error(`Answer ${answerKey} is not one of the options.`);
+  if (!answerKey) {
+    await db
+      .update(acqQuestions)
+      .set({
+        state: "needs_answer",
+        topicId,
+        stem: edits.stem ?? q.stem,
+        reviewedAt: edits.verified ? new Date() : null,
+      })
+      .where(eq(acqQuestions.id, id));
+    return null;
+  }
   const qid = q.questionId ?? `acq-${q.id.slice(0, 8)}${q.id.slice(9, 13)}`;
   const values = {
     id: qid,

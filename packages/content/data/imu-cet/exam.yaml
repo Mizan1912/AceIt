@@ -15,7 +15,7 @@ programmes:
     name: B.Sc Nautical Science
   - id: dns
     name: Diploma in Nautical Science (DNS)
-sourceIds: [imu-website, careers360-pattern-syllabus]
+sourceIds: [imu-website, imu-prospectus-2026, careers360-pattern-syllabus]
 verificationStatus: unverified
 lastCheckedAt: "2026-12-11"
 notes: Programme list is from secondary sources; confirm against the official information bulletin.

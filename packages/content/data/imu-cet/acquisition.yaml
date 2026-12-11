@@ -64,7 +64,11 @@ relevanceKeywords:
       "aptitude",
       "general knowledge",
     ]
+# Documents for other IMU courses (not the UG technical CET): never parsed, links not followed.
+excludeKeywords:
+  ["m.tech", "mtech", "mba", "bba", "pg", "ph.d", "phd", "lateral", "lateral entry", "research"]
 # Third-party domains known to carry PYQ material. Not a whitelist: others are discovered too.
+# Each run opens their search page for the exam name and reads their sitemap.
 knownThirdParty:
   - { domain: "themarinerepublic.in", publisher: "Marine Republic" }
   - { domain: "examupdates.in", publisher: "ExamUpdates" }
@@ -80,6 +84,23 @@ knownThirdParty:
   - { domain: "www.shiksha.com", publisher: "Shiksha" }
   - { domain: "www.getmyuni.com", publisher: "GetMyUni" }
   - { domain: "news.kollegeapply.com", publisher: "KollegeApply" }
+  - { domain: "lifexmerchantnavy.com", publisher: "LifeX Merchant Navy" }
+  - { domain: "jmdiacademy.com", publisher: "JMDI Academy" }
+  - {
+      domain: "www.cmcmarine.in",
+      publisher: "CMC Marine",
+      seeds: ["https://www.cmcmarine.in/model-papers"],
+    }
+  - {
+      domain: "tmcshipping.in",
+      publisher: "TMC Shipping",
+      seeds: ["https://tmcshipping.in/imu-cet-sample-questions.php"],
+    }
+  - {
+      domain: "testbook.com",
+      publisher: "Testbook",
+      seeds: ["https://testbook.com/imu-cet/previous-year-papers"],
+    }
 # Never fetch these (social networks, logins, stores).
 blockedDomains:
   [
@@ -90,6 +111,7 @@ blockedDomains:
     "t.me",
     "telegram.me",
     "whatsapp.com",
+    "wa.me",
     "linkedin.com",
     "play.google.com",
     "apps.apple.com",
@@ -97,6 +119,11 @@ blockedDomains:
     "forms.gle",
     "docs.google.com",
     "youtube.com",
+    "amazon.in",
+    "amazon.com",
+    "quora.com",
+    "scribd.com",
+    "pinterest.com",
   ]
 limits:
   maxSources: 400
