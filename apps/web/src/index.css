@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-ink: #1b2430;
+  --color-muted: #5b6676;
+  --color-line: #dde2ea;
+  --color-surface: #ffffff;
+  --color-canvas: #f5f7fa;
+  --color-brand: #1f5fbf;
+  --color-brand-dark: #174a96;
+  --color-ok: #1a7f4b;
+  --color-bad: #b42318;
+  --color-warn: #9a6700;
+}
+
+body {
+  @apply bg-canvas text-ink font-sans antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}

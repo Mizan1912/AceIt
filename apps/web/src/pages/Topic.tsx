@@ -1,0 +1,152 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import {
+  PROVENANCE_INFO,
+  TOPIC_STATUSES,
+  TOPIC_STATUS_LABELS,
+  type ProvenanceClass,
+  type TopicStatus,
+} from "@studyos/shared";
+import {
+  Card,
+  ErrorNote,
+  Loading,
+  PageTitle,
+  Pill,
+  VerificationBadge,
+  btnPrimary,
+} from "../components/ui";
+import { api } from "../lib/api";
+import { pct } from "../lib/format";
+import { topicRoute } from "../router";
+
+export function TopicPage() {
+  const { id } = topicRoute.useParams();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const topic = useQuery({ queryKey: ["topic", id], queryFn: () => api.topic(id) });
+  const [count, setCount] = useState(10);
+
+  const start = useMutation({
+    mutationFn: () => api.startPractice(id, count),
+    onSuccess: (a) => navigate({ to: "/attempt/$id", params: { id: a.id } }),
+  });
+  const setStatus = useMutation({
+    mutationFn: (s: TopicStatus) => api.setTopicStatus(id, s),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+
+  if (topic.error) return <ErrorNote error={topic.error} />;
+  if (!topic.data) return <Loading />;
+  const t = topic.data;
+  const total = Object.values(t.questionCountsByProvenance).reduce((n, x) => n + (x ?? 0), 0);
+
+  return (
+    <>
+      <p className="mb-2 text-sm text-muted">
+        <Link to="/syllabus" className="underline">
+          Syllabus
+        </Link>{" "}
+        / {t.subject.name} / {t.chapter.name}
+      </p>
+      <PageTitle title={t.name} />
+      <Card className="mb-4">
+        <p className="text-sm">{t.summary}</p>
+        <p className="mt-2 text-xs text-muted">
+          Summary written for StudyOS (not official text). Chapter from the {t.syllabus.year}{" "}
+          syllabus: <VerificationBadge status={t.syllabus.verificationStatus} />
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <label htmlFor="status" className="text-sm font-medium">
+            Your status
+          </label>
+          <select
+            id="status"
+            value={t.status}
+            onChange={(e) => setStatus.mutate(e.target.value as TopicStatus)}
+            className="rounded-md border border-line px-2 py-1 text-sm"
+          >
+            {TOPIC_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {TOPIC_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </Card>
+
+      <Card className="mb-4">
+        <h2 className="font-semibold">Practice</h2>
+        {total === 0 ? (
+          <p className="mt-2 text-sm text-muted">No practice questions for this topic yet.</p>
+        ) : (
+          <>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(Object.entries(t.questionCountsByProvenance) as [ProvenanceClass, number][]).map(
+                ([cls, n]) => (
+                  <span key={cls} title={PROVENANCE_INFO[cls].description}>
+                    <Pill tone={cls === "ai_generated" ? "warn" : "info"}>
+                      {n} × {PROVENANCE_INFO[cls].label}
+                    </Pill>
+                  </span>
+                ),
+              )}
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Every question shows where it came from. AI-generated questions are practice only and
+              are never counted as past-year questions.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <label className="text-sm" htmlFor="count">
+                Questions
+              </label>
+              <select
+                id="count"
+                value={count}
+                onChange={(e) => setCount(Number(e.target.value))}
+                className="rounded-md border border-line px-2 py-1 text-sm"
+              >
+                {[5, 10, 20].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <button
+                className={btnPrimary}
+                disabled={start.isPending}
+                onClick={() => start.mutate()}
+              >
+                Start practice
+              </button>
+            </div>
+            {start.error && (
+              <div className="mt-3">
+                <ErrorNote error={start.error} />
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
+      <Card>
+        <h2 className="font-semibold">Your record</h2>
+        <p className="mt-1 text-sm">
+          {t.stats.attempted === 0
+            ? "No finished attempts on this topic yet."
+            : `${t.stats.correct} of ${t.stats.attempted} correct (${pct(t.stats.correct / t.stats.attempted)}) across finished attempts.`}
+        </p>
+        {t.mistakes.length > 0 && (
+          <p className="mt-2 text-sm">
+            {t.mistakes.filter((m) => m.status !== "resolved").length} unresolved mistake(s) on this
+            topic.{" "}
+            <Link to="/mistakes" className="text-brand underline">
+              Review mistakes
+            </Link>
+          </p>
+        )}
+      </Card>
+    </>
+  );
+}

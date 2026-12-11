@@ -1,0 +1,44 @@
+import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { Layout } from "./components/Layout";
+import { AttemptPage } from "./pages/Attempt";
+import { ExamPage } from "./pages/Exam";
+import { HistoryPage } from "./pages/History";
+import { HomePage } from "./pages/Home";
+import { MistakesPage } from "./pages/Mistakes";
+import { SetupPage } from "./pages/Setup";
+import { SyllabusPage } from "./pages/Syllabus";
+import { TopicPage } from "./pages/Topic";
+
+const root = createRootRoute({ component: Layout });
+const r = <P extends string>(path: P, component: () => React.ReactNode) =>
+  createRoute({ getParentRoute: () => root, path, component });
+
+export const attemptRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/attempt/$id",
+  component: AttemptPage,
+});
+export const topicRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/topic/$id",
+  component: TopicPage,
+});
+
+const routeTree = root.addChildren([
+  r("/", HomePage),
+  r("/setup", SetupPage),
+  r("/exam", ExamPage),
+  r("/syllabus", SyllabusPage),
+  topicRoute,
+  attemptRoute,
+  r("/mistakes", MistakesPage),
+  r("/history", HistoryPage),
+]);
+
+export const router = createRouter({ routeTree });
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
