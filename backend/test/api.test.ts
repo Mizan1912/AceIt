@@ -1,0 +1,227 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { sql } from "drizzle-orm";
+import { buildApp } from "../src/app";
+import { createDb } from "../src/db/client";
+import { runMigrations } from "../src/db/migrate";
+import { seedAll } from "../src/db/seed";
+
+const url =
+  process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
+const { db, close } = createDb(url);
+let app: FastifyInstance;
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed JSON in tests */
+const call = async (
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; json: any }> => {
+  const res = await app.inject({
+    method: method as "GET",
+    url: path,
+    payload: body as object | undefined,
+  });
+  return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null };
+};
+
+beforeAll(async () => {
+  await db.execute(sql`drop schema if exists public cascade; create schema public;`);
+  await db.execute(sql`drop schema if exists drizzle cascade;`);
+  await runMigrations(db);
+  await seedAll(db);
+  app = await buildApp(db);
+});
+afterAll(async () => {
+  await app.close();
+  await close();
+});
+
+describe("StudyOS API", () => {
+  it("serves the exam with sources, versions and provenance, with zero setup", async () => {
+    const { json } = await call("GET", "/api/exams/imu-cet");
+    expect(json.shortName).toBe("IMU-CET");
+    expect(json.sources.length).toBeGreaterThan(0);
+    expect(json.patterns.map((p: { year: number }) => p.year)).toEqual([2027, 2026]);
+    const p2027 = json.patterns.find((p: { year: number }) => p.year === 2027);
+    expect(p2027.status).toBe("not_yet_announced");
+    expect(p2027.sections).toEqual([]);
+    expect(json.eligibility.every((f: { sourceIds: string[] }) => f.sourceIds.length > 0)).toBe(
+      true,
+    );
+  });
+
+  it("requires a profile before user data is used", async () => {
+    const { status, json } = await call("GET", "/api/dashboard");
+    expect(status).toBe(409);
+    expect(json.error).toBe("profile_required");
+  });
+
+  it("creates a profile and shows the syllabus with topic status", async () => {
+    const put = await call("PUT", "/api/profile", {
+      displayName: "Test Learner",
+      examId: "imu-cet",
+      targetYear: 2026,
+    });
+    expect(put.json.profile.displayName).toBe("Test Learner");
+    const { json } = await call("GET", "/api/exams/imu-cet/syllabus");
+    expect(json.year).toBe(2026);
+    const physics = json.subjects.find((s: { id: string }) => s.id === "physics");
+    expect(physics.chapters[0].topics[0].status).toBe("not_started");
+    expect(physics.chapters[0].topics[0].questionCount).toBeGreaterThan(0);
+  });
+
+  it("runs a practice set: feedback after each answer, answers hidden until then", async () => {
+    const start = await call("POST", "/api/attempts/practice", { topicId: "eng-tenses", count: 5 });
+    expect(start.status).toBe(201);
+    const a = start.json;
+    expect(a.kind).toBe("practice");
+    expect(a.questions.every((q: { answerKey?: string }) => q.answerKey === undefined)).toBe(true);
+
+    const q = a.questions[0];
+    const wrongKey = q.options[0].key;
+    const r1 = await call("PUT", `/api/attempts/${a.id}/answers/${q.id}`, { selected: wrongKey });
+    expect(r1.json.feedback).toBeDefined();
+    const locked = await call("PUT", `/api/attempts/${a.id}/answers/${q.id}`, {
+      selected: q.options[1].key,
+    });
+    expect(locked.status).toBe(409);
+
+    const detail = await call("GET", `/api/attempts/${a.id}`);
+    const shown = detail.json.questions.find((x: { id: string }) => x.id === q.id);
+    expect(shown.answerKey).toBeDefined();
+    const hidden = detail.json.questions.find((x: { id: string }) => x.id !== q.id);
+    expect(hidden.answerKey).toBeUndefined();
+
+    const topic = await call("GET", "/api/topics/eng-tenses");
+    expect(topic.json.status).toBe("practising");
+  });
+
+  let mockId = "";
+  let mockQuestions: { id: string; options: { key: string }[]; sectionId: string }[] = [];
+
+  it("refuses a mock for a pattern that is not announced", async () => {
+    const { status, json } = await call("POST", "/api/attempts/mock", {
+      patternVersionId: "imu-cet-2027-ug",
+    });
+    expect(status).toBe(400);
+    expect(json.error).toBe("pattern_not_announced");
+  });
+
+  it("starts a scaled mock honestly, with a pro-rata timer and the 2026 marking rule", async () => {
+    const { status, json } = await call("POST", "/api/attempts/mock", {
+      patternVersionId: "imu-cet-2026-ug",
+      maxPerSection: 3,
+    });
+    expect(status).toBe(201);
+    expect(json.isFullLength).toBe(false);
+    expect(json.title).toMatch(/Scaled mock/);
+    expect(json.durationMinutes).toBeLessThan(180);
+    expect(json.remainingMs).toBeGreaterThan(0);
+    expect(
+      json.scoringRule.every((r: { negativePerWrong: number }) => r.negativePerWrong === 0.25),
+    ).toBe(true);
+    mockId = json.id;
+    mockQuestions = json.questions;
+  });
+
+  it("autosaves answers, scores on submit with a section breakdown, and builds the mistake notebook", async () => {
+    const [q0, q1, q2] = mockQuestions as [
+      (typeof mockQuestions)[0],
+      (typeof mockQuestions)[0],
+      (typeof mockQuestions)[0],
+    ];
+    // Answer three questions with option A (some right, some wrong), leave the rest blank.
+    for (const q of [q0, q1, q2])
+      await call("PUT", `/api/attempts/${mockId}/answers/${q.id}`, {
+        selected: "A",
+        timeSpentMs: 4000,
+      });
+    await call("PUT", `/api/attempts/${mockId}/answers/${q0.id}`, { markedForReview: true });
+
+    const mid = await call("GET", `/api/attempts/${mockId}`);
+    expect(
+      mid.json.answers.find((a: { questionId: string }) => a.questionId === q0.id),
+    ).toMatchObject({
+      selected: "A",
+      markedForReview: true,
+    });
+    expect(mid.json.questions.every((q: { answerKey?: string }) => q.answerKey === undefined)).toBe(
+      true,
+    );
+
+    const done = await call("POST", `/api/attempts/${mockId}/submit`);
+    const r = done.json.result;
+    expect(done.json.status).toBe("submitted");
+    expect(r.correct + r.wrong + r.unanswered).toBe(done.json.questions.length);
+    expect(r.score).toBeCloseTo(r.correct - 0.25 * r.wrong, 5);
+    expect(r.patternVersionId).toBe("imu-cet-2026-ug");
+    expect(r.sections.length).toBeGreaterThan(1);
+    expect(
+      done.json.questions.every((q: { answerKey?: string }) => q.answerKey !== undefined),
+    ).toBe(true);
+
+    // Submitting twice is harmless and does not change the score.
+    const again = await call("POST", `/api/attempts/${mockId}/submit`);
+    expect(again.json.result.score).toBe(r.score);
+
+    const m = await call("GET", "/api/mistakes");
+    expect(m.json.mistakes.length).toBeGreaterThanOrEqual(r.wrong);
+  });
+
+  it("lets a mistake be reviewed: wrong retry keeps it recurring, right retry resolves it", async () => {
+    const list = await call("GET", "/api/mistakes");
+    const mk = list.json.mistakes[0];
+    expect(mk).toBeDefined();
+    const patch = await call("PATCH", `/api/mistakes/${mk.id}`, {
+      cause: "calculation_error",
+      note: "slipped on a sign",
+    });
+    expect(patch.json.mistake.cause).toBe("calculation_error");
+
+    const wrongKey = mk.question.options.find(
+      (o: { key: string }) => o.key !== mk.question.answerKey,
+    ).key;
+    const bad = await call("POST", `/api/mistakes/${mk.id}/retry`, { selected: wrongKey });
+    expect(bad.json.correct).toBe(false);
+    expect(bad.json.mistake.status).toBe("recurring");
+    const good = await call("POST", `/api/mistakes/${mk.id}/retry`, {
+      selected: mk.question.answerKey,
+    });
+    expect(good.json.correct).toBe(true);
+    expect(good.json.mistake.status).toBe("resolved");
+  });
+
+  it("rejects an expired timed attempt by auto-submitting it", async () => {
+    const start = await call("POST", "/api/attempts/mock", {
+      patternVersionId: "imu-cet-2026-ug",
+      maxPerSection: 1,
+    });
+    await db.execute(
+      sql`update test_attempts set deadline_at = now() - interval '1 minute' where id = ${start.json.id}`,
+    );
+    const q = start.json.questions[0];
+    const late = await call("PUT", `/api/attempts/${start.json.id}/answers/${q.id}`, {
+      selected: "A",
+    });
+    expect(late.status).toBe(409);
+    expect(late.json.error).toBe("time_up");
+    const detail = await call("GET", `/api/attempts/${start.json.id}`);
+    expect(detail.json.status).toBe("submitted");
+  });
+
+  it("summarises progress on the dashboard", async () => {
+    const { json } = await call("GET", "/api/dashboard");
+    expect(json.totals.mocksTaken).toBeGreaterThanOrEqual(2);
+    expect(json.totals.questionsAttempted).toBeGreaterThan(0);
+    expect(json.topicStatusCounts.practising).toBeGreaterThanOrEqual(1);
+    expect(json.lastMock).not.toBeNull();
+    expect(json.recentAttempts.length).toBeGreaterThan(0);
+  });
+
+  it("keeps old attempts reviewable after a question leaves the content (seed is idempotent)", async () => {
+    await seedAll(db);
+    const { json } = await call("GET", `/api/attempts/${mockId}`);
+    expect(json.questions.length).toBeGreaterThan(0);
+  });
+});

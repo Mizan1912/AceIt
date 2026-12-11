@@ -1,0 +1,37 @@
+import cors from "@fastify/cors";
+import Fastify from "fastify";
+import type { Db } from "./db/client";
+import { HttpError } from "./lib/http";
+import { attemptRoutes } from "./modules/attempts";
+import { dashboardRoutes } from "./modules/dashboard";
+import { examRoutes } from "./modules/exams";
+import { mistakeRoutes } from "./modules/mistakes";
+import { profileRoutes } from "./modules/profile";
+
+export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
+  const app = Fastify({ logger: opts.logger ?? false });
+  // Local-first: only the dev web app on this machine talks to the API.
+  await app.register(cors, { origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/] });
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof HttpError) {
+      return reply.code(err.statusCode).send({ error: err.code, message: err.message });
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) {
+      return reply.code(status).send({ error: "bad_request", message: (err as Error).message });
+    }
+    app.log.error(err);
+    return reply
+      .code(500)
+      .send({ error: "internal", message: "Something went wrong on the server." });
+  });
+
+  app.get("/api/health", async () => ({ ok: true }));
+  profileRoutes(app, db);
+  examRoutes(app, db);
+  attemptRoutes(app, db);
+  mistakeRoutes(app, db);
+  dashboardRoutes(app, db);
+  return app;
+}
