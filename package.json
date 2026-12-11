@@ -1,0 +1,31 @@
+{
+  "name": "studyos",
+  "private": true,
+  "description": "Competitive Exam StudyOS: a local-first study app for IMU-CET",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "turbo run dev --parallel --filter=@studyos/backend --filter=@studyos/web",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint .",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "db:up": "docker compose up -d db",
+    "db:migrate": "pnpm --filter @studyos/backend db:migrate",
+    "db:seed": "pnpm --filter @studyos/backend db:seed",
+    "content:validate": "pnpm --filter @studyos/content validate",
+    "setup": "pnpm db:up && pnpm db:migrate && pnpm db:seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "turbo": "^2.11.14",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}
