@@ -14,12 +14,14 @@ import {
 import { api } from "../lib/api";
 import { marks, pct, when } from "../lib/format";
 import { XpCard } from "../components/Xp";
+import { CompanionCard, useCompanionOn } from "../components/Companion";
 import { FocusCard } from "./Focus";
 import { RadarCard } from "./Radar";
 import { TodayPlan } from "./Today";
 
 export function HomePage() {
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
+  const companion = useCompanionOn();
   if (dash.isLoading) return <Loading />;
   if (dash.error) return <ErrorNote error={dash.error} />;
   const d = dash.data!;
@@ -31,6 +33,8 @@ export function HomePage() {
         title={`Hello, ${d.profile.displayName}`}
         sub="Your plan for today, then your progress. Scores come only from tests you took in this app."
       />
+
+      {companion && <CompanionCard />}
 
       {d.inProgress.length > 0 && (
         <Card className="mb-4 border-brand">
@@ -51,7 +55,7 @@ export function HomePage() {
       )}
 
       <TodayPlan />
-      <XpCard />
+      {!companion && <XpCard />}
       <FocusCard />
       <RadarCard />
 

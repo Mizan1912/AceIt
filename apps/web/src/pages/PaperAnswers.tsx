@@ -220,7 +220,8 @@ function QuickAnswer({ items, onSaved }: { items: PyqQuestion[]; onSaved: () => 
       <div className="mt-3 text-xs text-muted">
         Q{q.number}
         {q.section ? ` · ${q.section}` : ""}
-        {q.answerKey && ` · answer ${q.answerKey} (${q.originText}): tap it to confirm, or pick another`}
+        {q.answerKey &&
+          ` · answer ${q.answerKey} (${q.originText}): tap it to confirm, or pick another`}
         {q.textNeedsCheck && " · the text may have reading errors: compare with your paper"}
       </div>
       <QuestionText stem={q.stem} className="mt-1" />

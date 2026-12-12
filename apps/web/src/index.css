@@ -54,6 +54,62 @@ html[data-theme="dark"] .bg-brand {
   color: #0d1420;
 }
 
+/* Anime style (Setup > Appearance, on by default): soft pastel colours, rounder
+   cards and a sakura accent. Contrast of text and buttons stays at AA. */
+html[data-style="anime"] {
+  --color-brand: #c2306f;
+  --color-brand-dark: #9c2259;
+  --color-canvas: #fbf5fb;
+  --color-line: #ecdcea;
+  --color-blue-50: #fdeaf3;
+  --color-blue-200: #f6c2da;
+}
+html[data-style="anime"] body {
+  background-image:
+    radial-gradient(circle at 8% 0%, #ffe3f0 0, transparent 32rem),
+    radial-gradient(circle at 100% 20%, #e7e4ff 0, transparent 30rem);
+  background-attachment: fixed;
+}
+html[data-style="anime"][data-theme="dark"] {
+  --color-brand: #ff8fc0;
+  --color-brand-dark: #ffb0d4;
+  --color-canvas: #151020;
+  --color-surface: #1d1729;
+  --color-line: #3a2e4d;
+  --color-blue-50: #3a1830;
+  --color-blue-200: #6b2c55;
+}
+html[data-style="anime"][data-theme="dark"] body {
+  background-image:
+    radial-gradient(circle at 8% 0%, #3a1630 0, transparent 30rem),
+    radial-gradient(circle at 100% 20%, #221c46 0, transparent 30rem);
+}
+@keyframes companion-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.companion-bob {
+  animation: companion-bob 3.2s ease-in-out infinite;
+}
+@keyframes pop-in {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.pop-in {
+  animation: pop-in 220ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -62,4 +118,11 @@ html[data-theme="dark"] .bg-brand {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.companion-card {
+  background: linear-gradient(135deg, #fff0f6 0%, var(--color-surface) 50%, #f1edff 100%);
+}
+html[data-theme="dark"] .companion-card {
+  background: linear-gradient(135deg, #2a1526 0%, var(--color-surface) 50%, #1f1a3d 100%);
 }
