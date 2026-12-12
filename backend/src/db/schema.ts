@@ -220,6 +220,19 @@ export interface UserPreferences {
   aiDocsConsentAt?: string | null;
   /** When the learner read the AI provider notice (ISO time). */
   aiNoticeSeenAt?: string | null;
+  /** Browser notifications allowed by the learner (they still need the browser's permission). */
+  notificationsOn?: boolean;
+  reminders?: ReminderPrefs;
+}
+
+export interface ReminderPrefs {
+  study?: boolean;
+  /** HH:MM after which a missed daily target is reminded. */
+  studyTime?: string;
+  revision?: boolean;
+  exam?: boolean;
+  quietStart?: string;
+  quietEnd?: string;
 }
 
 export const topicProgress = pgTable(

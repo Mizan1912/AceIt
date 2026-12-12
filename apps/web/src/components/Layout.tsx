@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { useReminderNotifier } from "./Reminders";
 import { ErrorNote, Loading } from "./ui";
 
 const NAV = [
@@ -28,6 +29,7 @@ export function Layout() {
   const needsSetup = profile.data && (!profile.data.profile || !profile.data.profile.examId);
   // Adding an exam is part of setting up, so it works before a profile exists.
   const setupPath = pathname === "/setup" || pathname === "/exams/new";
+  useReminderNotifier(!!profile.data?.profile?.examId);
 
   useEffect(() => {
     if (needsSetup && !setupPath) void navigate({ to: "/setup" });

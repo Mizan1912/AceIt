@@ -1,4 +1,5 @@
 import { BackupCard } from "../components/BackupCard";
+import { RemindersCard } from "../components/Reminders";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -107,6 +108,7 @@ export function SetupPage() {
           </button>
         </form>
       </Card>
+      {existing && <RemindersCard />}
       {existing && <BackupCard />}
     </div>
   );

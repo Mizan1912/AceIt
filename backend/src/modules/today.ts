@@ -65,41 +65,44 @@ export const dailyTargetFor = (daysLeft: number | null) =>
   daysLeft === null || daysLeft > 120 ? 30 : daysLeft > 60 ? 40 : 60;
 
 export function todayRoutes(app: FastifyInstance, db: Db) {
-  app.get("/api/today", async (): Promise<TodayDto> => {
-    const p = await requireProfile(db);
-    const today = localDate(new Date());
-    const examDate = p.examDate ?? (p.targetYear ? `${p.targetYear}-06-01` : null);
-    const daysLeft = examDate ? Math.max(0, dayDiff(examDate, today)) : null;
+  app.get("/api/today", (): Promise<TodayDto> => buildToday(db));
+}
 
-    const days = await rows<{ d: string }>(
-      db,
-      sql`select distinct to_char(updated_at at time zone ${TZ}, 'YYYY-MM-DD') as d
+export async function buildToday(db: Db): Promise<TodayDto> {
+  const p = await requireProfile(db);
+  const today = localDate(new Date());
+  const examDate = p.examDate ?? (p.targetYear ? `${p.targetYear}-06-01` : null);
+  const daysLeft = examDate ? Math.max(0, dayDiff(examDate, today)) : null;
+
+  const days = await rows<{ d: string }>(
+    db,
+    sql`select distinct to_char(updated_at at time zone ${TZ}, 'YYYY-MM-DD') as d
           from answer_attempts where user_id = ${p.id} and selected is not null`,
-    );
-    const [todayCount] = await rows<{ n: number }>(
-      db,
-      sql`select count(*)::int as n from answer_attempts
+  );
+  const [todayCount] = await rows<{ n: number }>(
+    db,
+    sql`select count(*)::int as n from answer_attempts
           where user_id = ${p.id} and selected is not null
             and (updated_at at time zone ${TZ})::date = ${today}::date`,
-    );
-    const answeredToday = todayCount?.n ?? 0;
-    const dailyTarget = dailyTargetFor(daysLeft);
+  );
+  const answeredToday = todayCount?.n ?? 0;
+  const dailyTarget = dailyTargetFor(daysLeft);
 
-    const version = await pickSyllabus(db, p.examId);
-    const topicRows = version
-      ? await rows<{
-          id: string;
-          name: string;
-          subject_id: string;
-          subject: string;
-          status: string | null;
-          questions: number;
-          attempted: number;
-          correct: number;
-          open_mistakes: number;
-        }>(
-          db,
-          sql`select t.id, t.name, s.id as subject_id, s.name as subject, tp.status,
+  const version = await pickSyllabus(db, p.examId);
+  const topicRows = version
+    ? await rows<{
+        id: string;
+        name: string;
+        subject_id: string;
+        subject: string;
+        status: string | null;
+        questions: number;
+        attempted: number;
+        correct: number;
+        open_mistakes: number;
+      }>(
+        db,
+        sql`select t.id, t.name, s.id as subject_id, s.name as subject, tp.status,
                 (select count(*)::int from questions q where q.topic_id = t.id and q.active
                    and q.verification_status in ('unverified', 'pending_review', 'verified')) as questions,
                 (select count(*)::int from answer_attempts a join questions q on q.id = a.question_id
@@ -117,124 +120,123 @@ export function todayRoutes(app: FastifyInstance, db: Db) {
               left join topic_progress tp on tp.topic_id = t.id and tp.user_id = ${p.id}
               where e.syllabus_version_id = ${version.id}
               order by e.subject_order, e.chapter_order, e.topic_order`,
-        )
-      : [];
+      )
+    : [];
 
-    // "General Knowledge (not in the official syllabus list)" reads better as plain "General Knowledge" here.
-    for (const t of topicRows) t.subject = t.subject.replace(/\s*\(.*\)\s*$/, "");
+  // "General Knowledge (not in the official syllabus list)" reads better as plain "General Knowledge" here.
+  for (const t of topicRows) t.subject = t.subject.replace(/\s*\(.*\)\s*$/, "");
 
-    const items: TodayItem[] = [];
+  const items: TodayItem[] = [];
 
-    // 1. Revise: mistakes due today on the 1-3-7 day schedule.
-    const openMistakes = topicRows.reduce((n, t) => n + t.open_mistakes, 0);
-    const [due] = await rows<{ n: number; next: string | null }>(
-      db,
-      sql`select count(*) filter (where due_at <= now())::int as n,
+  // 1. Revise: mistakes due today on the 1-3-7 day schedule.
+  const openMistakes = topicRows.reduce((n, t) => n + t.open_mistakes, 0);
+  const [due] = await rows<{ n: number; next: string | null }>(
+    db,
+    sql`select count(*) filter (where due_at <= now())::int as n,
                  min(due_at) filter (where due_at > now())::text as next
           from student_mistakes where user_id = ${p.id} and status in ('open', 'recurring')`,
-    );
-    const dueNow = due?.n ?? 0;
-    if (dueNow > 0) {
-      const n = Math.min(dueNow, 20);
-      items.push({
-        kind: "revise",
-        title: `Revise ${n} mistake${n === 1 ? "" : "s"} due today`,
-        detail: `Questions you got wrong come back after 1, 3 and 7 days; right three times clears them. ${openMistakes} in your notebook.`,
-        link: { to: "/mistakes" },
-        questions: n,
-      });
-    }
+  );
+  const dueNow = due?.n ?? 0;
+  if (dueNow > 0) {
+    const n = Math.min(dueNow, 20);
+    items.push({
+      kind: "revise",
+      title: `Revise ${n} mistake${n === 1 ? "" : "s"} due today`,
+      detail: `Questions you got wrong come back after 1, 3 and 7 days; right three times clears them. ${openMistakes} in your notebook.`,
+      link: { to: "/mistakes" },
+      questions: n,
+    });
+  }
 
-    // 2. Weak topics: practised enough to tell, and under 60% right.
-    const weak = topicRows
-      .filter((t) => t.attempted >= 3 && t.correct / t.attempted < 0.6 && t.questions > 0)
-      .sort((a, b) => a.correct / a.attempted - b.correct / b.attempted)
-      .slice(0, 2);
-    for (const t of weak) {
-      items.push({
-        kind: "weak",
-        title: `Practise ${t.name}`,
-        detail: `${t.subject} · ${Math.round((t.correct / t.attempted) * 100)}% right so far (${t.correct}/${t.attempted}). Do 10 questions.`,
-        link: { to: "/topic/$id", params: { id: t.id } },
-        questions: 10,
-      });
-    }
+  // 2. Weak topics: practised enough to tell, and under 60% right.
+  const weak = topicRows
+    .filter((t) => t.attempted >= 3 && t.correct / t.attempted < 0.6 && t.questions > 0)
+    .sort((a, b) => a.correct / a.attempted - b.correct / b.attempted)
+    .slice(0, 2);
+  for (const t of weak) {
+    items.push({
+      kind: "weak",
+      title: `Practise ${t.name}`,
+      detail: `${t.subject} · ${Math.round((t.correct / t.attempted) * 100)}% right so far (${t.correct}/${t.attempted}). Do 10 questions.`,
+      link: { to: "/topic/$id", params: { id: t.id } },
+      questions: 10,
+    });
+  }
 
-    // 3. New topics: enough each day to cover the syllabus before the exam, one per subject first.
-    const fresh = topicRows.filter(
-      (t) => (t.status ?? "not_started") === "not_started" && t.questions > 0,
-    );
-    const perDay = Math.min(
-      3,
-      Math.max(1, Math.ceil(fresh.length / Math.max(1, (daysLeft ?? 180) - 14))),
-    );
-    // Add topics (one per subject first) until the day's question target is met, at most 8.
-    const planned = () =>
-      items.reduce((n, i) => n + i.questions, 0) + picked.reduce((n, t) => n + t.questions, 0);
-    const picked: typeof fresh = [];
-    const want = () => picked.length < 8 && (picked.length < perDay || planned() < dailyTarget);
-    for (const t of fresh)
-      if (want() && !picked.some((x) => x.subject_id === t.subject_id)) picked.push(t);
-    for (const t of fresh) if (want() && !picked.includes(t)) picked.push(t);
-    for (const t of picked) {
-      items.push({
-        kind: "new",
-        title: `Start ${t.name}`,
-        detail: `${t.subject} · read the topic, then practise ${Math.min(10, t.questions)} question${t.questions === 1 ? "" : "s"}.`,
-        link: { to: "/topic/$id", params: { id: t.id } },
-        questions: Math.min(10, t.questions),
-      });
-    }
+  // 3. New topics: enough each day to cover the syllabus before the exam, one per subject first.
+  const fresh = topicRows.filter(
+    (t) => (t.status ?? "not_started") === "not_started" && t.questions > 0,
+  );
+  const perDay = Math.min(
+    3,
+    Math.max(1, Math.ceil(fresh.length / Math.max(1, (daysLeft ?? 180) - 14))),
+  );
+  // Add topics (one per subject first) until the day's question target is met, at most 8.
+  const planned = () =>
+    items.reduce((n, i) => n + i.questions, 0) + picked.reduce((n, t) => n + t.questions, 0);
+  const picked: typeof fresh = [];
+  const want = () => picked.length < 8 && (picked.length < perDay || planned() < dailyTarget);
+  for (const t of fresh)
+    if (want() && !picked.some((x) => x.subject_id === t.subject_id)) picked.push(t);
+  for (const t of fresh) if (want() && !picked.includes(t)) picked.push(t);
+  for (const t of picked) {
+    items.push({
+      kind: "new",
+      title: `Start ${t.name}`,
+      detail: `${t.subject} · read the topic, then practise ${Math.min(10, t.questions)} question${t.questions === 1 ? "" : "s"}.`,
+      link: { to: "/topic/$id", params: { id: t.id } },
+      questions: Math.min(10, t.questions),
+    });
+  }
 
-    // Everything from steps 2 and 3 as one practice set, up to the day's target.
-    const setTopics = [...weak, ...picked];
-    const available = setTopics.reduce((n, t) => n + t.questions, 0);
-    const reviseCount = items.find((i) => i.kind === "revise")?.questions ?? 0;
-    const practiceSet = setTopics.length
-      ? {
-          topicIds: setTopics.map((t) => t.id),
-          count: Math.max(1, Math.min(available, dailyTarget - reviseCount, 60)),
-        }
-      : null;
+  // Everything from steps 2 and 3 as one practice set, up to the day's target.
+  const setTopics = [...weak, ...picked];
+  const available = setTopics.reduce((n, t) => n + t.questions, 0);
+  const reviseCount = items.find((i) => i.kind === "revise")?.questions ?? 0;
+  const practiceSet = setTopics.length
+    ? {
+        topicIds: setTopics.map((t) => t.id),
+        count: Math.max(1, Math.min(available, dailyTarget - reviseCount, 60)),
+      }
+    : null;
 
-    // 4. A full mock once a week.
-    const [lastMock] = await rows<{ at: string | null }>(
-      db,
-      sql`select max(submitted_at)::text as at from test_attempts
+  // 4. A full mock once a week.
+  const [lastMock] = await rows<{ at: string | null }>(
+    db,
+    sql`select max(submitted_at)::text as at from test_attempts
           where user_id = ${p.id} and kind = 'mock' and status = 'submitted'`,
-    );
-    const mockDue = !lastMock?.at || Date.now() - Date.parse(lastMock.at) > 7 * 86_400_000;
-    const bankSize = topicRows.reduce((n, t) => n + t.questions, 0);
-    if (mockDue && bankSize >= 50) {
-      items.push({
-        kind: "mock",
-        title: "Take a full mock test",
-        detail: lastMock?.at
-          ? "Your last mock was over a week ago. Sit it in one go, like the real exam."
-          : "You have not taken a mock yet. Sit it in one go, like the real exam.",
-        link: { to: "/exam" },
-        questions: 0,
-      });
-    }
+  );
+  const mockDue = !lastMock?.at || Date.now() - Date.parse(lastMock.at) > 7 * 86_400_000;
+  const bankSize = topicRows.reduce((n, t) => n + t.questions, 0);
+  if (mockDue && bankSize >= 50) {
+    items.push({
+      kind: "mock",
+      title: "Take a full mock test",
+      detail: lastMock?.at
+        ? "Your last mock was over a week ago. Sit it in one go, like the real exam."
+        : "You have not taken a mock yet. Sit it in one go, like the real exam.",
+      link: { to: "/exam" },
+      questions: 0,
+    });
+  }
 
-    return {
-      examDate,
-      examDateEstimated: !p.examDate,
-      daysLeft,
-      streak: streakOf(
-        days.map((d) => d.d),
-        today,
-      ),
-      practisedToday: answeredToday > 0,
-      answeredToday,
-      dailyTarget,
-      coverage: {
-        started: topicRows.filter((t) => (t.status ?? "not_started") !== "not_started").length,
-        total: topicRows.length,
-      },
-      items,
-      revision: { due: dueNow, open: openMistakes, nextDueAt: due?.next ?? null },
-      practiceSet,
-    };
-  });
+  return {
+    examDate,
+    examDateEstimated: !p.examDate,
+    daysLeft,
+    streak: streakOf(
+      days.map((d) => d.d),
+      today,
+    ),
+    practisedToday: answeredToday > 0,
+    answeredToday,
+    dailyTarget,
+    coverage: {
+      started: topicRows.filter((t) => (t.status ?? "not_started") !== "not_started").length,
+      total: topicRows.length,
+    },
+    items,
+    revision: { due: dueNow, open: openMistakes, nextDueAt: due?.next ?? null },
+    practiceSet,
+  };
 }

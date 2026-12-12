@@ -3,7 +3,7 @@
  * Pages and code: network first, falling back to the last copy saved.
  * API calls are never cached here; offline practice keeps its own questions.
  */
-const CACHE = "studyos-shell-v1";
+const CACHE = "studyos-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -45,5 +45,22 @@ self.addEventListener("fetch", (event) => {
         if (req.mode === "navigate") return (await caches.match("/")) ?? Response.error();
         return Response.error();
       }),
+  );
+});
+
+// Reminder notifications: tapping one opens (or focuses) StudyOS at its page.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const link = (event.notification.data && event.notification.data.link) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if ("focus" in w) {
+          void w.navigate(link);
+          return w.focus();
+        }
+      }
+      return self.clients.openWindow(link);
+    }),
   );
 });

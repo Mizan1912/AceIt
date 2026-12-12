@@ -18,11 +18,25 @@ const profileBody = z.object({
 });
 
 const iso = z.string().datetime().nullable().optional();
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const prefsBody = z
   .object({
     aiLanguage: z.enum(["en", "hinglish"]).optional(),
     aiDocsConsentAt: iso,
     aiNoticeSeenAt: iso,
+    notificationsOn: z.boolean().optional(),
+    reminders: z
+      .object({
+        study: z.boolean(),
+        studyTime: hhmm,
+        revision: z.boolean(),
+        exam: z.boolean(),
+        quietStart: hhmm,
+        quietEnd: hhmm,
+      })
+      .partial()
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -62,7 +76,12 @@ export function profileRoutes(app: FastifyInstance, db: Db) {
     const p = await currentProfile(db);
     if (!p) throw new HttpError(409, "profile_required", "Create your profile first.");
     const [u] = await db.select({ p: users.preferences }).from(users).where(eq(users.id, p.id));
-    const next: UserPreferences = { ...(u?.p ?? {}), ...body } as UserPreferences;
+    const cur = u?.p ?? {};
+    const next: UserPreferences = {
+      ...cur,
+      ...body,
+      ...(body.reminders ? { reminders: { ...cur.reminders, ...body.reminders } } : {}),
+    } as UserPreferences;
     await db.update(users).set({ preferences: next }).where(eq(users.id, p.id));
     return { preferences: next };
   });

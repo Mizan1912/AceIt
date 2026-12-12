@@ -110,8 +110,23 @@ export const api = {
       provider: string | null;
       today: { requests: number; ok: number; limitHits: number; failed: number };
     }>("GET", "/api/ai/usage"),
-  setPreferences: (p: Partial<Preferences>) =>
-    req<{ preferences: Preferences }>("PATCH", "/api/preferences", p),
+  reminders: () =>
+    req<{
+      settings: ReminderSettings;
+      notificationsOn: boolean;
+      quiet: boolean;
+      reminders: {
+        id: string;
+        category: string;
+        title: string;
+        body: string;
+        link: string;
+        source: string;
+      }[];
+    }>("GET", "/api/reminders"),
+  setPreferences: (
+    p: Partial<Omit<Preferences, "reminders">> & { reminders?: Partial<ReminderSettings> },
+  ) => req<{ preferences: Preferences }>("PATCH", "/api/preferences", p),
   aiExplain: (questionId: string, chosen: string | null) =>
     req<AiText>("POST", "/api/ai/explain", { questionId, chosen }),
   docs: () => req<{ docs: StudyDocDto[] }>("GET", "/api/docs"),
@@ -533,6 +548,16 @@ export interface Preferences {
   aiLanguage: "en" | "hinglish";
   aiDocsConsentAt: string | null;
   aiNoticeSeenAt: string | null;
+  notificationsOn: boolean;
+  reminders: ReminderSettings;
+}
+export interface ReminderSettings {
+  study: boolean;
+  studyTime: string;
+  revision: boolean;
+  exam: boolean;
+  quietStart: string;
+  quietEnd: string;
 }
 
 export interface AiText {

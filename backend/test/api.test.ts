@@ -16,6 +16,7 @@ import { createServer } from "node:http";
 import { mkdtempSync, existsSync as fileExists } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
+import { inQuietHours, remindersFor } from "../src/modules/reminders";
 
 const url =
   process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
@@ -737,5 +738,66 @@ describe("planning helpers", () => {
     expect(new Set(picked.map((p) => p.topicId))).toEqual(new Set(["a", "b", "c"]));
     expect(topicBalanced(pool, 50)).toHaveLength(12);
     expect(new Set(topicBalanced(pool, 12).map((p) => p.id)).size).toBe(12);
+  });
+});
+
+describe("reminders", () => {
+  const base = {
+    examDate: "2027-06-01",
+    examDateEstimated: false,
+    daysLeft: 30,
+    answeredToday: 5,
+    dailyTarget: 40,
+    revision: { due: 3, open: 5, nextDueAt: null },
+  };
+  // 20:00 in India.
+  const evening = new Date("2027-05-02T14:30:00Z");
+
+  it("knows quiet hours that cross midnight", () => {
+    expect(inQuietHours(23 * 60, "22:00", "07:00")).toBe(true);
+    expect(inQuietHours(6 * 60, "22:00", "07:00")).toBe(true);
+    expect(inQuietHours(12 * 60, "22:00", "07:00")).toBe(false);
+    expect(inQuietHours(14 * 60, "13:00", "15:00")).toBe(true);
+  });
+
+  it("reminds study, revision and exam countdown, once a day, each one switchable", () => {
+    const r = remindersFor(base, undefined, evening);
+    expect(r.reminders.map((x) => x.category).sort()).toEqual(["exam", "revision", "study"]);
+    expect(r.reminders.find((x) => x.category === "study")!.id).toBe("study:2027-05-02");
+    expect(r.quiet).toBe(false);
+    // Before the chosen study time there is no study nudge; met targets never nag.
+    const morning = new Date("2027-05-02T04:30:00Z");
+    expect(
+      remindersFor(base, undefined, morning).reminders.some((x) => x.category === "study"),
+    ).toBe(false);
+    expect(
+      remindersFor({ ...base, answeredToday: 40 }, undefined, evening).reminders.some(
+        (x) => x.category === "study",
+      ),
+    ).toBe(false);
+    // Countdown only on milestone days; estimated dates say so.
+    expect(
+      remindersFor({ ...base, daysLeft: 29 }, undefined, evening).reminders.some(
+        (x) => x.category === "exam",
+      ),
+    ).toBe(false);
+    expect(
+      remindersFor({ ...base, examDateEstimated: true }, undefined, evening).reminders.find(
+        (x) => x.category === "exam",
+      )!.source,
+    ).toMatch(/Estimated/);
+    const off = remindersFor(base, { study: false, revision: false, exam: false }, evening);
+    expect(off.reminders).toEqual([]);
+  });
+
+  it("serves reminders with saved settings, merging partial changes", async () => {
+    await call("PATCH", "/api/preferences", { reminders: { studyTime: "06:00" } });
+    await call("PATCH", "/api/preferences", { reminders: { exam: false }, notificationsOn: true });
+    const r = (await call("GET", "/api/reminders")).json;
+    expect(r.settings).toMatchObject({ studyTime: "06:00", exam: false, revision: true });
+    expect(r.notificationsOn).toBe(true);
+    expect(
+      (await call("PATCH", "/api/preferences", { reminders: { studyTime: "25:00" } })).status,
+    ).toBe(400);
   });
 });
