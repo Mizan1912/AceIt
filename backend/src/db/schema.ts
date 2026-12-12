@@ -220,6 +220,8 @@ export interface UserPreferences {
   aiDocsConsentAt?: string | null;
   /** When the learner read the AI provider notice (ISO time). */
   aiNoticeSeenAt?: string | null;
+  /** Per AI provider: when the learner accepted its data note, and whether they switched it off. */
+  aiProviders?: Record<string, { acceptedAt?: string | null; off?: boolean }>;
   /** Browser notifications allowed by the learner (they still need the browser's permission). */
   notificationsOn?: boolean;
   reminders?: ReminderPrefs;
@@ -557,7 +559,8 @@ export const savedLinks = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    url: text("url").notNull(),
+    /** Null for a plain Telegram message saved without a link. */
+    url: text("url"),
     title: text("title").notNull(),
     /** Where it is from: the site name, or "Telegram". */
     source: text("source").notNull(),
@@ -653,4 +656,51 @@ export const flashcards = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("flashcards_due").on(t.userId, t.dueAt)],
+);
+
+/** The learner's own Telegram chat, linked to their StudyOS bot with a one-time code (PRD TEL-02). */
+export const telegramLinks = pgTable("telegram_links", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  chatId: text("chat_id").notNull(),
+  username: text("username"),
+  linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * What the learner forwarded to their own bot (PRD TEL-03), waiting for them to
+ * confirm or reject. Nothing becomes study material until they confirm.
+ */
+export const telegramItems = pgTable(
+  "telegram_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chatId: text("chat_id").notNull(),
+    messageId: integer("message_id").notNull(),
+    kind: text("kind").$type<"link" | "text" | "pdf">().notNull(),
+    text: text("text"),
+    url: text("url"),
+    /** Public channel or person it was forwarded from, when Telegram says. */
+    origin: text("origin"),
+    fileId: text("file_id"),
+    fileName: text("file_name"),
+    fileSize: integer("file_size"),
+    status: text("status")
+      .$type<"pending" | "accepted" | "rejected">()
+      .notNull()
+      .default("pending"),
+    /** What it became: a saved link or a PDF in Ask my PDF. */
+    resultKind: text("result_kind"),
+    resultId: uuid("result_id"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("telegram_items_msg").on(t.chatId, t.messageId),
+    index("telegram_items_user").on(t.userId, t.status),
+  ],
 );

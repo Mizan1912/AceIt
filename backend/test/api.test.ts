@@ -10,7 +10,15 @@ import { dailyTargetFor, streakOf } from "../src/modules/today";
 import { classifyLink } from "../src/modules/radar";
 import { outlineFromText, parseOutline } from "../src/modules/newexam";
 import { search as searchPdf } from "../src/modules/tutor";
-import { aiConfig } from "../src/lib/ai";
+import { firstUrl, handleMessage, setBotForTest, type TgMessage } from "../src/modules/telegram";
+import {
+  aiConfig,
+  chat,
+  configuredProviders,
+  parseReset,
+  providerList,
+  resetQuotas,
+} from "../src/lib/ai";
 import { planWeeks, stateOf, type PlanTopic } from "../src/modules/planner";
 import { createServer } from "node:http";
 import { mkdtempSync, existsSync as fileExists } from "node:fs";
@@ -508,11 +516,78 @@ describe("study help (optional AI)", () => {
     expect(searchPdf(pages, "the of and")).toEqual([]);
   });
 
-  it("is off without settings, and needs a key except for local Ollama", () => {
+  it("lists the PRD providers in order and needs a key for each cloud one", () => {
     expect(aiConfig({})).toBeNull();
-    expect(aiConfig({ STUDYOS_AI_PROVIDER: "gemini" })).toBeNull();
+    expect(providerList({}).map((p) => p.id)).toEqual(["groq", "openrouter", "gemini"]);
     expect(aiConfig({ STUDYOS_AI_PROVIDER: "ollama" })?.baseUrl).toBe("http://localhost:11434/v1");
-    expect(aiConfig({ STUDYOS_AI_PROVIDER: "groq", STUDYOS_AI_KEY: "k" })?.model).toBeTruthy();
+    const both = configuredProviders({ GEMINI_API_KEY: "g", GROQ_API_KEY: "q" });
+    expect(both.map((p) => p.id)).toEqual(["groq", "gemini"]);
+    expect(both[0]!.models).toEqual({ large: "openai/gpt-oss-120b", small: "openai/gpt-oss-20b" });
+    expect(parseReset("2m59.5s")).toBe(179_500);
+    expect(parseReset("30")).toBe(30_000);
+  });
+
+  it("falls back across allowed providers, rests a limited one, uses small models for short tasks, and caches", async () => {
+    const hits: Record<string, string[]> = { groq: [], openrouter: [], gemini: [] };
+    const make = (name: string, status: () => number) =>
+      createServer((req, res) => {
+        let body = "";
+        req.on("data", (d) => (body += d));
+        req.on("end", () => {
+          hits[name]!.push(JSON.parse(body).model);
+          res.statusCode = status();
+          if (res.statusCode === 429) res.setHeader("retry-after", "120");
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify({ choices: [{ message: { content: `from ${name}` } }] }));
+        });
+      });
+    const servers = [
+      make("groq", () => 429),
+      make("openrouter", () => 200),
+      make("gemini", () => 200),
+    ];
+    const ports = await Promise.all(
+      servers.map(
+        (s) =>
+          new Promise<number>((r) => s.listen(0, () => r((s.address() as { port: number }).port))),
+      ),
+    );
+    const env = {
+      GROQ_API_KEY: "a",
+      OPENROUTER_API_KEY: "b",
+      GEMINI_API_KEY: "c",
+      GROQ_BASE_URL: `http://127.0.0.1:${ports[0]}/v1`,
+      OPENROUTER_BASE_URL: `http://127.0.0.1:${ports[1]}/v1`,
+      GEMINI_BASE_URL: `http://127.0.0.1:${ports[2]}/v1`,
+    };
+    resetQuotas();
+    try {
+      const msg = [{ role: "user" as const, content: "hi" }];
+      await expect(chat(msg, { env, allowed: [] })).rejects.toMatchObject({ code: "ai_notice" });
+      const r = await chat(msg, { env, allowed: ["groq", "openrouter"], tier: "small" });
+      expect(r.text).toBe("from openrouter");
+      expect(hits.groq).toEqual(["openai/gpt-oss-20b"]);
+      expect(hits.gemini).toEqual([]); // not accepted, never sent to
+      // Groq is resting now: the next request skips it without a retry.
+      const r2 = await chat([{ role: "user", content: "again" }], {
+        env,
+        allowed: ["groq", "openrouter"],
+      });
+      expect(r2.providerId).toBe("openrouter");
+      expect(hits.groq).toHaveLength(1);
+      // The same request again comes from the cache.
+      const r3 = await chat(msg, { env, allowed: ["groq", "openrouter"], tier: "small" });
+      expect(r3.cached).toBe(true);
+      expect(hits.openrouter).toHaveLength(2);
+      // Only Groq allowed and resting: a clear limit message, no request sent.
+      await expect(
+        chat([{ role: "user", content: "x" }], { env, allowed: ["groq"] }),
+      ).rejects.toMatchObject({ code: "ai_limit" });
+      expect(hits.groq).toHaveLength(1);
+    } finally {
+      resetQuotas();
+      servers.forEach((s) => s.close());
+    }
   });
 
   it("explains a question through an OpenAI-compatible endpoint, labelled AI", async () => {
@@ -608,6 +683,7 @@ describe("study help (optional AI)", () => {
 
       // PDF passages are not sent until the learner agrees.
       reply = 200;
+      resetQuotas();
       const pages = ["Ohm's law: V equals I times R for a resistor at constant temperature."];
       await db.execute(
         sql`insert into study_docs (title, pages) values ('Notes', ${JSON.stringify(pages)}::jsonb)`,
@@ -626,6 +702,15 @@ describe("study help (optional AI)", () => {
       const yes = await call("POST", `/api/docs/${d.id}/ask`, { question: "What is Ohm's law?" });
       expect(yes.json.answer.label).toBe("AI");
       expect((await call("PATCH", "/api/preferences", { bogus: 1 })).status).toBe(400);
+      // Accepting one provider's note keeps the others as they were.
+      await call("PATCH", "/api/preferences", {
+        aiProviders: { groq: { acceptedAt: new Date().toISOString() } },
+      });
+      const p2 = await call("PATCH", "/api/preferences", {
+        aiProviders: { gemini: { off: true } },
+      });
+      expect(p2.status).toBe(200);
+      expect(Object.keys(p2.json.preferences.aiProviders).sort()).toEqual(["gemini", "groq"]);
     } finally {
       delete process.env.STUDYOS_AI_PROVIDER;
       delete process.env.STUDYOS_AI_BASE_URL;
@@ -1019,5 +1104,93 @@ describe("xp", () => {
     await call("GET", "/api/today");
     await call("GET", "/api/progress");
     expect((await call("GET", "/api/xp")).json.xp).toBe(r.xp);
+  });
+});
+
+describe("telegram bot", () => {
+  const msg = (id: number, extra: Partial<TgMessage>): TgMessage => ({
+    message_id: id,
+    chat: { id: 777, type: "private" },
+    from: { id: 777, username: "me" },
+    ...extra,
+  });
+
+  it("waits for a token, links only with the code, and files forwards for confirmation", async () => {
+    const s0 = (await call("GET", "/api/telegram")).json;
+    expect(s0.state).toBe("waiting_for_token");
+    expect(s0.explainer).toMatch(/does not join, read or search any group/);
+
+    setBotForTest({ state: "not_linked", username: "test_bot", pairCode: "ABC123" });
+    const replies: string[] = [];
+    const reply = async (t: string) => void replies.push(t);
+    await handleMessage(db, msg(1, { text: "/start WRONG1" }), reply);
+    expect(replies.at(-1)).toMatch(/send the code/);
+    await handleMessage(db, msg(2, { text: "/start ABC123" }), reply);
+    expect(replies.at(-1)).toMatch(/^Linked/);
+    // Someone else's chat is refused, and group messages are ignored.
+    await handleMessage(db, { ...msg(3, { text: "hi" }), chat: { id: 9, type: "private" } }, reply);
+    expect(replies.at(-1)).toBe("This bot is private.");
+    const before = replies.length;
+    await handleMessage(db, { ...msg(4, { text: "hi" }), chat: { id: 777, type: "group" } }, reply);
+    expect(replies.length).toBe(before);
+
+    await handleMessage(
+      db,
+      msg(5, {
+        text: "Physics formula sheet",
+        forward_origin: {
+          type: "channel",
+          chat: { username: "imuprep", title: "IMU Prep" },
+          message_id: 42,
+        },
+      }),
+      reply,
+    );
+    await handleMessage(db, msg(6, { text: "Revise Ohm's law tonight" }), reply);
+    await handleMessage(db, msg(6, { text: "Revise Ohm's law tonight" }), reply); // resent: no duplicate
+    await handleMessage(db, msg(7, { photo: [{}] }), reply);
+    expect(replies.at(-1)).toMatch(/not supported/);
+
+    const s = (await call("GET", "/api/telegram")).json;
+    expect(s.linked.username).toBe("me");
+    expect(s.pending).toHaveLength(2);
+    const post = s.pending.find((i: { kind: string }) => i.kind === "link");
+    expect(post.url).toBe("https://t.me/imuprep/42");
+    expect(post.origin).toBe("IMU Prep");
+
+    const ok = await call("POST", `/api/telegram/items/${post.id}/accept`, { tags: ["formulas"] });
+    expect(ok.json.result.kind).toBe("link");
+    const links = (await call("GET", "/api/links")).json.links;
+    const saved = links.find((l: { url: string | null }) => l.url === "https://t.me/imuprep/42");
+    expect(saved).toMatchObject({
+      source: "Telegram",
+      title: "Physics formula sheet",
+      tags: ["formulas"],
+    });
+    expect(saved.notes).toContain("Forwarded from IMU Prep");
+
+    const note = s.pending.find((i: { kind: string }) => i.kind === "text");
+    expect((await call("POST", `/api/telegram/items/${note.id}/reject`)).json.ok).toBe(true);
+    expect((await call("POST", `/api/telegram/items/${note.id}/accept`)).status).toBe(409);
+    expect((await call("GET", "/api/telegram")).json.pending).toHaveLength(0);
+
+    await call("POST", "/api/telegram/unlink");
+    setBotForTest({ state: "waiting_for_token", username: null, pairCode: null });
+  });
+
+  it("reads links from message entities", () => {
+    expect(
+      firstUrl(
+        msg(1, { text: "see example.com/x", entities: [{ type: "url", offset: 4, length: 13 }] }),
+      ),
+    ).toBe("https://example.com/x");
+    expect(
+      firstUrl(
+        msg(1, {
+          text: "notes",
+          entities: [{ type: "text_link", offset: 0, length: 5, url: "https://a.b/c" }],
+        }),
+      ),
+    ).toBe("https://a.b/c");
   });
 });

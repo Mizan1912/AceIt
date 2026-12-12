@@ -17,6 +17,7 @@ import { libraryRoutes } from "./modules/library";
 import { cardRoutes } from "./modules/cards";
 import { insightRoutes } from "./modules/insights";
 import { xpRoutes } from "./modules/xp";
+import { telegramRoutes } from "./modules/telegram";
 import { focusRoutes } from "./modules/focus";
 import { plannerRoutes } from "./modules/planner";
 import { backupRoutes } from "./modules/backup";
@@ -64,6 +65,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   cardRoutes(app, db);
   insightRoutes(app, db);
   xpRoutes(app, db);
+  telegramRoutes(app, db);
   focusRoutes(app, db);
   plannerRoutes(app, db);
   backupRoutes(app, db);

@@ -90,8 +90,35 @@ export const api = {
       model?: string;
       docsConsent: boolean;
       noticeSeen: boolean;
+      pendingNotices: { id: string; label: string; dataNote: string }[];
+      allowed: string[];
       language: "en" | "hinglish";
     }>("GET", "/api/ai/status"),
+  telegram: () =>
+    req<{
+      state: "waiting_for_token" | "starting" | "not_linked" | "ready" | "error";
+      botUsername: string | null;
+      error: string | null;
+      pairCode: string | null;
+      linked: { username: string | null; at: string } | null;
+      explainer: string;
+      pending: TelegramItem[];
+      decided: TelegramItem[];
+    }>("GET", "/api/telegram"),
+  telegramAccept: (id: string, b: { title?: string; topicIds?: string[]; tags?: string[] }) =>
+    req<{ ok: true; result: { kind: "link" | "doc"; id: string } }>(
+      "POST",
+      `/api/telegram/items/${id}/accept`,
+      b,
+    ),
+  telegramReject: (id: string) => req<{ ok: true }>("POST", `/api/telegram/items/${id}/reject`),
+  telegramUnlink: () => req<{ ok: true }>("POST", "/api/telegram/unlink"),
+  aiCheck: () =>
+    req<{ results: { id: string; ok: boolean; status: string; model: string; ms: number }[] }>(
+      "POST",
+      "/api/ai/providers/check",
+    ),
+  aiProviders: () => req<{ providers: AiProvider[] }>("GET", "/api/ai/providers"),
   aiTutor: (b: {
     mode: TutorMode;
     topicId?: string | null;
@@ -593,6 +620,21 @@ export interface CreateExamBody {
 
 // ---- Study help (mirror backend/src/modules/tutor.ts) ----
 export type TutorMode = "teacher" | "coach" | "practice" | "revision";
+export interface AiProvider {
+  id: string;
+  label: string;
+  configured: boolean;
+  local: boolean;
+  keyEnv: string | null;
+  signup: string;
+  models: { large: string; small: string };
+  limits: { rpm: number | null; rpd: number | null };
+  dataNote: string;
+  accepted: boolean;
+  off: boolean;
+  limited: { until: string; reason: string } | null;
+  used: { thisMinute: number; today: number };
+}
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
@@ -601,6 +643,7 @@ export interface Preferences {
   aiLanguage: "en" | "hinglish";
   aiDocsConsentAt: string | null;
   aiNoticeSeenAt: string | null;
+  aiProviders: Record<string, { acceptedAt?: string | null; off?: boolean }>;
   notificationsOn: boolean;
   reminders: ReminderSettings;
 }
@@ -635,9 +678,19 @@ export interface InsightsDto {
     };
   }[];
 }
+export interface TelegramItem {
+  id: string;
+  kind: "link" | "text" | "pdf";
+  text: string | null;
+  url: string | null;
+  origin: string | null;
+  fileName: string | null;
+  status: "pending" | "accepted" | "rejected";
+  receivedAt: string;
+}
 export interface SavedLink {
   id: string;
-  url: string;
+  url: string | null;
   title: string;
   source: string;
   notes: string | null;

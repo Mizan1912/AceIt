@@ -9,7 +9,9 @@ This repository holds **milestones 1 and 2** of the plan:
 
 Also built: the **content acquisition engine** (see below), a **Today** plan with spaced mistake revision (days 1, 3, 7), **Progress** charts and weak topics, **offline practice** (installable web app), **Exam Radar** notices on Today, and **Add an exam** (find the official site, read its syllabus PDF into an outline, create the exam). Also: a **focus timer** on Today (logs study minutes), a week-by-week **study plan** to exam day that updates as you progress, and **backup/restore** of all your data from the profile page.
 
-**Optional AI.** No feature needs AI. "Ask my PDF" finds the matching pages of your own PDFs without it. To add AI explanations of wrong answers and AI answers from your PDFs, set a free provider in `.env`: `STUDYOS_AI_PROVIDER=gemini` with `STUDYOS_AI_KEY` from aistudio.google.com (or `groq`, `openrouter` with a `:free` model, or `ollama` with no key), then restart. Everything AI writes is tagged **AI** in the app and is never saved as an answer key or a fact.
+**AI tutor and AI gateway (PRD 8.9, 11).** The AI tutor (4 modes), answer explanations and AI answers from your PDFs run through one gateway that uses free providers in the PRD's order: Groq, then OpenRouter free models, then Google Gemini. Put `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `GEMINI_API_KEY` in `.env` (any or all) and restart. Setup → AI providers shows which are ready, resting at a free limit or waiting for you to accept their data note, and can test each one. When one hits its free limit the next one you allowed answers. When none can, the rest of StudyOS (practice, mocks, plan, PDF page search) keeps working. Everything AI writes is tagged **AI** and is never saved as an answer key or a fact.
+
+**Your Telegram bot (PRD TEL-02/03).** Create a bot with @BotFather, put its token in `.env` as `TELEGRAM_BOT_TOKEN` and restart. Library → From Telegram shows a one-time code to link your account. Forward the bot a post, link, note or PDF and it waits there until you confirm it. The bot answers only your account and never joins or searches groups or channels.
 
 ## Run it
 

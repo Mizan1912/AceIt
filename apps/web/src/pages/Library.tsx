@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Card, ErrorNote, PageTitle, btnPrimary, btnSecondary } from "../components/ui";
 import { api, type SavedLink } from "../lib/api";
+import { TelegramInbox } from "../components/TelegramInbox";
 
 export function useTopicOptions() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
@@ -36,14 +37,18 @@ export function LinkRow({
   return (
     <li className="flex flex-wrap items-start justify-between gap-2 p-3">
       <div className="min-w-0 flex-1">
-        <a
-          href={link.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-medium break-words text-brand underline"
-        >
-          {link.title}
-        </a>
+        {link.url ? (
+          <a
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium break-words text-brand underline"
+          >
+            {link.title}
+          </a>
+        ) : (
+          <p className="font-medium break-words">{link.title}</p>
+        )}
         <p className="text-xs text-muted">
           {link.source} · saved {new Date(link.createdAt).toLocaleDateString()}
         </p>
@@ -121,7 +126,7 @@ export function LibraryPage() {
     ? all.filter((l) =>
         [
           l.title,
-          l.url,
+          l.url ?? "",
           l.notes ?? "",
           l.source,
           ...l.tags,
@@ -140,6 +145,7 @@ export function LibraryPage() {
         title="Library"
         sub="Save useful links (articles, videos, Telegram posts) with notes and the topics they help with. Your PDFs are under Ask my PDF."
       />
+      <TelegramInbox topics={topicOptions} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label htmlFor="lib-search" className="sr-only">
           Search your links

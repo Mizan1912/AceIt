@@ -2,6 +2,7 @@ import { buildApp } from "./app";
 import { createDb } from "./db/client";
 import { currentProfile } from "./lib/user";
 import { startJob } from "./modules/acquisition";
+import { startTelegramBot } from "./modules/telegram";
 
 const { db } = createDb();
 const app = await buildApp(db, { logger: true });
@@ -28,4 +29,6 @@ const schedule = (kind: "radar" | "acquire", h: number, firstDelayMin: number) =
   setInterval(() => void tick(), h * 3_600_000).unref();
 };
 schedule("radar", hours("STUDYOS_RADAR_HOURS", 12), 2);
+// Your own Telegram bot (PRD TEL-02/03): runs when TELEGRAM_BOT_TOKEN is set.
+startTelegramBot(db, (m) => app.log.info(m));
 schedule("acquire", hours("STUDYOS_CRAWL_HOURS", 0), 10);

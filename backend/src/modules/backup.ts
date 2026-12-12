@@ -25,6 +25,8 @@ export const USER_TABLES = [
   "plan_history",
   "topic_notes",
   "flashcards",
+  "telegram_links",
+  "telegram_items",
 ] as const;
 
 export const BACKUP_FORMAT = "studyos-backup";
