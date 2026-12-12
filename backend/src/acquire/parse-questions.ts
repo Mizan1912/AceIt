@@ -158,7 +158,7 @@ const UNREADABLE = /[\uFFFD\u25A1\u25AF\uE000-\uF8FF]/;
 /** A question code printed under the number on mock-test pages ("EB1002", OCR'd as "192" or "£B1006"). */
 const CODE_LINE = /^(?:[A-Z£€]{1,3}\d{3,5}|[A-Z]{2,3} \d{3,5}|\d{3,5})$/;
 /** The same code read into the middle of a line by OCR: "underlined EB1o05 word". */
-const CODE_INLINE = /\s[A-Z£€][A-Z£€l][0-9a-zA-Z]{3,4}(?=\s|$)/g;
+const CODE_INLINE = /\s[A-Za-z£€][A-Z£€l][0-9a-zA-Z]{3,4}(?=\s|$)/g;
 const stripInlineCodes = (s: string) =>
   s.replace(CODE_INLINE, (m) => ((m.match(/\d/g) ?? []).length >= 2 ? "" : m));
 const CODE_PREFIX = /^(?:[A-Z£€]{1,3}\d{3,5}|[A-Z]{2,3} \d{3,5}|\d{3,5})\s+(?=[a-z])/;

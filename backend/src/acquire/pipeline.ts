@@ -637,8 +637,12 @@ export class Pipeline {
         )
         .limit(1);
       if (same) {
-        if (same.fingerprint !== fp || same.parseWarnings.join("|") !== q.warnings.join("|"))
-          await this.correctStored(same, q, fp, map);
+        if (
+          same.fingerprint !== fp ||
+          same.parseWarnings.join("|") !== q.warnings.join("|") ||
+          same.provenanceClass !== cls
+        )
+          await this.correctStored(same, q, fp, map, cls);
         continue;
       }
       const dupOf = await this.findDuplicate(fp, sh, map.subjectId);
@@ -792,6 +796,7 @@ export class Pipeline {
     q: ReturnType<typeof parseQuestions>["questions"][number],
     fp: string,
     map: { subjectId: string | null; topicId: string | null; score: number },
+    cls: ProvenanceClass,
   ) {
     if (row.state === "rejected") return;
     const needsCheck = q.warnings.some((w) => NEEDS_CHECK().includes(w));
@@ -827,6 +832,7 @@ export class Pipeline {
           .set({
             stem: q.stem,
             options: q.options,
+            provenanceClass: cls,
             ...(q.answerKey ? { answerKey: q.answerKey } : {}),
           })
           .where(eq(questions.id, row.questionId));
@@ -843,6 +849,7 @@ export class Pipeline {
         page: q.page,
         fingerprint: fp,
         parseWarnings: q.warnings,
+        provenanceClass: cls,
         questionId,
         state,
         ...(state === "approved"

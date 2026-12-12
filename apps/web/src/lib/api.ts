@@ -94,6 +94,20 @@ export const api = {
       `/api/mistakes/${id}/retry`,
       { selected },
     ),
+  bank: {
+    list: (f: BankFilters, offset = 0) =>
+      req<BankList>(
+        "GET",
+        `/api/bank/questions?${new URLSearchParams(
+          Object.fromEntries(
+            Object.entries({ ...f, offset: String(offset) }).filter(([, v]) => v),
+          ) as Record<string, string>,
+        )}`,
+      ),
+    update: (id: string, b: { answerKey?: string; topicId?: string; verified?: boolean }) =>
+      req<{ ok: true; verificationStatus: string }>("PATCH", `/api/bank/questions/${id}`, b),
+    remove: (id: string) => req<{ ok: true }>("DELETE", `/api/bank/questions/${id}`),
+  },
   content: {
     overview: () => req<ContentOverview>("GET", "/api/content/overview"),
     run: (kind: "acquire" | "radar", opts: { fetches?: number; queries?: number } = {}) =>
@@ -270,4 +284,52 @@ export interface AcqEvent {
   ok: boolean;
   message: string | null;
   at: string;
+}
+
+// ---- Question bank (mirror backend/src/modules/bank.ts) ----
+export interface BankFilters {
+  subject?: string;
+  chapter?: string;
+  topic?: string;
+  label?: string;
+  origin?: string;
+  verified?: string;
+  source?: string;
+  search?: string;
+}
+
+export interface BankQuestion {
+  id: string;
+  stem: string;
+  options: { key: string; text: string }[];
+  answerKey: string;
+  explanation: string | null;
+  provenanceClass: ProvenanceClass;
+  verificationStatus: string;
+  year: number | null;
+  topicId: string;
+  topicName: string;
+  chapterName: string;
+  subjectName: string;
+  origin: "official" | "third_party" | "yours" | "studyos";
+  sourceTitle: string;
+  sourceUrl: string | null;
+  publisher: string;
+  page: number | null;
+  questionNumber: string | null;
+}
+
+export interface BankFacet {
+  id: string;
+  name: string;
+  n: number;
+}
+
+export interface BankList {
+  total: number;
+  questions: BankQuestion[];
+  facets: Record<
+    "subjects" | "chapters" | "topics" | "labels" | "origins" | "verified" | "sources",
+    BankFacet[]
+  >;
 }

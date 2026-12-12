@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { ErrorNote, Loading } from "./ui";
 
@@ -8,6 +8,7 @@ const NAV = [
   { to: "/", label: "Home" },
   { to: "/exam", label: "My exam" },
   { to: "/syllabus", label: "Syllabus" },
+  { to: "/bank", label: "Question bank" },
   { to: "/mistakes", label: "Mistakes" },
   { to: "/history", label: "History" },
   { to: "/content", label: "Content" },
@@ -17,6 +18,8 @@ export function Layout() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [menu, setMenu] = useState(false);
+  useEffect(() => setMenu(false), [pathname]);
   const needsSetup = profile.data && (!profile.data.profile || !profile.data.profile.examId);
 
   useEffect(() => {
@@ -30,17 +33,29 @@ export function Layout() {
     <div className="min-h-screen">
       {!focus && (
         <header className="border-b border-line bg-surface">
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 md:py-3">
             <Link to="/" className="text-lg font-semibold text-brand">
               StudyOS
             </Link>
-            <nav aria-label="Main" className="flex flex-wrap gap-1">
+            <button
+              className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line px-3 text-sm md:hidden"
+              aria-expanded={menu}
+              aria-controls="main-nav"
+              onClick={() => setMenu((m) => !m)}
+            >
+              {menu ? "Close" : "Menu"}
+            </button>
+            <nav
+              id="main-nav"
+              aria-label="Main"
+              className={`${menu ? "flex" : "hidden"} w-full flex-col gap-1 pb-2 md:flex md:w-auto md:flex-row md:flex-wrap md:pb-0`}
+            >
               {NAV.map((n) => (
                 <Link
                   key={n.to}
                   to={n.to}
                   activeOptions={{ exact: n.to === "/" }}
-                  className="rounded-md px-3 py-1.5 text-sm text-muted hover:bg-canvas"
+                  className="flex min-h-11 items-center rounded-md px-3 text-sm text-muted hover:bg-canvas md:min-h-0 md:py-1.5"
                   activeProps={{ className: "bg-blue-50 !text-brand font-medium" }}
                 >
                   {n.label}
@@ -48,7 +63,10 @@ export function Layout() {
               ))}
             </nav>
             {profile.data?.profile && (
-              <Link to="/setup" className="ml-auto text-sm text-muted hover:underline">
+              <Link
+                to="/setup"
+                className="hidden text-sm text-muted hover:underline md:ml-auto md:inline"
+              >
                 {profile.data.profile.displayName}
               </Link>
             )}

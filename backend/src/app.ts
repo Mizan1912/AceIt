@@ -4,6 +4,7 @@ import type { Db } from "./db/client";
 import { HttpError } from "./lib/http";
 import { acquisitionRoutes } from "./modules/acquisition";
 import { attemptRoutes } from "./modules/attempts";
+import { bankRoutes } from "./modules/bank";
 import { dashboardRoutes } from "./modules/dashboard";
 import { examRoutes } from "./modules/exams";
 import { mistakeRoutes } from "./modules/mistakes";
@@ -35,5 +36,6 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   mistakeRoutes(app, db);
   dashboardRoutes(app, db);
   acquisitionRoutes(app, db);
+  bankRoutes(app, db);
   return app;
 }
