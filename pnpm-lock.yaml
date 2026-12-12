@@ -38,6 +38,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource-variable/nunito':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/mochiy-pop-one':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@studyos/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -769,6 +775,12 @@ packages:
 
   '@fastify/proxy-addr@5.1.3':
     resolution: {integrity: sha512-ptgIgB+abBNTs5lsKNvFaKMCauPaTOE6ZIjxJr3FxCLehmYQQKYGg4srwwNICR9QQlFrYw59jWAo+i9GalVCaw==}
+
+  '@fontsource-variable/nunito@5.3.1':
+    resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
+
+  '@fontsource/mochiy-pop-one@5.3.1':
+    resolution: {integrity: sha512-Rk+4eb+NXAsP4RGpL+3nfAedQvLfZWB/XfGcp8T5ZCGFwN26EiVybfGBLGeLG3t5ZEINyZq+dB+5IB10oF7fEQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2839,6 +2851,10 @@ snapshots:
     dependencies:
       '@fastify/forwarded': 3.1.2
       ipaddr.js: 2.5.0
+
+  '@fontsource-variable/nunito@5.3.1': {}
+
+  '@fontsource/mochiy-pop-one@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
