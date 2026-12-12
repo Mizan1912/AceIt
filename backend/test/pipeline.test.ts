@@ -399,3 +399,41 @@ describe("answers for a past paper", () => {
     expect(listed.coverage.find((y) => y.year === 2023)?.papers).toHaveLength(1);
   });
 });
+
+describe("checking AI-written questions", () => {
+  it("records a correction, keeps the AI label, and can take one out", async () => {
+    const { reviewAiQuestion, aiQuestionList } = await import("../src/modules/ai-review");
+    const { questionVerifications } = await import("../src/db/schema");
+    const [topic] = await db.select({ id: questions.topicId }).from(questions).limit(1);
+    for (const id of ["aiq-1", "aiq-2"])
+      await db.insert(questions).values({
+        id,
+        examId: "imu-cet",
+        topicId: topic!.id,
+        type: "single_choice",
+        stem: `AI question ${id}?`,
+        options: ["A", "B", "C", "D"].map((k) => ({ key: k, text: `opt ${k}` })),
+        answerKey: "A",
+        provenanceClass: "ai_generated",
+        verificationStatus: "pending_review",
+      });
+    await reviewAiQuestion(db, "aiq-1", { action: "answer", key: "C" });
+    await reviewAiQuestion(db, "aiq-2", { action: "remove" });
+    const [a] = await db.select().from(questions).where(eq(questions.id, "aiq-1"));
+    expect(a).toMatchObject({
+      answerKey: "C",
+      verificationStatus: "verified",
+      provenanceClass: "ai_generated",
+      active: true,
+    });
+    const [b] = await db.select().from(questions).where(eq(questions.id, "aiq-2"));
+    expect(b).toMatchObject({ active: false, verificationStatus: "disputed" });
+    const v = await db
+      .select()
+      .from(questionVerifications)
+      .where(eq(questionVerifications.questionId, "aiq-1"));
+    expect(v[0]!.note).toMatch(/from A to C/);
+    const list = await aiQuestionList(db, "imu-cet");
+    expect(list.removed).toBeGreaterThanOrEqual(1);
+  });
+});

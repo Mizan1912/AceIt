@@ -325,6 +325,24 @@ export const api = {
         source: string;
       }[];
     }>("GET", "/api/reminders"),
+  aiQuestions: () =>
+    req<{
+      questions: {
+        id: string;
+        stem: string;
+        options: { key: string; text: string }[];
+        answerKey: string;
+        explanation: string | null;
+        status: string;
+        active: boolean;
+        topic: string | null;
+      }[];
+      waiting: number;
+      checked: number;
+      removed: number;
+    }>("GET", "/api/ai-questions"),
+  reviewAiQuestion: (id: string, action: "right" | "answer" | "remove", key?: string) =>
+    req<{ status: string }>("POST", `/api/ai-questions/${encodeURIComponent(id)}`, { action, key }),
   prayer: () => req<PrayerDto>("GET", "/api/prayer"),
   prayerPreview: (p: Partial<PrayerSettings>) => req<PrayerToday>("POST", "/api/prayer/preview", p),
   setPreferences: (

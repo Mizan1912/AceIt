@@ -15,13 +15,19 @@ describe("study time in the plan", () => {
   const topics = [t("a", "Maths", "new"), t("b", "Physics", "weak"), t("c", "English", "done")];
 
   it("compares hours available with hours needed and warns when it does not fit", () => {
-    const ok = hoursBudget(topics, "2026-12-14", "2027-01-11", { weekdayMinutes: 60, weekendMinutes: 60 });
+    const ok = hoursBudget(topics, "2026-12-14", "2027-01-11", {
+      weekdayMinutes: 60,
+      weekendMinutes: 60,
+    });
     expect(ok.days).toBe(28);
     expect(ok.availableHours).toBe(28);
     // (3 + 2.5) * 1.2 = 6.6 → plus 4 mocks * 4 h = 22.6 → 23
     expect(ok.neededHours).toBe(23);
     expect(ok.fits).toBe(true);
-    const tight = hoursBudget(topics, "2026-12-14", "2027-01-11", { weekdayMinutes: 30, weekendMinutes: 30 });
+    const tight = hoursBudget(topics, "2026-12-14", "2027-01-11", {
+      weekdayMinutes: 30,
+      weekendMinutes: 30,
+    });
     expect(tight.fits).toBe(false);
     expect(tight.message).toMatch(/minutes a day/);
   });

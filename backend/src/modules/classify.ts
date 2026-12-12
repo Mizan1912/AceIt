@@ -21,6 +21,7 @@ import type { FastifyInstance } from "fastify";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
+import { allowedProviders, preferencesOf } from "./ai-tutor";
 import {
   acqQuestions,
   acqSources,
@@ -235,7 +236,14 @@ export async function classifyQuestion(
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      { tier: "large", maxTokens: 1200, cache: false, log: logUsage(db) },
+      {
+        tier: "large",
+        maxTokens: 1200,
+        cache: false,
+        // Only providers you allowed in Setup (PRD LIB-11), also for this background task.
+        allowed: allowedProviders(await preferencesOf(db)),
+        log: logUsage(db),
+      },
     );
     raw = r.text;
     provider = r.providerId;

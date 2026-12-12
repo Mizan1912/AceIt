@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { PROVENANCE_INFO, type ProvenanceClass } from "@studyos/shared";
 import {
   Card,
@@ -118,6 +119,14 @@ export function BankPage() {
         title="Question bank"
         sub="Every question practice can use, with where it came from. Open one to see its answer, fix the answer or topic, or remove it."
       />
+      <p className="-mt-2 mb-3 text-sm">
+        <Link to="/check-ai" className="text-brand underline">
+          Check the AI-written questions
+        </Link>{" "}
+        <span className="text-muted">
+          · their answers need a person's check before you rely on them
+        </span>
+      </p>
 
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <label className="min-w-0 flex-1 basis-60 text-sm">
