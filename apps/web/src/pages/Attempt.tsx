@@ -155,9 +155,10 @@ function Runner({ a }: { a: AttemptDetailDto }) {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_16rem]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        {/* Stays on screen while scrolling, so the time left is always visible. */}
+        <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas py-2">
           <div>
             <h1 className="text-lg font-semibold">{a.title}</h1>
             <p className="text-xs text-muted">
@@ -177,14 +178,18 @@ function Runner({ a }: { a: AttemptDetailDto }) {
         </div>
 
         {isMock && a.sections.length > 1 && (
-          <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Sections">
+          <div
+            className="mb-3 flex gap-2 overflow-x-auto pb-1 md:flex-wrap"
+            role="tablist"
+            aria-label="Sections"
+          >
             {a.sections.map((s) => (
               <button
                 key={s.id}
                 role="tab"
                 aria-selected={s.id === section}
                 onClick={() => go(questions.findIndex((x) => x.id === s.questionIds[0]))}
-                className={`rounded-md border px-3 py-1 text-sm ${s.id === section ? "border-brand bg-blue-50 text-brand" : "border-line bg-surface"}`}
+                className={`min-h-11 shrink-0 rounded-md border px-3 text-sm md:min-h-9 ${s.id === section ? "border-brand bg-blue-50 text-brand" : "border-line bg-surface"}`}
               >
                 {s.name}
               </button>
@@ -246,7 +251,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
                     <button
                       key={c}
                       aria-pressed={cur.confidence === c}
-                      className={`rounded border px-2 py-0.5 ${cur.confidence === c ? "border-brand bg-blue-50 text-brand" : "border-line bg-white"}`}
+                      className={`min-h-11 rounded border px-3 ${cur.confidence === c ? "border-brand bg-blue-50 text-brand" : "border-line bg-white"}`}
                       onClick={() =>
                         void save(q.id, { confidence: cur.confidence === c ? null : c })
                       }
@@ -318,18 +323,24 @@ function Runner({ a }: { a: AttemptDetailDto }) {
               const i = questions.findIndex((x) => x.id === qid);
               const ans = answers.get(qid);
               const state = ans?.markedForReview ? "marked" : ans?.selected ? "answered" : "blank";
+              // Practice shows right and wrong straight away, so the grid can too.
+              const right = !isMock ? feedback.get(qid)?.correct : undefined;
               return (
                 <button
                   key={qid}
                   onClick={() => go(i)}
-                  aria-label={`Question ${i + 1}, ${state === "marked" ? "marked for review" : state === "answered" ? "answered" : "not answered"}`}
+                  aria-label={`Question ${i + 1}, ${state === "marked" ? "marked for review" : right === true ? "right" : right === false ? "wrong" : state === "answered" ? "answered" : "not answered"}`}
                   aria-current={i === index}
-                  className={`h-8 rounded text-xs font-medium tabular-nums ${
+                  className={`h-11 rounded text-xs font-medium tabular-nums md:h-8 ${
                     state === "marked"
                       ? "bg-amber-100 text-warn"
-                      : state === "answered"
-                        ? "bg-brand text-white"
-                        : "bg-canvas text-muted"
+                      : right === true
+                        ? "bg-ok text-white"
+                        : right === false
+                          ? "bg-bad text-white"
+                          : state === "answered"
+                            ? "bg-brand text-white"
+                            : "bg-canvas text-muted"
                   } ${i === index ? "ring-2 ring-ink" : ""}`}
                 >
                   {i + 1}
@@ -437,8 +448,13 @@ function TopicBreakdown({ a }: { a: AttemptDetailDto }) {
     }
     byTopic.set(key, row);
   }
+  // Topics you answered come first, weakest at the top; untouched ones go last.
+  const tried = (r: { correct: number; wrong: number }) => r.correct + r.wrong;
   const rows = [...byTopic.values()].sort(
-    (x, y) => x.correct / x.total - y.correct / y.total || y.total - x.total,
+    (x, y) =>
+      Number(tried(y) > 0) - Number(tried(x) > 0) ||
+      x.correct / Math.max(1, tried(x)) - y.correct / Math.max(1, tried(y)) ||
+      y.total - x.total,
   );
   const timed = a.answers.filter((x) => x.timeSpentMs > 0);
   const totalMs = timed.reduce((n, x) => n + x.timeSpentMs, 0);
@@ -457,24 +473,26 @@ function TopicBreakdown({ a }: { a: AttemptDetailDto }) {
                 <th className="py-2 pr-4 font-medium">Topic</th>
                 <th className="py-2 pr-4 text-right font-medium">Right</th>
                 <th className="py-2 pr-4 text-right font-medium">Wrong</th>
+                <th className="py-2 pr-4 text-right font-medium">Blank</th>
                 <th className="py-2 pr-4 text-right font-medium">Accuracy</th>
                 <th className="py-2 text-right font-medium">Avg time</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => {
-                const tried = r.correct + r.wrong;
+                const done = tried(r);
                 return (
                   <tr key={r.name} className="border-b border-line last:border-0">
                     <td className="py-2 pr-4">{r.name}</td>
-                    <td className="py-2 pr-4 text-right tabular-nums">
-                      {r.correct}/{r.total}
-                    </td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{r.correct}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">{r.wrong}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums text-muted">
+                      {r.total - done}
+                    </td>
                     <td
-                      className={`py-2 pr-4 text-right tabular-nums ${tried && r.correct / tried < 0.5 ? "text-bad" : ""}`}
+                      className={`py-2 pr-4 text-right tabular-nums ${done && r.correct / done < 0.5 ? "text-bad" : ""}`}
                     >
-                      {tried ? pct(r.correct / tried) : "—"}
+                      {done ? pct(r.correct / done) : "—"}
                     </td>
                     <td className="py-2 text-right tabular-nums">
                       {r.timed ? secs(r.ms / r.timed) : "—"}
@@ -493,7 +511,9 @@ function TopicBreakdown({ a }: { a: AttemptDetailDto }) {
             <div>
               <dt className="text-muted">Total</dt>
               <dd className="text-lg font-semibold tabular-nums">
-                {Math.floor(totalMs / 60000)} min
+                {totalMs < 60000
+                  ? `${Math.round(totalMs / 1000)} s`
+                  : `${Math.floor(totalMs / 60000)} min`}
               </dd>
             </div>
             <div>

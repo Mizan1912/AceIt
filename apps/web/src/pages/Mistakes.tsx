@@ -32,6 +32,14 @@ const FILTERS: { id: View; label: string }[] = [
 export function MistakesPage() {
   const [filter, setFilter] = useState<View>("due");
   const list = useQuery({ queryKey: ["mistakes", filter], queryFn: () => api.mistakes(filter) });
+  // When nothing is due, say how many are waiting and when the next comes back.
+  const open = useQuery({
+    queryKey: ["mistakes", "active"],
+    queryFn: () => api.mistakes("active"),
+    enabled: filter === "due" && list.data?.mistakes.length === 0,
+  });
+  const waiting = open.data?.mistakes ?? [];
+  const nextDue = waiting.map((m) => m.dueAt).sort()[0];
   if (list.error) return <ErrorNote error={list.error} />;
   return (
     <>
@@ -63,12 +71,27 @@ export function MistakesPage() {
                 : "No mistakes here"
           }
         >
-          {filter === "due"
-            ? "Mistakes come back on their revision day; see “All open” for the rest. "
-            : "Mistakes appear after you finish a practice set or mock. "}
-          <Link to="/syllabus" className="text-brand underline">
-            Practise a topic
-          </Link>
+          {filter === "due" && waiting.length > 0 ? (
+            <>
+              {waiting.length} mistake{waiting.length === 1 ? " is" : "s are"} waiting for a later
+              revision day
+              {nextDue &&
+                `; the next comes back on ${new Date(nextDue).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}`}
+              .{" "}
+              <button className="text-brand underline" onClick={() => setFilter("active")}>
+                See all {waiting.length} open
+              </button>
+            </>
+          ) : (
+            <>
+              {filter === "due"
+                ? "Mistakes come back on their revision day. "
+                : "Mistakes appear after you finish a practice set or mock. "}
+              <Link to="/syllabus" className="text-brand underline">
+                Practise a topic
+              </Link>
+            </>
+          )}
         </Empty>
       ) : (
         <ul className="space-y-4">

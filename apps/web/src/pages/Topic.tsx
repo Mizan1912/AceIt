@@ -103,13 +103,13 @@ export function TopicPage() {
               </label>
               <select
                 id="count"
-                value={count}
+                value={Math.min(count, total)}
                 onChange={(e) => setCount(Number(e.target.value))}
                 className="rounded-md border border-line px-2 py-1 text-sm"
               >
-                {[5, 10, 20].map((n) => (
+                {[...new Set([5, 10, 20].map((n) => Math.min(n, total)))].map((n) => (
                   <option key={n} value={n}>
-                    {n}
+                    {n === total && total < 20 ? `${n} (all)` : n}
                   </option>
                 ))}
               </select>
