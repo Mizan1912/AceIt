@@ -108,18 +108,34 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
 
   app.post("/api/content/import/file", { bodyLimit: 50 * 1024 * 1024 }, async (req) => {
     const q = parse(
-      z.object({ filename: z.string().min(1).max(255), title: z.string().max(300).optional() }),
+      z.object({
+        filename: z.string().min(1).max(255),
+        title: z.string().max(300).optional(),
+        /** Declare it as the actual past paper of this year/session right away. */
+        year: z.coerce.number().int().min(1990).max(2100).optional(),
+        session: z.string().max(60).optional(),
+      }),
       req.query,
     );
     const body = req.body;
     if (!Buffer.isBuffer(body) || !body.length)
       throw new HttpError(400, "empty", "The file is empty.");
     try {
-      return await importFile(db, await examIdOf(db), {
+      const examId = await examIdOf(db);
+      const r = await importFile(db, examId, {
         body,
         filename: q.filename,
         title: q.title,
       });
+      if (q.year && r.sourceId) {
+        const { declarePaper } = await import("./papers");
+        const d = await declarePaper(db, examId, r.sourceId, {
+          year: q.year,
+          session: q.session?.trim() || null,
+        });
+        return { ...r, declared: d };
+      }
+      return r;
     } catch (e) {
       throw new HttpError(400, "import_failed", (e as Error).message);
     }

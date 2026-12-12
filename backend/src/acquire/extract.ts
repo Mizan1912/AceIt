@@ -286,6 +286,13 @@ async function ocrPdfPage(pdfPage: unknown): Promise<string> {
   return data.text;
 }
 
+/** OCR a photo or screenshot (an answer key, for example). */
+export async function ocrImage(body: Buffer): Promise<string> {
+  const worker = await getOcrWorker();
+  const { data } = await worker.recognize(body);
+  return data.text;
+}
+
 export async function extract(
   body: Buffer,
   contentType: string,

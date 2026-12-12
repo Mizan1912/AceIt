@@ -160,7 +160,7 @@ export class Pipeline {
   private log: (m: string) => void;
   private runId: string | null = null;
   private mapper!: TopicMapper;
-  private sectionOf!: ReturnType<typeof sectionMatcherFor>;
+  sectionOf!: ReturnType<typeof sectionMatcherFor>;
   private subjectNames: string[] = [];
   private shingleCache: { id: string; subjectId: string | null; sh: Set<string> }[] | null = null;
   stats: RunStats = {
@@ -703,6 +703,7 @@ export class Pipeline {
           questionNumber: q.number,
           sectionHeading: q.section,
           printedSubject: q.printedSubject ?? null,
+          answerOrigin: q.answerKey ? ("printed" as const) : null,
           stem: q.stem,
           options: q.options,
           answerKey: q.answerKey,

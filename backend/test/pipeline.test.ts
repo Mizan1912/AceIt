@@ -9,7 +9,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../src/db/client";
 import { runMigrations } from "../src/db/migrate";
 import { seedAll } from "../src/db/seed";
@@ -326,5 +326,76 @@ describe("declaring your own past paper", () => {
     expect(q2).toMatchObject({ provenanceClass: "third_party_practice", paperId: null });
     const [q1] = await db.select().from(questions).where(eq(questions.id, "decl-q1"));
     expect(q1!.provenanceClass).toBe("actual_pyq");
+  });
+});
+
+describe("answers for a past paper", () => {
+  it("reads a pasted key, matches it by number, applies it, and puts clean questions into practice", async () => {
+    const { declarePaper } = await import("../src/modules/papers");
+    const { previewKey, listPapers } = await import("../src/modules/answers");
+    const [src] = await db
+      .insert(acqSources)
+      .values({
+        examId: "imu-cet",
+        canonicalUrl: "file://keys/IMU-CET-2023.pdf",
+        domain: "local-file",
+        publisher: "You",
+        sourceType: "user_submitted",
+        title: "IMU-CET-2023",
+        state: "parsed",
+      })
+      .returning();
+    const [topic] = await db.select({ id: questions.topicId }).from(questions).limit(1);
+    const cand: string[] = [];
+    for (const n of [1, 2, 3]) {
+      const [row] = await db
+        .insert(acqQuestions)
+        .values({
+          examId: "imu-cet",
+          sourceId: src!.id,
+          questionNumber: String(n),
+          stem: `Key test question ${n}: which option names the right ship part?`,
+          options: ["A", "B", "C", "D"].map((k) => ({ key: k, text: `part ${k}${n}` })),
+          provenanceClass: "third_party_practice",
+          fingerprint: `key-${n}`,
+          state: "pending_review",
+          topicId: topic!.id,
+          parseWarnings:
+            n === 3
+              ? [
+                  "Read from a page image (OCR) and some characters look misread; check against the source.",
+                ]
+              : [],
+        })
+        .returning();
+      cand.push(row!.id);
+    }
+    const { paperId } = await declarePaper(db, "imu-cet", src!.id, { year: 2023, session: null });
+    const pv = await previewKey(db, "imu-cet", paperId, "Answer key\n1-B 2. C\n3 (d)");
+    expect(pv.matched).toBe(3);
+    expect(pv.rows.map((r) => r.proposed)).toEqual(["B", "C", "D"]);
+    const { setAnswer } = await import("../src/modules/answers");
+    for (const r of pv.rows)
+      await setAnswer(db, r.acqId, r.proposed, "official_key", "IMU 2023 key", false);
+    const after = await db.select().from(acqQuestions).where(inArray(acqQuestions.id, cand));
+    const by = new Map(after.map((x) => [x.questionNumber, x]));
+    expect(by.get("1")).toMatchObject({
+      state: "approved",
+      answerKey: "B",
+      answerOrigin: "official_key",
+    });
+    expect(by.get("3")).toMatchObject({ state: "pending_review", answerKey: "D" }); // text still needs a check
+    // You read Q3 and say it is right: it goes into practice.
+    expect((await setAnswer(db, by.get("3")!.id, "D", "manual", null, true)).inPractice).toBe(true);
+    const listed = await listPapers(db, "imu-cet");
+    const paper = listed.papers.find((p) => p.id === paperId)!;
+    expect(paper).toMatchObject({
+      year: 2023,
+      questions: 3,
+      missingAnswer: 0,
+      keyStatus: "complete",
+      inPractice: 3,
+    });
+    expect(listed.coverage.find((y) => y.year === 2023)?.papers).toHaveLength(1);
   });
 });

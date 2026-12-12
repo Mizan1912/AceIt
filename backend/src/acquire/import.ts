@@ -15,6 +15,8 @@ import { Pipeline, STORAGE_DIR, qualitySweep } from "./pipeline";
 
 export interface ImportResult {
   title: string;
+  /** The stored document (for declaring it as an actual past paper). */
+  sourceId?: string;
   /** Questions read from the document. */
   found: number;
   /** Of those, how many went straight into practice (answer and topic known). */
@@ -127,7 +129,7 @@ export async function importFile(
       .set({ questionsFound: c.found, state: c.found ? "parsed" : "extracted" })
       .where(eq(acqSources.id, src!.id));
     await p.finishRun("finished", `Added file "${title}": ${n} new question(s).`);
-    return { title, ...c, note: noteFor(c.found, text.length, ex.warnings) };
+    return { title, sourceId: src!.id, ...c, note: noteFor(c.found, text.length, ex.warnings) };
   } catch (e) {
     await p.finishRun("failed", (e as Error).message);
     throw e;

@@ -23,7 +23,8 @@ export function strengthOf(attempted: number, correct: number): Strength {
   return acc >= 0.75 ? "strong" : acc >= 0.5 ? "okay" : "weak";
 }
 
-async function basisAnalytics(db: Db, examId: string) {
+/** Past-paper statistics to plan from: verified papers plus papers you declared, else verified only. */
+export async function basisAnalytics(db: Db, examId: string) {
   const declared = await analyticsFor(db, examId, { view: "declared" });
   return declared.confidence.declaredPapers > 0 ? declared : analyticsFor(db, examId, {});
 }
@@ -52,8 +53,10 @@ export async function chapterPyqs(db: Db, examId: string, chapterId: string) {
           paperId: questions.paperId,
           year: questions.year,
           session: questions.session,
+          number: acqQuestions.questionNumber,
         })
         .from(questions)
+        .leftJoin(acqQuestions, eq(acqQuestions.questionId, questions.id))
         .where(inArray(questions.id, bankIds))
     : [];
   const waiting = candIds.length
@@ -64,6 +67,7 @@ export async function chapterPyqs(db: Db, examId: string, chapterId: string) {
           options: acqQuestions.options,
           year: acqQuestions.year,
           session: acqQuestions.session,
+          number: acqQuestions.questionNumber,
           paperId: sql<string>`${acqSources.attestation}->>'paperId'`,
         })
         .from(acqQuestions)
@@ -84,6 +88,7 @@ export async function chapterPyqs(db: Db, examId: string, chapterId: string) {
       stem: q.stem,
       options: q.options,
       inPractice: true,
+      number: q.number,
       ...paperLabel(q.paperId, q.year, q.session),
     })),
     ...waiting.map((q) => ({
@@ -91,17 +96,30 @@ export async function chapterPyqs(db: Db, examId: string, chapterId: string) {
       stem: q.stem,
       options: q.options,
       inPractice: false,
+      number: q.number,
       ...paperLabel(q.paperId, q.year, q.session),
     })),
   ].sort(
-    (x, y) => (y.year ?? 0) - (x.year ?? 0) || (x.session ?? "").localeCompare(y.session ?? ""),
+    (x, y) =>
+      (y.year ?? 0) - (x.year ?? 0) ||
+      (x.session ?? "").localeCompare(y.session ?? "") ||
+      (Number((x.number ?? "").replace(/\D/g, "")) || 0) -
+        (Number((y.number ?? "").replace(/\D/g, "")) || 0),
   );
+  // One question per paper and number: a paper uploaded twice must not show twice.
+  const seen = new Set<string>();
+  const unique = list.filter((q) => {
+    const k = `${q.year}|${q.session}|${q.number}|${q.stem.slice(0, 40)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
   return {
     chapter: ch.chapter,
     subject: ch.subject.replace(/ [(].*$/, ""),
-    count: list.length,
-    inPractice: list.filter((q) => q.inPractice).length,
-    questions: list,
+    count: unique.length,
+    inPractice: unique.filter((q) => q.inPractice).length,
+    questions: unique,
   };
 }
 
@@ -125,7 +143,7 @@ export async function examSummary(db: Db, examId: string, userId: string | null)
   for (const t of a.topics) bank.set(t.chapterId, (bank.get(t.chapterId) ?? 0) + t.volume.total);
 
   const chapters = a.chapters
-    .filter((c) => c.count > 0 || (bank.get(c.chapterId) ?? 0) > 0)
+    .filter((c) => c.count > 0)
     .map((c) => {
       const m = mine.get(c.chapterId);
       const attempted = m?.attempted ?? 0;
@@ -137,6 +155,11 @@ export async function examSummary(db: Db, examId: string, userId: string | null)
         pastQuestions: c.count,
         papers: c.recurrence.papers,
         practiceQuestions: bank.get(c.chapterId) ?? 0,
+        /** Past-paper questions of this chapter that have an answer, ready to practise. */
+        pyqIds: a.topics
+          .filter((t) => t.chapterId === c.chapterId)
+          .flatMap((t) => t.questionIds)
+          .filter((x) => !x.startsWith("cand-")),
         topicIds: a.topics
           .filter((t) => t.chapterId === c.chapterId && t.volume.total > 0)
           .map((t) => t.topicId),

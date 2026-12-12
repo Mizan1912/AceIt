@@ -208,6 +208,37 @@ export const api = {
     }>("GET", "/api/xp"),
   insights: () => req<InsightsDto>("GET", "/api/insights"),
   examSummary: () => req<ExamSummary>("GET", "/api/intel/summary"),
+  pyqPapers: () => req<PyqPapers>("GET", "/api/pyq/papers"),
+  pyqPaper: (id: string) => req<PyqPaperDetail>("GET", `/api/pyq/papers/${encodeURIComponent(id)}`),
+  keyPreview: (id: string, text: string) =>
+    req<KeyPreview>("POST", `/api/pyq/papers/${encodeURIComponent(id)}/key/preview`, { text }),
+  keyFile: (id: string, file: File) =>
+    req<KeyPreview & { textRead: string }>(
+      "POST",
+      `/api/pyq/papers/${encodeURIComponent(id)}/key/file?${new URLSearchParams({ filename: file.name })}`,
+      file,
+    ),
+  keyApply: (
+    id: string,
+    b: {
+      origin: "official_key" | "uploaded_key";
+      note?: string;
+      entries: { acqId: string; key: string }[];
+    },
+  ) =>
+    req<{ applied: number; inPractice: number }>(
+      "POST",
+      `/api/pyq/papers/${encodeURIComponent(id)}/key/apply`,
+      b,
+    ),
+  setPyqAnswer: (acqId: string, key: string, textOk: boolean) =>
+    req<{ inPractice: boolean }>("POST", `/api/pyq/questions/${acqId}/answer`, { key, textOk }),
+  aiSuggest: (acqId: string) =>
+    req<{ key: string | null; why: string; label: string; provider: string; model: string }>(
+      "POST",
+      `/api/pyq/questions/${acqId}/ai-suggest`,
+      {},
+    ),
   chapterPyqs: (id: string) =>
     req<ChapterPyqs>("GET", `/api/intel/chapters/${encodeURIComponent(id)}/pyqs`),
   dismissTopic: (topicId: string, undo = false) =>
@@ -401,10 +432,15 @@ export const api = {
         `/api/content/candidates/${id}/approve`,
         b,
       ),
-    importFile: (file: File) =>
+    importFile: (file: File, paper?: { year: number; session: string | null }) =>
       req<ImportResult>(
         "POST",
-        `/api/content/import/file?${new URLSearchParams({ filename: file.name })}`,
+        `/api/content/import/file?${new URLSearchParams({
+          filename: file.name,
+          ...(paper
+            ? { year: String(paper.year), ...(paper.session ? { session: paper.session } : {}) }
+            : {}),
+        })}`,
         file,
       ),
     importLink: (url: string, title?: string) =>
@@ -521,6 +557,8 @@ export interface Candidate {
 
 export interface ImportResult {
   title: string;
+  sourceId?: string;
+  declared?: { paperId: string };
   found: number;
   added: number;
   duplicates: number;
@@ -921,6 +959,7 @@ export interface SummaryChapter {
   pastQuestions: number;
   papers: number;
   practiceQuestions: number;
+  pyqIds: string[];
   topicIds: string[];
   attempted: number;
   accuracy: number | null;
@@ -946,9 +985,64 @@ export interface ChapterPyqs {
     stem: string;
     options: { key: string; text: string }[];
     inPractice: boolean;
+    number: string | null;
     year: number | null;
     session: string | null;
     declared: boolean;
+  }[];
+}
+export interface PyqPaper {
+  id: string;
+  year: number;
+  session: string | null;
+  declared: boolean;
+  verified: boolean;
+  file: string | null;
+  sourceId: string | null;
+  questions: number;
+  printedTotal: number | null;
+  withAnswer: number;
+  missingAnswer: number;
+  inPractice: number;
+  textNeedsCheck: number;
+  keyStatus: "complete" | "partial" | "none";
+  declaredAt: string | null;
+}
+export interface PyqPapers {
+  papers: PyqPaper[];
+  coverage: { year: number; papers: { id: string; session: string | null; questions: number }[] }[];
+}
+export interface PyqQuestion {
+  id: string;
+  number: string | null;
+  section: string | null;
+  stem: string;
+  options: { key: string; text: string }[];
+  answerKey: string | null;
+  originText: string | null;
+  setAt: string | null;
+  state: string;
+  warnings: string[];
+  inPractice: boolean;
+  textNeedsCheck: boolean;
+}
+export interface PyqPaperDetail {
+  paper: PyqPaper;
+  questions: PyqQuestion[];
+}
+export interface KeyPreview {
+  entriesRead: number;
+  matched: number;
+  unmatched: number;
+  rows: {
+    acqId: string;
+    number: string | null;
+    section: string | null;
+    stem: string;
+    current: string | null;
+    proposed: string;
+    valid: boolean;
+    conflict: boolean;
   }[];
 }
 export interface InsightsDto {

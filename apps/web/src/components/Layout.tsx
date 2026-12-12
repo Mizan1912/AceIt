@@ -10,7 +10,8 @@ const NAV = [
   { to: "/exam", label: "My exam" },
   { to: "/syllabus", label: "Syllabus" },
   { to: "/plan", label: "Plan" },
-  { to: "/bank", label: "Question bank" },
+  { to: "/intel", label: "Exam intelligence" },
+  { to: "/papers", label: "Past papers" },
   { to: "/mistakes", label: "Mistakes" },
   { to: "/cards", label: "Flashcards" },
   { to: "/progress", label: "Progress" },
@@ -18,7 +19,7 @@ const NAV = [
 ] as const;
 /** Used less often: under "More" on wide screens, listed after the rest in the phone menu. */
 const MORE = [
-  { to: "/intel", label: "Exam intelligence" },
+  { to: "/bank", label: "Question bank" },
   { to: "/library", label: "Library" },
   { to: "/docs", label: "Ask my PDF" },
   { to: "/history", label: "History" },

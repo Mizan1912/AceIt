@@ -879,7 +879,7 @@ function usePractise() {
   const navigate = useNavigate();
   return useMutation({
     mutationFn: (c: SummaryChapter) =>
-      api.startPracticeSet(c.topicIds, Math.min(15, c.practiceQuestions), `Practice: ${c.chapter}`),
+      api.startPracticeQuestions(c.pyqIds.slice(0, 60), `Past-paper questions: ${c.chapter}`),
     onSuccess: (a) => navigate({ to: "/attempt/$id", params: { id: a.id } }),
   });
 }
@@ -898,17 +898,18 @@ function SimpleView() {
     .map((p) => `${p.year}${p.session ? ` ${p.session.replace("Session ", "S")}` : ""}`)
     .join(", ");
   const practiseBtn = (c: SummaryChapter) =>
-    c.practiceQuestions > 0 ? (
+    c.pyqIds.length > 0 ? (
       <button
         className={btnSecondary}
         disabled={practise.isPending}
         onClick={() => practise.mutate(c)}
-        aria-label={`Practise ${c.chapter}`}
+        aria-label={`Practise the ${c.pyqIds.length} past-paper questions of ${c.chapter}`}
+        title="Practise this chapter's past-paper questions that have an answer"
       >
-        Practise
+        Practise {c.pyqIds.length}
       </button>
     ) : (
-      <span className="text-xs text-muted">No practice questions yet</span>
+      <span className="text-xs text-muted">Answers needed first</span>
     );
   return (
     <>

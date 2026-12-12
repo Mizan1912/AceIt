@@ -484,6 +484,9 @@ export const acqQuestions = pgTable(
     options: jsonb("options").$type<QuestionOption[]>().notNull(),
     answerKey: text("answer_key"),
     answerEvidence: text("answer_evidence"),
+    /** Where the answer came from: printed, official_key, uploaded_key, manual. AI suggestions are never stored here. */
+    answerOrigin: text("answer_origin").$type<AnswerOrigin>(),
+    answerSetAt: timestamp("answer_set_at", { withTimezone: true }),
     explanation: text("explanation"),
     subjectId: text("subject_id"),
     topicId: text("topic_id").references(() => topics.id),
@@ -754,6 +757,8 @@ export const examPapers = pgTable("exam_papers", {
   acqSourceId: uuid("acq_source_id"),
   declaredAt: timestamp("declared_at", { withTimezone: true }),
 });
+
+export type AnswerOrigin = "printed" | "official_key" | "uploaded_key" | "manual";
 
 export type VerificationMethod = "official_key" | "second_source" | "manual_check";
 

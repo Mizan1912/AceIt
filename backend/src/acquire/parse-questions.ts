@@ -451,8 +451,8 @@ interface Line {
 }
 
 /** Find a trailing answer-key block and return (section|null, number) -> letter. */
-export function readAnswerKey(lines: Line[], sectionOf: SectionMatcher) {
-  let inKey = false;
+export function readAnswerKey(lines: Line[], sectionOf: SectionMatcher, keyOnly = false) {
+  let inKey = keyOnly;
   let section: string | null = null;
   const rows: { section: string | null; pairs: [number, string][]; lead: number | null }[] = [];
   for (const l of lines) {

@@ -29,7 +29,7 @@ import type { Db } from "../db/client";
 import { topicPriorityScores } from "../db/schema";
 import { parse } from "../lib/http";
 import { requireProfile } from "../lib/user";
-import { analyticsFor } from "./analytics";
+import { basisAnalytics } from "./exam-summary";
 
 export const ALGORITHM_VERSION = "priority-v1.2.1";
 export const PRIORITY_WEIGHTS = { F: 0.3, W: 0.25, D: 0.2, M: 0.15, R: 0.1 } as const;
@@ -95,7 +95,7 @@ async function rows<T = Row>(db: Db, q: ReturnType<typeof sql>): Promise<T[]> {
 
 export async function buildPriorities(db: Db) {
   const p = await requireProfile(db);
-  const a = await analyticsFor(db, p.examId, {});
+  const a = await basisAnalytics(db, p.examId);
   const known = new Set(a.topics.map((t) => t.topicId));
   const { edges } = loadPrerequisites(p.examId, known);
   const dependents = new Map<string, number>();

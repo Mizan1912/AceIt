@@ -31,7 +31,7 @@ export function ChapterPyqsPage() {
         <p className="text-sm">
           {practisable.length === d.count
             ? "All of them are ready to practise."
-            : `${practisable.length} are ready to practise. The other ${d.count - practisable.length} still wait for an answer key in Content → Review, so you can read them here but not practise them yet.`}
+            : `${practisable.length} are ready to practise. The other ${d.count - practisable.length} still need an answer: add them under Past papers (paste or upload the key, or tap A/B/C/D).`}
         </p>
         <button
           className={btnPrimary}
@@ -51,6 +51,7 @@ export function ChapterPyqsPage() {
                 <span className="rounded-full border border-line px-2 py-0.5">
                   IMU-CET {x.year ?? "year unknown"}
                   {x.session ? ` · ${x.session}` : ""}
+                  {x.number ? ` · Q${x.number}` : ""}
                 </span>
                 {x.declared && <span>paper you declared</span>}
                 {!x.inPractice && (

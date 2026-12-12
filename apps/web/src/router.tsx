@@ -20,6 +20,8 @@ import { LibraryPage } from "./pages/Library";
 import { CardsPage } from "./pages/Cards";
 import { IntelPage } from "./pages/Intel";
 import { ChapterPyqsPage } from "./pages/ChapterPyqs";
+import { PapersPage } from "./pages/Papers";
+import { PaperAnswersPage } from "./pages/PaperAnswers";
 
 const root = createRootRoute({ component: Layout });
 const r = <P extends string>(path: P, component: () => React.ReactNode) =>
@@ -40,6 +42,12 @@ export const chapterPyqRoute = createRoute({
   getParentRoute: () => root,
   path: "/intel/chapter/$id",
   component: ChapterPyqsPage,
+});
+
+export const paperRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/papers/$id",
+  component: PaperAnswersPage,
 });
 
 const routeTree = root.addChildren([
@@ -63,6 +71,8 @@ const routeTree = root.addChildren([
   r("/cards", CardsPage),
   r("/intel", IntelPage),
   chapterPyqRoute,
+  r("/papers", PapersPage),
+  paperRoute,
 ]);
 
 export const router = createRouter({ routeTree });

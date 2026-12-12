@@ -12,6 +12,7 @@ import { planHistory, planOverrides, topics as topicsTable } from "../db/schema"
 import { notFound, parse } from "../lib/http";
 import { requireProfile } from "../lib/user";
 import { pickSyllabus } from "./exams";
+import { basisAnalytics } from "./exam-summary";
 
 const TZ = "Asia/Kolkata";
 
@@ -27,6 +28,8 @@ export interface PlanTopic {
   reason?: string;
   /** The learner put it in this week. */
   pinned?: boolean;
+  /** Questions on this topic in the past papers counted (verified plus papers you declared). */
+  pyq?: number;
 }
 export interface PlanOverride {
   topicId: string;
@@ -65,7 +68,11 @@ const addDays = (d: string, n: number) =>
  * take turns in proportion to their weight (questions in the paper), so every
  * week mixes subjects the way the exam does.
  */
-export const reasonFor = (t: PlanTopic): string =>
+export const reasonFor = (t: PlanTopic): string => {
+  const base = baseReason(t);
+  return t.pyq ? `${base}. Asked ${t.pyq} time${t.pyq === 1 ? "" : "s"} in past papers` : base;
+};
+const baseReason = (t: PlanTopic): string =>
   t.state === "weak"
     ? `Weak: ${t.accuracy}% right in ${t.attempted} answers, so it comes early`
     : t.state === "started"
@@ -111,7 +118,9 @@ export function planWeeks(
     (t) => t.state !== "done" && !skipped.has(t.id) && !pinWeek.has(t.id),
   ))
     queues.set(t.subject, [...(queues.get(t.subject) ?? []), t]);
-  for (const q of queues.values()) q.sort((a, b) => rank[a.state] - rank[b.state]);
+  // Within a subject: weak first, then started, then new; among equals, what past papers asked most.
+  for (const q of queues.values())
+    q.sort((a, b) => rank[a.state] - rank[b.state] || (b.pyq ?? 0) - (a.pyq ?? 0));
 
   // Weighted round robin: the subject furthest behind its share goes next.
   const order: PlanTopic[] = [];
@@ -206,7 +215,11 @@ export function plannerRoutes(app: FastifyInstance, db: Db) {
       if (name) weights[name] = x.n;
     }
 
+    const pyq = new Map(
+      (await basisAnalytics(db, p.examId)).topics.map((t) => [t.topicId, t.count]),
+    );
     const topics: PlanTopic[] = rows.map((t) => ({
+      pyq: pyq.get(t.id) ?? 0,
       id: t.id,
       name: t.name,
       subject: t.subject,
