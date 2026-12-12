@@ -480,3 +480,13 @@ export const acqChanges = pgTable(
   },
   (t) => [index("acq_changes_exam").on(t.examId, t.detectedAt)],
 );
+
+/** PDFs the learner added to ask questions about (notes, books, bulletins). Text only. */
+export const studyDocs = pgTable("study_docs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  /** Text of each page, in order; page numbers are index + 1. */
+  pages: jsonb("pages").$type<string[]>().notNull(),
+  warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

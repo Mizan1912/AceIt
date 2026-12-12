@@ -7,7 +7,9 @@ This repository holds **milestones 1 and 2** of the plan:
 - **M1 Foundation:** monorepo, Postgres, versioned exam content with a validator, exam and syllabus screens where every fact shows its source and year.
 - **M2 Study loop:** question bank with provenance labels, a deterministic scoring engine, topic practice, timed mock tests with autosave and review, a mistake notebook, attempt history and a dashboard.
 
-Also built: the **content acquisition engine** (see below). Not built yet: focus timer and planner, backup and export (M3), and everything with AI (M4 onwards). No feature needs AI or an upload.
+Also built: the **content acquisition engine** (see below), a **Today** plan with spaced mistake revision (days 1, 3, 7), **Progress** charts and weak topics, **offline practice** (installable web app), **Exam Radar** notices on Today, and **Add an exam** (find the official site, read its syllabus PDF into an outline, create the exam). Not built yet: focus timer and planner, backup and export (M3).
+
+**Optional AI.** No feature needs AI. "Ask my PDF" finds the matching pages of your own PDFs without it. To add AI explanations of wrong answers and AI answers from your PDFs, set a free provider in `.env`: `STUDYOS_AI_PROVIDER=gemini` with `STUDYOS_AI_KEY` from aistudio.google.com (or `groq`, `openrouter` with a `:free` model, or `ollama` with no key), then restart. Everything AI writes is tagged **AI** in the app and is never saved as an answer key or a fact.
 
 ## Run it
 

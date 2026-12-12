@@ -9,6 +9,9 @@ import { topicBalanced } from "../src/modules/attempts";
 import { dailyTargetFor, streakOf } from "../src/modules/today";
 import { classifyLink } from "../src/modules/radar";
 import { outlineFromText, parseOutline } from "../src/modules/newexam";
+import { search as searchPdf } from "../src/modules/tutor";
+import { aiConfig } from "../src/lib/ai";
+import { createServer } from "node:http";
 import { mkdtempSync, existsSync as fileExists } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
@@ -485,6 +488,59 @@ describe("adding an exam", () => {
       ["Physics", 2],
       ["Chemistry", 2],
     ]);
+  });
+});
+
+describe("study help (optional AI)", () => {
+  it("finds the passages of a PDF that answer a question", () => {
+    const pages = [
+      "Ohm's law states that current through a conductor is proportional to the voltage across it.",
+      "Newton's second law: force equals mass times acceleration. Units of force are newtons.",
+    ];
+    const hits = searchPdf(pages, "What does Newton's second law say about force?");
+    expect(hits[0]!.page).toBe(2);
+    expect(searchPdf(pages, "the of and")).toEqual([]);
+  });
+
+  it("is off without settings, and needs a key except for local Ollama", () => {
+    expect(aiConfig({})).toBeNull();
+    expect(aiConfig({ STUDYOS_AI_PROVIDER: "gemini" })).toBeNull();
+    expect(aiConfig({ STUDYOS_AI_PROVIDER: "ollama" })?.baseUrl).toBe("http://localhost:11434/v1");
+    expect(aiConfig({ STUDYOS_AI_PROVIDER: "groq", STUDYOS_AI_KEY: "k" })?.model).toBeTruthy();
+  });
+
+  it("explains a question through an OpenAI-compatible endpoint, labelled AI", async () => {
+    expect((await call("GET", "/api/ai/status")).json.enabled).toBe(false);
+    expect((await call("POST", "/api/ai/explain", { questionId: "x" })).status).toBe(404);
+    const seen: string[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (d) => (body += d));
+      req.on("end", () => {
+        seen.push(body);
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ model: "fake", choices: [{ message: { content: "Because." } }] }));
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, r));
+    const port = (server.address() as { port: number }).port;
+    process.env.STUDYOS_AI_PROVIDER = "custom";
+    process.env.STUDYOS_AI_BASE_URL = `http://127.0.0.1:${port}/v1`;
+    try {
+      const q = (await db.execute(
+        sql`select id from questions where active limit 1`,
+      )) as unknown as { rows: { id: string }[] } | { id: string }[];
+      const id = ("rows" in q ? q.rows : q)[0]!.id;
+      const r = await call("POST", "/api/ai/explain", { questionId: id, chosen: "A" });
+      expect(r.json).toMatchObject({ text: "Because.", label: "AI" });
+      expect(JSON.parse(seen[0]!).messages[1].content).toContain("Answer key:");
+    } finally {
+      delete process.env.STUDYOS_AI_PROVIDER;
+      delete process.env.STUDYOS_AI_BASE_URL;
+      server.close();
+    }
+    const off = await call("POST", "/api/ai/explain", { questionId: "x" });
+    expect(off.status).toBe(404);
   });
 });
 

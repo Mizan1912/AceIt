@@ -74,6 +74,28 @@ export const api = {
   today: () => req<TodayDto>("GET", "/api/today"),
   progress: () => req<ProgressDto>("GET", "/api/progress"),
   radar: () => req<RadarDto>("GET", "/api/radar"),
+  aiStatus: () =>
+    req<{ enabled: boolean; provider?: string; model?: string }>("GET", "/api/ai/status"),
+  aiExplain: (questionId: string, chosen: string | null) =>
+    req<AiText>("POST", "/api/ai/explain", { questionId, chosen }),
+  docs: () => req<{ docs: StudyDocDto[] }>("GET", "/api/docs"),
+  uploadDoc: async (file: File, title: string) => {
+    const res = await fetch(`/api/docs?title=${encodeURIComponent(title)}`, {
+      method: "POST",
+      headers: { "content-type": "application/pdf" },
+      body: file,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message ?? "Upload failed");
+    return json as { id: string; title: string; pageCount: number; warnings: string[] };
+  },
+  deleteDoc: (id: string) => req<{ ok: true }>("DELETE", `/api/docs/${id}`),
+  askDoc: (id: string, question: string) =>
+    req<{
+      passages: { page: number; text: string; score: number }[];
+      answer: AiText | null;
+      aiError?: string;
+    }>("POST", `/api/docs/${id}/ask`, { question }),
   discoverExam: (name: string, site?: string) =>
     req<DiscoverDto>("POST", "/api/exams/discover", { name, ...(site ? { site } : {}) }),
   outlineFrom: (url: string) =>
@@ -462,4 +484,18 @@ export interface CreateExamBody {
       negativePerWrong: number;
     }[];
   };
+}
+
+// ---- Study help (mirror backend/src/modules/tutor.ts) ----
+export interface AiText {
+  text: string;
+  model: string;
+  provider: string;
+  label: "AI";
+}
+export interface StudyDocDto {
+  id: string;
+  title: string;
+  pageCount: number;
+  createdAt: string;
 }

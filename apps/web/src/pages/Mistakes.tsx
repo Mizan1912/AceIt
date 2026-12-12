@@ -1,3 +1,4 @@
+import { AiExplain } from "../components/AiExplain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -172,7 +173,9 @@ function MistakeCard({ m }: { m: MistakeDto }) {
             {result.explanation && <p className="mt-1">{result.explanation}</p>}
           </div>
         )}
-        {!result && m.status !== "resolved" && m.question.explanation === null ? null : null}
+        {result && !result.correct && (
+          <AiExplain questionId={m.question.id} chosen={m.lastSelected} />
+        )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor={`cause-${m.id}`} className="block text-xs font-medium text-muted">

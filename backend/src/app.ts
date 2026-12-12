@@ -10,6 +10,7 @@ import { progressRoutes } from "./modules/progress";
 import { offlineRoutes } from "./modules/offline";
 import { radarRoutes } from "./modules/radar";
 import { newExamRoutes } from "./modules/newexam";
+import { tutorRoutes } from "./modules/tutor";
 import { dashboardRoutes } from "./modules/dashboard";
 import { examRoutes } from "./modules/exams";
 import { mistakeRoutes } from "./modules/mistakes";
@@ -47,5 +48,6 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   offlineRoutes(app, db);
   radarRoutes(app, db);
   newExamRoutes(app, db);
+  tutorRoutes(app, db);
   return app;
 }

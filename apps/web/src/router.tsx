@@ -12,6 +12,7 @@ import { ProgressPage } from "./pages/Progress";
 import { SetupPage } from "./pages/Setup";
 import { SyllabusPage } from "./pages/Syllabus";
 import { NewExamPage } from "./pages/NewExam";
+import { DocsPage } from "./pages/Docs";
 import { TopicPage } from "./pages/Topic";
 
 const root = createRootRoute({ component: Layout });
@@ -43,6 +44,7 @@ const routeTree = root.addChildren([
   r("/history", HistoryPage),
   r("/content", ContentPage),
   r("/exams/new", NewExamPage),
+  r("/docs", DocsPage),
 ]);
 
 export const router = createRouter({ routeTree });

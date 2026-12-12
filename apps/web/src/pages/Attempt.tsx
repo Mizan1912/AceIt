@@ -1,3 +1,4 @@
+import { AiExplain } from "../components/AiExplain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -237,6 +238,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
                 {fb.correct ? "Correct." : `Not quite. The answer is ${fb.answerKey}.`}
               </strong>
               {fb.explanation && <p className="mt-1">{fb.explanation}</p>}
+              {!fb.correct && <AiExplain questionId={q.id} chosen={cur?.selected} />}
               {cur?.selected && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
                   <span>How sure were you?</span>
@@ -670,6 +672,9 @@ function Review({ a }: { a: AttemptDetailDto }) {
                   ))}
                 </ul>
                 {q.explanation && <p className="mt-3 text-sm text-muted">{q.explanation}</p>}
+                {ans?.selected !== q.answerKey && (
+                  <AiExplain questionId={q.id} chosen={ans?.selected} />
+                )}
               </Card>
             </li>
           );
