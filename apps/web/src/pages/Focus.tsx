@@ -28,8 +28,16 @@ export function FocusCard() {
   const [timer, setTimer] = useState<Timer | null>(load);
   const [now, setNow] = useState(Date.now());
   const [justDone, setJustDone] = useState<number | null>(null);
+  const [note, setNote] = useState("");
   const log = useMutation({
     mutationFn: api.logFocus,
+    onSuccess: () => {
+      setNote("");
+      qc.invalidateQueries({ queryKey: ["focus"] });
+    },
+  });
+  const saveNote = useMutation({
+    mutationFn: () => api.focusNote(log.data!.id, note),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["focus"] }),
   });
 
@@ -69,7 +77,10 @@ export function FocusCard() {
   const stopEarly = () => {
     if (!timer) return;
     const done = Math.floor((timer.minutes * 60_000 - left) / 60_000);
-    if (done >= 1) log.mutate({ minutes: done, startedAt: timer.startedAt });
+    if (done >= 1) {
+      log.mutate({ minutes: done, startedAt: timer.startedAt, completed: false });
+      setJustDone(done);
+    }
     set(null);
   };
 
@@ -146,9 +157,42 @@ export function FocusCard() {
             </div>
           )}
           {justDone && !timer && (
-            <p className="mt-2 text-sm text-ok" role="status">
-              {justDone} minutes done. Take a 5-minute break.
-            </p>
+            <div className="mt-2 max-w-sm text-left text-sm" role="status">
+              <p className="text-ok">{justDone} minutes done. Take a 5-minute break.</p>
+              {log.data?.summary && (
+                <p className="mt-1 text-xs text-muted">
+                  {log.data.summary.answered
+                    ? `In this block you answered ${log.data.summary.answered} questions, ${log.data.summary.correct} right.`
+                    : "No questions answered in this block. Reading counts too, but practice shows what stuck."}
+                </p>
+              )}
+              {log.data && (
+                <form
+                  className="mt-2 flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveNote.mutate();
+                  }}
+                >
+                  <label className="sr-only" htmlFor="focus-note">
+                    What did you cover?
+                  </label>
+                  <input
+                    id="focus-note"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="What did you cover? (optional)"
+                    className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-surface px-2"
+                  />
+                  <button
+                    className={`${btnSecondary} min-h-11`}
+                    disabled={!note.trim() || saveNote.isPending}
+                  >
+                    {saveNote.isSuccess ? "Saved" : "Save"}
+                  </button>
+                </form>
+              )}
+            </div>
           )}
           {log.error && <ErrorNote error={log.error} />}
         </div>

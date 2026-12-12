@@ -84,8 +84,26 @@ export const api = {
   progress: () => req<ProgressDto>("GET", "/api/progress"),
   radar: () => req<RadarDto>("GET", "/api/radar"),
   focus: () => req<FocusDto>("GET", "/api/focus"),
-  logFocus: (b: { minutes: number; startedAt: string; topicId?: string | null }) =>
-    req<{ id: string }>("POST", "/api/focus", b),
+  logFocus: (b: {
+    minutes: number;
+    startedAt: string;
+    topicId?: string | null;
+    completed?: boolean;
+  }) =>
+    req<{ id: string; summary?: { minutes: number; answered: number; correct: number } }>(
+      "POST",
+      "/api/focus",
+      b,
+    ),
+  focusNote: (id: string, note: string) => req<{ ok: true }>("PATCH", `/api/focus/${id}`, { note }),
+  skills: () => req<SkillTreeDto>("GET", "/api/game/skills"),
+  achievements: () => req<{ achievements: AchievementDto[] }>("GET", "/api/game/achievements"),
+  bossTest: (chapterId: string) =>
+    req<{ questionIds: string[]; title: string }>(
+      "POST",
+      `/api/game/boss/${encodeURIComponent(chapterId)}`,
+      {},
+    ),
   planner: () => req<PlannerDto>("GET", "/api/planner"),
   planMove: (topicId: string, week: string) => req("POST", "/api/planner/move", { topicId, week }),
   planSkip: (topicId: string) => req("POST", "/api/planner/skip", { topicId }),
@@ -1230,7 +1248,39 @@ export interface StudyDocDto {
 }
 
 // ---- Focus, planner (mirror backend/src/modules/focus.ts, planner.ts) ----
+export interface SkillTreeDto {
+  subjects: {
+    id: string;
+    name: string;
+    mastery: number;
+    chapters: {
+      id: string;
+      name: string;
+      mastery: number;
+      boss: { unlocked: boolean; beaten: boolean; best: number | null; tries: number };
+      topics: {
+        id: string;
+        name: string;
+        level: 0 | 1 | 2 | 3;
+        attempted: number;
+        accuracy: number | null;
+        needs: string[];
+      }[];
+    }[];
+  }[];
+  totals: { topics: number; mastered: number; practising: number; started: number };
+}
+export interface AchievementDto {
+  id: string;
+  title: string;
+  detail: string;
+  earned: boolean;
+  progress: number;
+  goal: number;
+  unlocks?: string;
+}
 export interface FocusDto {
+  weeks?: { week: string; minutes: number; blocks: number; completed: number }[];
   todayMinutes: number;
   totalMinutes: number;
   days: { date: string; minutes: number }[];

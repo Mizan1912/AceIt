@@ -21,6 +21,7 @@ const NAV = [
 /** Used less often: under "More" on wide screens, listed after the rest in the phone menu. */
 const MORE = [
   { to: "/bank", label: "Question bank" },
+  { to: "/skills", label: "Skill tree" },
   { to: "/library", label: "Library" },
   { to: "/docs", label: "Ask my PDF" },
   { to: "/history", label: "History" },

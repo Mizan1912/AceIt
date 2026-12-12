@@ -110,6 +110,50 @@ function MockChart({ mocks }: { mocks: ProgressDto["mocks"] }) {
   );
 }
 
+/** Focused study time per week, with blocks finished (FOC-05, PROG-04). Time is not mastery (FOC-07). */
+function StudyTimeWeeks() {
+  const f = useQuery({ queryKey: ["focus"], queryFn: api.focus });
+  const weeks = f.data?.weeks;
+  if (!weeks) return null;
+  const max = Math.max(60, ...weeks.map((w) => w.minutes));
+  const total = weeks.reduce((n, w) => n + w.minutes, 0);
+  const active = weeks.filter((w) => w.minutes > 0).length;
+  return (
+    <Card className="mb-4">
+      <h2 className="font-semibold">Study time per week</h2>
+      <p className="mt-1 text-xs text-muted">
+        Focus-timer minutes, last 8 weeks: {Math.round(total / 60)} h in all, studied in {active} of
+        8 weeks. Time shows effort, not what you have learnt: the practice charts above show that.
+      </p>
+      <div
+        className="mt-3 flex h-28 items-end gap-2"
+        role="img"
+        aria-label="Focus minutes per week"
+      >
+        {weeks.map((w) => (
+          <div key={w.week} className="flex flex-1 flex-col items-center gap-1">
+            <span className="text-[11px] tabular-nums text-muted">
+              {w.minutes ? Math.round(w.minutes / 6) / 10 : ""}
+            </span>
+            <div
+              title={`Week of ${w.week}: ${w.minutes} min, ${w.completed} of ${w.blocks} blocks finished`}
+              className="w-full rounded-t-sm bg-brand/70"
+              style={{ height: `${Math.max(2, (w.minutes / max) * 80)}px` }}
+            />
+            <span className="text-[11px] text-muted">
+              {new Date(`${w.week}T00:00:00`).toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+              })}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-muted">Hours per week (numbers above the bars).</p>
+    </Card>
+  );
+}
+
 export function ProgressPage() {
   const q = useQuery({ queryKey: ["progress"], queryFn: api.progress });
   const [open, setOpen] = useState<string | null>(null);
@@ -152,6 +196,8 @@ export function ProgressPage() {
           )}
         </Card>
       </div>
+
+      <StudyTimeWeeks />
 
       <InsightsCard />
 

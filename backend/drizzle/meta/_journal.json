@@ -127,6 +127,13 @@
       "when": 1797104030342,
       "tag": "0017_library_files",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797104336288,
+      "tag": "0018_focus_notes",
+      "breakpoints": true
     }
   ]
 }

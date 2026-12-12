@@ -639,6 +639,10 @@ export const focusSessions = pgTable(
     topicId: text("topic_id").references(() => topics.id),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
     minutes: integer("minutes").notNull(),
+    /** What you covered, written after the block (FOC-03). */
+    note: text("note"),
+    /** Ran to the end (false when stopped early). */
+    completed: boolean("completed").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("focus_user").on(t.userId, t.startedAt)],

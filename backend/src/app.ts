@@ -26,6 +26,7 @@ import { answerRoutes } from "./modules/answers";
 import { prayerRoutes } from "./modules/prayer";
 import { aiReviewRoutes } from "./modules/ai-review";
 import { milestoneRoutes } from "./modules/milestones";
+import { gameRoutes } from "./modules/game";
 import { focusRoutes } from "./modules/focus";
 import { plannerRoutes } from "./modules/planner";
 import { backupRoutes } from "./modules/backup";
@@ -82,6 +83,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   prayerRoutes(app, db);
   aiReviewRoutes(app, db);
   milestoneRoutes(app, db);
+  gameRoutes(app, db);
   focusRoutes(app, db);
   plannerRoutes(app, db);
   backupRoutes(app, db);

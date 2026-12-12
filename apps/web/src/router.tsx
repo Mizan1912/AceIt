@@ -22,6 +22,7 @@ import { IntelPage } from "./pages/Intel";
 import { ChapterPyqsPage } from "./pages/ChapterPyqs";
 import { PapersPage } from "./pages/Papers";
 import { AiCheckPage } from "./pages/AiCheck";
+import { SkillsPage } from "./pages/Skills";
 import { PaperAnswersPage } from "./pages/PaperAnswers";
 
 const root = createRootRoute({ component: Layout });
@@ -74,6 +75,7 @@ const routeTree = root.addChildren([
   chapterPyqRoute,
   r("/papers", PapersPage),
   r("/check-ai", AiCheckPage),
+  r("/skills", SkillsPage),
   paperRoute,
 ]);
 
