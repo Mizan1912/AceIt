@@ -192,6 +192,7 @@ export function prayerReminder(prefs: PrayerPrefs | undefined, now = new Date())
       return {
         id: `prayer:${day.date}:${t.name}`,
         category: "prayer" as const,
+        confidence: "high" as const,
         title:
           mins > 0 ? `${t.label} in ${mins} min (${t.time})` : `Time for ${t.label} (${t.time})`,
         body: "Your study timer can wait. Come back after salah.",

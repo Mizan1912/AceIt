@@ -323,6 +323,7 @@ export const api = {
         body: string;
         link: string;
         source: string;
+        confidence?: "high" | "medium" | "low";
       }[];
     }>("GET", "/api/reminders"),
   aiQuestions: () =>
@@ -343,6 +344,22 @@ export const api = {
     }>("GET", "/api/ai-questions"),
   reviewAiQuestion: (id: string, action: "right" | "answer" | "remove", key?: string) =>
     req<{ status: string }>("POST", `/api/ai-questions/${encodeURIComponent(id)}`, { action, key }),
+  milestones: () =>
+    req<{ upcoming: Milestone[]; proposed: Milestone[]; history: Milestone[] }>(
+      "GET",
+      "/api/milestones",
+    ),
+  addMilestone: (b: {
+    kind: Milestone["kind"];
+    title: string;
+    eventDate: string;
+    sourceUrl: string | null;
+    official: boolean;
+  }) => req<{ id: string }>("POST", "/api/milestones", b),
+  confirmMilestone: (id: string) => req("POST", `/api/milestones/${id}/confirm`, {}),
+  correctMilestone: (id: string, eventDate: string) =>
+    req("POST", `/api/milestones/${id}/correct`, { eventDate }),
+  withdrawMilestone: (id: string) => req("POST", `/api/milestones/${id}/withdraw`, {}),
   prayer: () => req<PrayerDto>("GET", "/api/prayer"),
   prayerPreview: (p: Partial<PrayerSettings>) => req<PrayerToday>("POST", "/api/prayer/preview", p),
   setPreferences: (
@@ -838,6 +855,28 @@ export interface Preferences {
   notificationsOn: boolean;
   reminders: ReminderSettings;
   prayer?: Partial<PrayerSettings>;
+}
+export interface Milestone {
+  id: string;
+  kind:
+    | "application_open"
+    | "application_close"
+    | "admit_card"
+    | "exam"
+    | "result"
+    | "counselling"
+    | "other";
+  kindLabel: string;
+  title: string;
+  eventDate: string;
+  publishedOn: string | null;
+  detectedAt: string;
+  status: "proposed" | "confirmed" | "corrected" | "withdrawn";
+  confidence: "high" | "medium" | "low";
+  sourceUrl: string | null;
+  sourceLabel: string;
+  note: string | null;
+  past: boolean;
 }
 export interface PrayerSettings {
   on: boolean;

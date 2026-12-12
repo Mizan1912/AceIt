@@ -10,6 +10,8 @@ import type { Db } from "../db/client";
 import type { ReminderPrefs } from "../db/schema";
 import { preferencesOf } from "./ai-tutor";
 import { prayerReminder, prayerWindowAt } from "./prayer";
+import { milestoneReminders } from "./milestones";
+import { currentProfile } from "../lib/user";
 import { buildToday, type TodayDto } from "./today";
 
 const TZ = "Asia/Kolkata";
@@ -32,6 +34,8 @@ export interface Reminder {
   link: string;
   /** Where the facts come from (NOT-10). */
   source: string;
+  /** How sure the date or fact is (NOT-10). */
+  confidence?: "high" | "medium" | "low";
 }
 
 const minutes = (hhmm: string) => {
@@ -72,6 +76,7 @@ export function remindersFor(
       body: "A quick re-try now helps them stick.",
       link: "/mistakes",
       source: "Your mistake notebook",
+      confidence: "high",
     });
   if (p.study && nowMin >= minutes(p.studyTime) && t.answeredToday < t.dailyTarget)
     out.push({
@@ -84,6 +89,7 @@ export function remindersFor(
       body: `Today's target is ${t.dailyTarget} questions.`,
       link: "/",
       source: "Your daily plan",
+      confidence: "high",
     });
   if (p.exam && t.examDate && t.daysLeft !== null && COUNTDOWN.includes(t.daysLeft))
     out.push({
@@ -95,6 +101,7 @@ export function remindersFor(
       source: t.examDateEstimated
         ? "Estimated date (not announced by the exam authority)"
         : "The exam date you entered",
+      confidence: t.examDateEstimated ? "low" : "medium",
     });
   return { quiet, reminders: out };
 }
@@ -109,6 +116,9 @@ export function reminderRoutes(app: FastifyInstance, db: Db) {
     if (inPrayer) r.reminders = r.reminders.filter((x) => x.category === "exam");
     const pr = prayerReminder(prefs.prayer, now);
     if (pr) r.reminders.unshift(pr);
+    const examId = (await currentProfile(db))?.examId;
+    if (examId && (prefs.reminders?.exam ?? true))
+      r.reminders.push(...(await milestoneReminders(db, examId, now)));
     return {
       settings: { ...DEFAULT_REMINDERS, ...prefs.reminders },
       notificationsOn: !!prefs.notificationsOn,

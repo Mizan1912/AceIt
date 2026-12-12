@@ -25,6 +25,8 @@ export interface SourceDto {
   publisher: string;
   kind: SourceKind;
   accessedAt: string;
+  publishedOn?: string | null;
+  maintainer?: string | null;
   notes: string | null;
 }
 

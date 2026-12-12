@@ -27,6 +27,10 @@ export const sourceSchema = z.object({
   publisher: z.string().min(1),
   kind: z.enum(SOURCE_KINDS),
   accessedAt: isoDate,
+  /** The date the source itself was published, when it says (EXAM-10). */
+  publishedOn: isoDate.optional(),
+  /** Who keeps this entry up to date (EXAM-10). */
+  maintainer: z.string().optional(),
   notes: z.string().optional(),
 });
 export const sourcesFileSchema = z.object({ sources: z.array(sourceSchema).min(1) });

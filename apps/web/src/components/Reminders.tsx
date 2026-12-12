@@ -14,8 +14,21 @@ function sentIds(): string[] {
   }
 }
 
-async function show(r: { title: string; body: string; link: string }) {
-  const opts = { body: r.body, icon: "/icon-192.png", data: { link: r.link }, tag: r.link };
+const SURE = { high: "sure", medium: "likely", low: "unsure" } as const;
+
+async function show(r: {
+  title: string;
+  body: string;
+  link: string;
+  source?: string;
+  confidence?: keyof typeof SURE;
+}) {
+  // Time-sensitive reminders say where they come from and how sure they are (NOT-10).
+  const body =
+    r.source && r.confidence && r.confidence !== "high"
+      ? `${r.body}\n${r.source} (${SURE[r.confidence]})`
+      : r.body;
+  const opts = { body, icon: "/icon-192.png", data: { link: r.link }, tag: r.link };
   const reg = await navigator.serviceWorker?.getRegistration();
   if (reg) await reg.showNotification(r.title, opts);
   else new Notification(r.title, opts);

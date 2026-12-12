@@ -54,10 +54,25 @@ export async function seedExam(db: Db, c: ExamContent) {
     for (const s of c.sources) {
       await tx
         .insert(t.sources)
-        .values({ ...s, examId: e.id, notes: s.notes ?? null })
+        .values({
+          ...s,
+          examId: e.id,
+          notes: s.notes ?? null,
+          publishedOn: s.publishedOn ?? null,
+          maintainer: s.maintainer ?? "StudyOS content files (checked by hand)",
+        })
         .onConflictDoUpdate({
           target: t.sources.id,
-          set: excluded(["title", "url", "publisher", "kind", "accessedAt", "notes"]),
+          set: excluded([
+            "title",
+            "url",
+            "publisher",
+            "kind",
+            "accessedAt",
+            "notes",
+            "publishedOn",
+            "maintainer",
+          ]),
         });
     }
 
@@ -207,6 +222,8 @@ export async function seedExam(db: Db, c: ExamContent) {
             "session",
             "active",
           ]),
+          // A question you checked or corrected keeps your decision (AI-12).
+          setWhere: sql`not exists (select 1 from question_verifications v where v.question_id = ${t.questions.id})`,
         });
       await tx
         .insert(t.questionProvenance)

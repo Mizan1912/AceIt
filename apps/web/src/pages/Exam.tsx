@@ -12,6 +12,7 @@ import {
   btnPrimary,
 } from "../components/ui";
 import { api } from "../lib/api";
+import { MilestonesCard } from "../components/Milestones";
 import { marks } from "../lib/format";
 
 export function ExamPage() {
@@ -177,6 +178,8 @@ export function ExamPage() {
         )}
       </Card>
 
+      <MilestonesCard />
+
       <Card>
         <h2 className="text-lg font-semibold">Sources</h2>
         <p className="mt-1 text-sm text-muted">
@@ -195,7 +198,12 @@ export function ExamPage() {
                 {s.kind === "app_authored" ? "written for StudyOS" : s.kind}
               </Pill>
               <div className="text-xs text-muted">
-                {s.publisher} · accessed {s.accessedAt}
+                {s.publisher}
+                {s.publishedOn
+                  ? ` · published ${s.publishedOn}`
+                  : " · publication date not stated"}{" "}
+                · checked {s.accessedAt}
+                {s.maintainer ? ` · kept up to date by ${s.maintainer}` : ""}
               </div>
               {s.notes && <div className="text-xs text-muted">{s.notes}</div>}
             </li>

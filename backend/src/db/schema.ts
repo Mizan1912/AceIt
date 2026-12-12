@@ -55,6 +55,10 @@ export const sources = pgTable("sources", {
   publisher: text("publisher").notNull(),
   kind: text("kind").$type<SourceKind>().notNull(),
   accessedAt: date("accessed_at").notNull(),
+  /** When the source was published, if it says (EXAM-10). */
+  publishedOn: date("published_on"),
+  /** Who keeps this entry up to date (EXAM-10). */
+  maintainer: text("maintainer"),
   notes: text("notes"),
 });
 
@@ -561,6 +565,48 @@ export const acqChanges = pgTable(
     status: text("status").$type<"new" | "seen">().notNull().default("new"),
   },
   (t) => [index("acq_changes_exam").on(t.examId, t.detectedAt)],
+);
+
+export type MilestoneKind =
+  | "application_open"
+  | "application_close"
+  | "admit_card"
+  | "exam"
+  | "result"
+  | "counselling"
+  | "other";
+/**
+ * proposed: found by the radar, not alerted until you confirm (RAD-06).
+ * confirmed: you checked it on the official page. corrected: replaced by a newer
+ * entry (kept for history, RAD-07). withdrawn: the notice was taken back.
+ */
+export type MilestoneStatus = "proposed" | "confirmed" | "corrected" | "withdrawn";
+
+/** Exam dates: application, admit card, exam, result (DASH-04, NOT-02, RAD-08). */
+export const examMilestones = pgTable(
+  "exam_milestones",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: text("exam_id").notNull(),
+    kind: text("kind").$type<MilestoneKind>().notNull(),
+    title: text("title").notNull(),
+    /** The day the event happens (not when it was announced). */
+    eventDate: date("event_date").notNull(),
+    /** The day the notice was published, when known. */
+    publishedOn: date("published_on"),
+    /** When StudyOS found it (radar) or you added it. */
+    detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+    status: text("status").$type<MilestoneStatus>().notNull().default("proposed"),
+    confidence: text("confidence").$type<"high" | "medium" | "low">().notNull().default("low"),
+    sourceUrl: text("source_url"),
+    sourceLabel: text("source_label").notNull(),
+    changeId: uuid("change_id"),
+    /** The entry that replaced this one (status corrected). */
+    replacedBy: uuid("replaced_by"),
+    note: text("note"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("exam_milestones_exam").on(t.examId, t.eventDate)],
 );
 
 /** PDFs the learner added to ask questions about (notes, books, bulletins). Text only. */
