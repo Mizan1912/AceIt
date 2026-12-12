@@ -168,6 +168,69 @@ function AnswerKey({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
+/** Attach the diagram a question needs (QST-05): a photo, a screenshot crop, or paste. */
+function Figure({ q, onDone }: { q: PyqQuestion; onDone: () => void }) {
+  // Kept here too, because the one-by-one list is fixed when it opens.
+  const [figure, setFigure] = useState<string | null>(q.figure ?? null);
+  const up = useMutation({
+    mutationFn: (f: Blob) => api.uploadFigure(q.id, f),
+    onSuccess: (r) => {
+      setFigure(r.figure);
+      onDone();
+    },
+  });
+  const rm = useMutation({
+    mutationFn: () => api.removeFigure(q.id),
+    onSuccess: () => {
+      setFigure(null);
+      onDone();
+    },
+  });
+  return (
+    <div
+      className="mt-2 text-sm"
+      onPaste={(e) => {
+        const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/"));
+        if (f) up.mutate(f);
+      }}
+    >
+      {figure && (
+        <img
+          src={`/api/figures/${figure}`}
+          alt={`Figure for question ${q.number ?? ""}`}
+          className="mb-1 max-h-60 max-w-full rounded-md border border-line bg-white object-contain"
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className={`${btnSecondary} cursor-pointer`} tabIndex={0}>
+          {figure ? "Replace figure" : "Add the figure"}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) up.mutate(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {figure && (
+          <button className="min-h-11 px-2 text-xs underline" onClick={() => rm.mutate()}>
+            Remove figure
+          </button>
+        )}
+        <span className="text-xs text-muted">
+          {up.isPending
+            ? "Saving…"
+            : "Photo or screenshot of the diagram; you can also paste it here."}
+        </span>
+      </div>
+      {(up.error || rm.error) && <ErrorNote error={up.error ?? rm.error} />}
+    </div>
+  );
+}
+
 /** One missing answer at a time: tap A/B/C/D (or press 1–4), next. */
 function QuickAnswer({ items, onSaved }: { items: PyqQuestion[]; onSaved: () => void }) {
   const [i, setI] = useState(0);
@@ -225,6 +288,7 @@ function QuickAnswer({ items, onSaved }: { items: PyqQuestion[]; onSaved: () => 
         {q.textNeedsCheck && " · the text may have reading errors: compare with your paper"}
       </div>
       <QuestionText stem={q.stem} className="mt-1" />
+      <Figure q={q} onDone={onSaved} />
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         {q.options.map((o) => (
           <button
@@ -318,7 +382,12 @@ export function PaperAnswersPage() {
           {questions.map((x) => (
             <li key={x.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 text-sm">
               <span className="w-10 tabular-nums text-muted">Q{x.number}</span>
-              <span className="min-w-0 flex-1">{x.stem.replace(/\n/g, " ").slice(0, 140)}</span>
+              <span className="min-w-0 flex-1">
+                {x.stem.replace(/\n/g, " ").slice(0, 140)}
+                {(x.figure || x.warnings.some((w) => /figure/i.test(w))) && (
+                  <Figure q={x} onDone={refresh} />
+                )}
+              </span>
               <span className="text-xs">
                 {x.answerKey ? (
                   <>

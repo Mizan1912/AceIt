@@ -116,6 +116,8 @@ export interface QuestionDto {
   verificationStatus: VerificationStatus;
   year: number | null;
   difficulty: string | null;
+  /** Address of the question's figure, when it has one (QST-05). */
+  figureUrl?: string | null;
 }
 
 export interface QuestionWithAnswerDto extends QuestionDto {

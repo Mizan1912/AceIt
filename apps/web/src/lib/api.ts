@@ -160,6 +160,7 @@ export const api = {
     questionId?: string | null;
     language?: "en" | "hinglish";
     messages: ChatTurn[];
+    image?: { mime: "image/png" | "image/jpeg" | "image/webp"; data: string; mode: "ocr" | "ai" };
   }) =>
     req<
       AiText & {
@@ -228,6 +229,15 @@ export const api = {
   insights: () => req<InsightsDto>("GET", "/api/insights"),
   examSummary: () => req<ExamSummary>("GET", "/api/intel/summary"),
   pyqPapers: () => req<PyqPapers>("GET", "/api/pyq/papers"),
+  customTopics: () => req<{ topics: CustomTopicDto[] }>("GET", "/api/custom-topics"),
+  addCustomTopic: (chapterId: string, name: string) =>
+    req<CustomTopicDto>("POST", "/api/custom-topics", { chapterId, name }),
+  updateCustomTopic: (id: string, b: { name?: string; notes?: string; done?: boolean }) =>
+    req<CustomTopicDto>("PATCH", `/api/custom-topics/${id}`, b),
+  deleteCustomTopic: (id: string) => req<{ ok: true }>("DELETE", `/api/custom-topics/${id}`),
+  currentAffairs: () => req<CurrentAffairsDto>("GET", "/api/current-affairs"),
+  refreshCurrentAffairs: () => req<{ started: true }>("POST", "/api/current-affairs/refresh", {}),
+  patternDiff: () => req<PatternDiffDto>("GET", "/api/pyq/pattern-diff"),
   pyqPaper: (id: string) => req<PyqPaperDetail>("GET", `/api/pyq/papers/${encodeURIComponent(id)}`),
   keyPreview: (id: string, text: string) =>
     req<KeyPreview>("POST", `/api/pyq/papers/${encodeURIComponent(id)}/key/preview`, { text }),
@@ -402,6 +412,18 @@ export const api = {
     if (!res.ok) throw new Error(json.message ?? "Upload failed");
     return json as { id: string; title: string; pageCount: number; warnings: string[] };
   },
+  uploadFigure: async (acqId: string, file: Blob) => {
+    const res = await fetch(`/api/pyq/questions/${acqId}/figure`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: file,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message ?? "Upload failed");
+    return json as { figure: string; figureUrl: string };
+  },
+  removeFigure: (acqId: string) =>
+    req<{ ok: true }>("DELETE", `/api/pyq/questions/${acqId}/figure`),
   deleteDoc: (id: string) => req<{ ok: true }>("DELETE", `/api/docs/${id}`),
   askDoc: (id: string, question: string) =>
     req<{
@@ -673,6 +695,7 @@ export interface BankFilters {
 export interface BankQuestion {
   id: string;
   stem: string;
+  figureUrl?: string | null;
   options: { key: string; text: string }[];
   answerKey: string;
   explanation: string | null;
@@ -1170,6 +1193,7 @@ export interface PyqQuestion {
   warnings: string[];
   inPractice: boolean;
   textNeedsCheck: boolean;
+  figure?: string | null;
 }
 export interface PyqPaperDetail {
   paper: PyqPaper;
@@ -1278,6 +1302,46 @@ export interface AchievementDto {
   progress: number;
   goal: number;
   unlocks?: string;
+}
+export interface CurrentAffairsDto {
+  items: {
+    id: string;
+    day: string;
+    category: string;
+    story: string | null;
+    text: string;
+    tags: string[];
+    sourceUrl: string;
+    sourceLabel: string;
+    licence: string | null;
+  }[];
+  lastFetchedAt: string | null;
+  refreshing: boolean;
+  source: { label: string; licence: string; url: string };
+}
+export interface CustomTopicDto {
+  id: string;
+  chapterId: string;
+  name: string;
+  notes: string;
+  done: boolean;
+  createdAt: string;
+}
+export interface PatternDiffDto {
+  subjects: string[];
+  papers: {
+    id: string;
+    year: number;
+    session: string | null;
+    total: number;
+    bySubject: Record<string, number>;
+  }[];
+  changes: {
+    from: string;
+    to: string;
+    total: number;
+    subjects: { subject: string; before: number; after: number }[];
+  }[];
 }
 export interface FocusDto {
   weeks?: { week: string; minutes: number; blocks: number; completed: number }[];

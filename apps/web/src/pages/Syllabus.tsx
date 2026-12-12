@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { TOPIC_STATUS_LABELS, type SyllabusDto, type TopicNodeDto } from "@studyos/shared";
@@ -204,6 +204,110 @@ function SubjectPanel({ subject }: { subject: Subject }) {
   );
 }
 
+/** Your own topics under a chapter (SYL-08). */
+function CustomTopics({ chapterId }: { chapterId: string }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["custom-topics"], queryFn: api.customTopics });
+  const [name, setName] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const done = () => void qc.invalidateQueries({ queryKey: ["custom-topics"] });
+  const add = useMutation({
+    mutationFn: () => api.addCustomTopic(chapterId, name),
+    onSuccess: () => {
+      setName("");
+      done();
+    },
+  });
+  const update = useMutation({
+    mutationFn: (v: { id: string; done?: boolean; notes?: string }) =>
+      api.updateCustomTopic(v.id, { done: v.done, notes: v.notes }),
+    onSuccess: done,
+  });
+  const remove = useMutation({ mutationFn: api.deleteCustomTopic, onSuccess: done });
+  const mine = q.data?.topics.filter((t) => t.chapterId === chapterId) ?? [];
+  return (
+    <li className="py-2 pl-13 pr-4">
+      {mine.length > 0 && (
+        <ul className="mb-2 space-y-1">
+          {mine.map((t) => (
+            <li
+              key={t.id}
+              className="rounded-md border border-dashed border-line bg-surface p-2 text-sm"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex min-h-11 flex-1 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={t.done}
+                    onChange={(e) => update.mutate({ id: t.id, done: e.target.checked })}
+                  />
+                  <span className={t.done ? "text-muted line-through" : ""}>{t.name}</span>
+                </label>
+                <Pill tone="neutral">Your topic</Pill>
+                <button
+                  className="min-h-11 px-2 text-xs underline"
+                  onClick={() => setOpenId(openId === t.id ? null : t.id)}
+                >
+                  {openId === t.id ? "Hide notes" : "Notes"}
+                </button>
+                <button
+                  className="min-h-11 px-2 text-xs text-bad underline"
+                  onClick={() => {
+                    if (confirm(`Delete your topic “${t.name}” and its notes?`))
+                      remove.mutate(t.id);
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+              {openId === t.id && (
+                <textarea
+                  aria-label={`Notes for ${t.name}`}
+                  defaultValue={t.notes}
+                  onBlur={(e) =>
+                    e.target.value !== t.notes && update.mutate({ id: t.id, notes: e.target.value })
+                  }
+                  rows={3}
+                  className="mt-1 w-full rounded-md border border-line bg-surface p-2"
+                  placeholder="Your notes (saved when you click away)"
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim().length >= 2) add.mutate();
+        }}
+      >
+        <label className="sr-only" htmlFor={`add-${chapterId}`}>
+          Add your own topic
+        </label>
+        <input
+          id={`add-${chapterId}`}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Add your own topic (not in the official syllabus)"
+          className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-surface px-2 text-sm"
+        />
+        <button
+          className="min-h-11 rounded-md border border-line px-3 text-sm"
+          disabled={name.trim().length < 2 || add.isPending}
+        >
+          Add
+        </button>
+      </form>
+      {(add.error || update.error || remove.error) && (
+        <ErrorNote error={add.error ?? update.error ?? remove.error} />
+      )}
+    </li>
+  );
+}
+
 function ChapterRow({
   chapter,
   index,
@@ -284,6 +388,7 @@ function ChapterRow({
               </Link>
             </li>
           ))}
+          <CustomTopics chapterId={chapter.id} />
         </ul>
       )}
     </li>

@@ -9,6 +9,7 @@ import type { FastifyInstance } from "fastify";
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
+import { ocrImage } from "../acquire/extract";
 import {
   aiUsage,
   answers,
@@ -33,7 +34,7 @@ import {
   type ChatMessage,
   type UsageRecord,
 } from "../lib/ai";
-import { notFound, parse } from "../lib/http";
+import { HttpError, notFound, parse } from "../lib/http";
 import { currentProfile } from "../lib/user";
 
 export const TUTOR_MODES = {
@@ -212,7 +213,7 @@ export function aiTutorRoutes(app: FastifyInstance, db: Db) {
     modes: Object.entries(TUTOR_MODES).map(([id, m]) => ({ id, label: m.label })),
   }));
 
-  app.post("/api/ai/tutor", async (req) => {
+  app.post("/api/ai/tutor", { bodyLimit: 12 * 1024 * 1024 }, async (req) => {
     const b = parse(
       z.object({
         mode: z.enum(Object.keys(TUTOR_MODES) as [TutorMode, ...TutorMode[]]),
@@ -220,9 +221,28 @@ export function aiTutorRoutes(app: FastifyInstance, db: Db) {
         questionId: z.string().min(1).nullish(),
         language: z.enum(["en", "hinglish"]).optional(),
         messages: z.array(message).min(1).max(30),
+        /** A photo of a question (AI-09). "ocr": read on this PC, send text only. "ai": send the photo. */
+        image: z
+          .object({
+            mime: z.enum(["image/png", "image/jpeg", "image/webp"]),
+            data: z.string().max(8_000_000),
+            mode: z.enum(["ocr", "ai"]),
+          })
+          .optional(),
       }),
       req.body,
     );
+    if (b.image?.mode === "ocr") {
+      const photoText = (await ocrImage(Buffer.from(b.image.data, "base64"))).trim();
+      if (photoText.length < 5)
+        throw new HttpError(
+          400,
+          "no_text",
+          "No text could be read from the photo. Try a sharper, brighter photo.",
+        );
+      const last = b.messages[b.messages.length - 1]!;
+      last.content = `${last.content}\n\nText read from my photo (may have reading errors):\n${photoText}`;
+    }
     const prefs = await preferencesOf(db);
     const language = b.language ?? prefs.aiLanguage ?? "en";
     const ctx = await context(db, b.topicId, b.questionId);
@@ -241,6 +261,7 @@ export function aiTutorRoutes(app: FastifyInstance, db: Db) {
       "If you think an answer key is wrong, say so plainly.";
     const msgs: ChatMessage[] = [{ role: "system", content: system }, ...b.messages.slice(-12)];
     const r = await chat(msgs, {
+      ...(b.image?.mode === "ai" ? { image: { mime: b.image.mime, data: b.image.data } } : {}),
       maxTokens: 900,
       tier: "large",
       allowed: allowedProviders(prefs),

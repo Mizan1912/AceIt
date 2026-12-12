@@ -278,7 +278,7 @@ function BankRow({ q, open, onToggle }: { q: BankQuestion; open: boolean; onTogg
       >
         <span className="min-w-0 flex-1">
           {open ? (
-            <QuestionText stem={q.stem} className="text-ink" />
+            <QuestionText stem={q.stem} figureUrl={q.figureUrl} className="text-ink" />
           ) : (
             <QuestionText stem={q.stem} compact className="line-clamp-2 block text-ink" />
           )}

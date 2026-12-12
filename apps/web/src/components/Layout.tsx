@@ -22,6 +22,7 @@ const NAV = [
 const MORE = [
   { to: "/bank", label: "Question bank" },
   { to: "/skills", label: "Skill tree" },
+  { to: "/news", label: "Current affairs" },
   { to: "/library", label: "Library" },
   { to: "/docs", label: "Ask my PDF" },
   { to: "/history", label: "History" },

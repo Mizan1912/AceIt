@@ -18,7 +18,7 @@ export const ORIGINS = ["official", "third_party", "yours", "studyos"] as const;
 /** One row per active bank question, with topic path and where it came from. */
 const base = (examId: string) => sql`
   with b as (
-    select q.id, q.stem, q.options, q.answer_key, q.explanation, q.provenance_class,
+    select q.id, q.stem, q.options, q.answer_key, q.explanation, q.figure, q.provenance_class,
       q.verification_status, q.year, q.topic_id,
       t.name as topic_name, c.name as chapter_name, c.id as chapter_id,
       s.id as subject_id, s.name as subject_name,
@@ -135,6 +135,7 @@ export function bankRoutes(app: FastifyInstance, db: Db) {
         options: r.options as { key: string; text: string }[],
         answerKey: r.answer_key as string,
         explanation: (r.explanation as string | null) ?? null,
+        figureUrl: r.figure ? `/api/figures/${r.figure as string}` : null,
         provenanceClass: r.provenance_class as string,
         verificationStatus: r.verification_status as string,
         year: (r.year as number | null) ?? null,

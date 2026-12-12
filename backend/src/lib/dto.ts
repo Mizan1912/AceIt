@@ -13,6 +13,7 @@ export const questionDto = (q: QuestionRow): QuestionDto => ({
   verificationStatus: q.verificationStatus,
   year: q.year,
   difficulty: q.difficulty,
+  figureUrl: q.figure ? `/api/figures/${q.figure}` : null,
 });
 
 export const questionWithAnswerDto = (q: QuestionRow): QuestionWithAnswerDto => ({

@@ -1349,6 +1349,7 @@ export async function approveCandidate(
     year: q.year,
     session: q.session,
     paperId: row.attestation?.paperId ?? null,
+    figure: q.figure ?? null,
     active: true,
   };
   await db.transaction(async (tx) => {

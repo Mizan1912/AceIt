@@ -204,11 +204,14 @@ export function QuestionText({
   stem,
   className = "",
   compact = false,
+  figureUrl,
 }: {
   stem: string;
   className?: string;
   /** One clamped block for lists. */
   compact?: boolean;
+  /** The question's figure (QST-05), shown under the text. */
+  figureUrl?: string | null;
 }) {
   const { instruction, body } = splitStem(stem);
   if (compact)
@@ -222,6 +225,13 @@ export function QuestionText({
     <div className={className}>
       {instruction && <p className="mb-2 text-sm font-normal text-muted">{instruction}</p>}
       <p className="whitespace-pre-wrap">{withUnderlines(body)}</p>
+      {figureUrl && (
+        <img
+          src={figureUrl}
+          alt="Figure for this question"
+          className="mt-2 max-h-80 max-w-full rounded-md border border-line bg-white object-contain"
+        />
+      )}
     </div>
   );
 }

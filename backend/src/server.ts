@@ -3,6 +3,7 @@ import { createDb } from "./db/client";
 import { currentProfile } from "./lib/user";
 import { startJob } from "./modules/acquisition";
 import { startTelegramBot } from "./modules/telegram";
+import { refreshCurrentAffairs } from "./modules/current-affairs";
 
 const { db } = createDb();
 const app = await buildApp(db, { logger: true });
@@ -32,3 +33,13 @@ schedule("radar", hours("STUDYOS_RADAR_HOURS", 12), 2);
 // Your own Telegram bot (PRD TEL-02/03): runs when TELEGRAM_BOT_TOKEN is set.
 startTelegramBot(db, (m) => app.log.info(m));
 schedule("acquire", hours("STUDYOS_CRAWL_HOURS", 0), 10);
+// Current affairs for GK (RAD-09): read once a day while the app runs. STUDYOS_NEWS_HOURS=0 turns it off.
+const newsHours = hours("STUDYOS_NEWS_HOURS", 24);
+if (newsHours) {
+  const news = () =>
+    void refreshCurrentAffairs(db).catch((e) =>
+      app.log.info(`Current affairs skipped: ${(e as Error).message}`),
+    );
+  setTimeout(news, 5 * 60_000).unref();
+  setInterval(news, newsHours * 3_600_000).unref();
+}

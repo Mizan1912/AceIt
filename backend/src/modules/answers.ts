@@ -16,7 +16,8 @@
  */
 import type { FastifyInstance } from "fastify";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { extname } from "node:path";
+import { extname, join } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { acqQuestions, acqSources, examPapers, questions, type AnswerOrigin } from "../db/schema";
@@ -26,7 +27,7 @@ import { chat } from "../lib/ai";
 import { allowedProviders, preferencesOf, usageLogger } from "./ai-tutor";
 import { extract, ocrImage } from "../acquire/extract";
 import { NEEDS_CHECK, readAnswerKey } from "../acquire/parse-questions";
-import { approveCandidate, passesGate, Pipeline } from "../acquire/pipeline";
+import { approveCandidate, passesGate, Pipeline, STORAGE_DIR } from "../acquire/pipeline";
 
 const ORIGIN_TEXT: Record<AnswerOrigin, string> = {
   printed: "printed in the paper",
@@ -52,6 +53,7 @@ async function paperQuestions(db: Db, paperId: string) {
       setAt: acqQuestions.answerSetAt,
       state: acqQuestions.state,
       warnings: acqQuestions.parseWarnings,
+      figure: acqQuestions.figure,
       questionId: acqQuestions.questionId,
       topicId: acqQuestions.topicId,
       sourceId: acqQuestions.sourceId,
@@ -98,6 +100,66 @@ async function paperQuestions(db: Db, paperId: string) {
     .sort(
       (a, b) => (a.section ?? "").localeCompare(b.section ?? "") || num(a.number) - num(b.number),
     );
+}
+
+/**
+ * How the past papers changed year to year (EXAM-06): questions per subject in
+ * each paper, and the change from the previous paper. Only papers you declared
+ * or that were verified count; questions not yet matched to a topic show as
+ * "Not matched yet" so the totals stay honest.
+ */
+export async function patternDiff(db: Db, examId: string) {
+  const { papers } = await listPapers(db, examId);
+  const subjects = (await db.execute(
+    sql`select t.id as topic_id, regexp_replace(s.name, ' [(].*$', '') as subject
+         from topics t join chapters c on c.id = t.chapter_id join subjects s on s.id = c.subject_id`,
+  )) as unknown as { topic_id: string; subject: string }[];
+  const subjectOf = new Map(subjects.map((r) => [r.topic_id, r.subject]));
+  const rows: {
+    id: string;
+    year: number;
+    session: string | null;
+    total: number;
+    bySubject: Record<string, number>;
+  }[] = [];
+  const ordered = [...papers].sort(
+    (a, b) => a.year - b.year || (a.session ?? "").localeCompare(b.session ?? ""),
+  );
+  for (const p of ordered) {
+    const qs = await paperQuestions(db, p.id);
+    const bySubject: Record<string, number> = {};
+    for (const q of qs) {
+      const s = (q.topicId && subjectOf.get(q.topicId)) || "Not matched yet";
+      bySubject[s] = (bySubject[s] ?? 0) + 1;
+    }
+    rows.push({ id: p.id, year: p.year, session: p.session, total: qs.length, bySubject });
+  }
+  const names = [...new Set(rows.flatMap((r) => Object.keys(r.bySubject)))].sort((a, b) =>
+    a === "Not matched yet" ? 1 : b === "Not matched yet" ? -1 : a.localeCompare(b),
+  );
+  const changes = rows.slice(1).map((r, i) => {
+    const prev = rows[i]!;
+    return {
+      from: prev.id,
+      to: r.id,
+      total: r.total - prev.total,
+      subjects: names
+        .map((n) => ({ subject: n, before: prev.bySubject[n] ?? 0, after: r.bySubject[n] ?? 0 }))
+        .filter((x) => x.before !== x.after),
+    };
+  });
+  return { subjects: names, papers: rows, changes };
+}
+
+export const FIGURE_DIR = join(STORAGE_DIR, "figures");
+
+/** The file type from its first bytes, so a renamed file cannot pass as an image. */
+export function imageExt(b: Buffer): "png" | "jpg" | "webp" | null {
+  if (b.length < 12) return null;
+  if (b[0] === 0x89 && b.toString("ascii", 1, 4) === "PNG") return "png";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
+  if (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") return "webp";
+  return null;
 }
 
 export async function listPapers(db: Db, examId: string) {
@@ -243,6 +305,11 @@ export function answerRoutes(app: FastifyInstance, db: Db) {
     return listPapers(db, p.examId);
   });
 
+  app.get("/api/pyq/pattern-diff", async () => {
+    const p = await requireProfile(db);
+    return patternDiff(db, p.examId);
+  });
+
   app.get("/api/pyq/papers/:id", async (req) => {
     const p = await requireProfile(db);
     const { id } = parse(z.object({ id: z.string().min(1) }), req.params);
@@ -308,6 +375,61 @@ export function answerRoutes(app: FastifyInstance, db: Db) {
   });
 
   /** Set one answer yourself (quick mode). textOk: you read the question and it is right. */
+  /** Attach a figure (a crop or photo of the diagram) to a past-paper question (QST-05). */
+  app.post("/api/pyq/questions/:acqId/figure", { bodyLimit: 4 * 1024 * 1024 }, async (req) => {
+    await requireProfile(db);
+    const { acqId } = parse(z.object({ acqId: z.uuid() }), req.params);
+    const body = req.body as Buffer;
+    const ext = imageExt(body);
+    if (!ext)
+      throw new HttpError(400, "not_image", "Send a PNG, JPEG or WebP picture of the figure.");
+    const [q] = await db.select().from(acqQuestions).where(eq(acqQuestions.id, acqId));
+    if (!q) throw notFound("Question");
+    mkdirSync(FIGURE_DIR, { recursive: true });
+    if (q.figure) rmSync(join(FIGURE_DIR, q.figure), { force: true });
+    const name = `${acqId}-${Date.now().toString(36)}.${ext}`;
+    writeFileSync(join(FIGURE_DIR, name), body);
+    // The figure was the missing part, so its "depends on a figure" warning goes.
+    const warnings = q.parseWarnings.filter((w) => !/figure/i.test(w));
+    await db
+      .update(acqQuestions)
+      .set({ figure: name, parseWarnings: warnings })
+      .where(eq(acqQuestions.id, acqId));
+    if (q.questionId)
+      await db.update(questions).set({ figure: name }).where(eq(questions.id, q.questionId));
+    return { figure: name, figureUrl: `/api/figures/${name}` };
+  });
+
+  app.delete("/api/pyq/questions/:acqId/figure", async (req) => {
+    await requireProfile(db);
+    const { acqId } = parse(z.object({ acqId: z.uuid() }), req.params);
+    const [q] = await db.select().from(acqQuestions).where(eq(acqQuestions.id, acqId));
+    if (!q) throw notFound("Question");
+    if (q.figure) rmSync(join(FIGURE_DIR, q.figure), { force: true });
+    await db.update(acqQuestions).set({ figure: null }).where(eq(acqQuestions.id, acqId));
+    if (q.questionId)
+      await db.update(questions).set({ figure: null }).where(eq(questions.id, q.questionId));
+    return { ok: true };
+  });
+
+  app.get("/api/figures/:name", async (req, reply) => {
+    const { name } = parse(
+      z.object({ name: z.string().regex(/^[\w-]+\.(png|jpg|webp)$/) }),
+      req.params,
+    );
+    let body: Buffer;
+    try {
+      body = readFileSync(join(FIGURE_DIR, name));
+    } catch {
+      throw notFound("Figure");
+    }
+    const ext = name.split(".").pop()!;
+    return reply
+      .header("content-type", ext === "jpg" ? "image/jpeg" : `image/${ext}`)
+      .header("cache-control", "private, max-age=86400")
+      .send(body);
+  });
+
   app.post("/api/pyq/questions/:acqId/answer", async (req) => {
     await requireProfile(db);
     const { acqId } = parse(z.object({ acqId: z.uuid() }), req.params);

@@ -86,7 +86,7 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | EXAM-03 MUST | Done | `eligibility_facts` with source and year. |
 | EXAM-04 MUST | Done | Each fact shows its verification state and date. |
 | EXAM-05 MUST | Done | A year without an announced pattern shows "not yet announced". |
-| EXAM-06 SHOULD | Partly | Patterns can be viewed year by year; no automatic diff view. |
+| EXAM-06 SHOULD | Done | Past papers → "How the papers changed": questions per subject per paper, with the change from the previous paper. |
 | EXAM-07 SHOULD | Done | "Not yet officially announced" state. |
 | EXAM-08 MUST | Done | Links to imu.edu.in sources. |
 | EXAM-09 COULD | Not started | Only one exam is in real use. |
@@ -102,7 +102,7 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | SYL-05 SHOULD | Done | Topic page: practice, your record, mistakes, notes, saved links. Past-paper questions per chapter on Exam intelligence. |
 | SYL-06 SHOULD | Done | Confidence on the topic page (`topic_notes.confidence`). |
 | SYL-07 MUST | Done | Official syllabus text marked apart from app summaries. |
-| SYL-08 COULD | Partly | Personal topic notes exist; custom topics do not. |
+| SYL-08 COULD | Done | Your own topics under any chapter (Syllabus), with notes and done ticks; kept apart from the official syllabus. |
 | SYL-09 MUST | Done | Works with zero uploads. |
 
 ### Questions (8.5)
@@ -112,7 +112,7 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | QST-02 MUST | Done | Provenance class on every question, including the new "past paper (declared by you)". |
 | QST-03 MUST | Done | Year/session, paper and source reference; occurrences table. |
 | QST-04 MUST | Done | AI questions labelled "AI-written" and never counted as PYQ (test). |
-| QST-05 SHOULD | Partly | Text MCQ only. Questions that need a figure are flagged for review, not shown with the image. |
+| QST-05 SHOULD | Done | Attach a figure (photo, crop or paste) to a past-paper question; it shows in practice, mocks and the bank. |
 | QST-06 SHOULD | Done | Question bank filters: subject, topic, source class, year, attempted. |
 | QST-07 MUST | Done | Topic practice and "practise this chapter's past-paper questions". |
 | QST-08 SHOULD | Done | Answer history, time per question, confidence, mistake cause. |
@@ -137,17 +137,17 @@ MUST / SHOULD / COULD is the PRD's own priority.
 ### Planner (8.7)
 | ID | Status | Evidence |
 | --- | --- | --- |
-| PLAN-01 MUST | Partly | Exam date set; available study time per day not captured. |
+| PLAN-01 MUST | Done | Exam date plus weekday and weekend study minutes (Plan → Study time). |
 | PLAN-02 MUST | Done | Weekly plan of topics, revision weeks and mocks; daily tasks on Today. |
-| PLAN-03 SHOULD | Partly | Uses coverage, prerequisites and time left; not study hours. |
+| PLAN-03 SHOULD | Done | Uses coverage, prerequisites, time left and your study hours. |
 | PLAN-04 SHOULD | Done | Skipped or finished topics re-spread over the remaining weeks. |
 | PLAN-05 MUST | Done | Move, skip and restore topics. |
-| PLAN-06 SHOULD | Partly | Learning weeks, then revision and mock weeks; no time split per day. |
+| PLAN-06 SHOULD | Done | Learning, revision and mock weeks, plus today's minutes per subject. |
 | PLAN-07 SHOULD | Done | 1-3-7 mistakes and Leitner flashcards. |
 | PLAN-08 MUST | Done | "Why this is here" on each plan item. |
 | PLAN-09 MUST | Done | No score promises anywhere. |
-| PLAN-10 COULD | Not started | One planning strategy only. |
-| PLAN-11 SHOULD | Not started | No remaining-hours estimate or unrealistic-plan warning. |
+| PLAN-10 COULD | Done | Two strategies: balanced, or past-paper weighted. |
+| PLAN-11 SHOULD | Done | Hours needed vs hours available, with a warning when the plan does not fit. |
 | PLAN-12 MUST | Done | `plan_history`, shown on the Plan page. |
 
 ### Tests (8.8)
@@ -163,7 +163,7 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | TEST-08 MUST | Done | Score stored with the pattern version used. |
 | TEST-09 SHOULD | Done | Results with answer, explanation, topic and time. |
 | TEST-10 SHOULD | Done | Wrong or guessed answers go to Mistakes. |
-| TEST-11 COULD | Not started | No fullscreen exam mode. |
+| TEST-11 COULD | Done | Exam-hall mode: mocks go full screen and count times you left it. |
 | TEST-12 MUST | Done | Mocks are kept apart from historical papers. |
 | TEST-13 MUST | Done | Offline practice pack; it syncs back later. |
 | TEST-14 MUST | Done | Attempts frozen (`attempt_questions`), never rescored over. |
@@ -179,8 +179,8 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | AI-06 MUST | Done | Ask my PDF answers with page numbers. |
 | AI-07 MUST | Done | Says when no source was found. |
 | AI-08 SHOULD | Done | Ask about a topic, a question or a PDF. |
-| AI-09 COULD | Not started | No image input. |
-| AI-10 COULD | Not started | No voice. |
+| AI-09 COULD | Done | Photo of a question in the tutor: read on this PC (text only) or sent to Gemini if you choose. |
+| AI-10 COULD | Done | Speak your question (browser speech) and read replies aloud (on device). |
 | AI-11 MUST | Done | Exam facts come from the stored data, never from the model. |
 | AI-12 MUST | Partly | AI questions labelled; their answer keys stay "pending review" (72), and none have been reviewed yet. |
 | AI-13 MUST | Done | Groq → OpenRouter → Gemini fallback; limit notice. |
@@ -190,12 +190,12 @@ MUST / SHOULD / COULD is the PRD's own priority.
 ### Library (8.10)
 | ID | Status | Evidence |
 | --- | --- | --- |
-| LIB-01 MUST | Partly | PDFs and saved links work. Images and Word/text documents are accepted only by the content importer, not by the personal library. |
+| LIB-01 MUST | Done | PDF, Word (.docx), text and photos of pages in the personal library. |
 | LIB-02 MUST | Done | Files stored locally, metadata in the database. |
 | LIB-03 MUST | Done | Title, filename, type, date, hash, size. |
-| LIB-04 SHOULD | Partly | Links take topics and tags; PDFs do not. |
+| LIB-04 SHOULD | Done | Tags and syllabus topics on every library file. |
 | LIB-05 SHOULD | Done | Local PDF text extraction plus OCR for scanned pages. |
-| LIB-06 SHOULD | Partly | Split by page with page references; no smaller chunks. |
+| LIB-06 SHOULD | Done | Pages split into parts of about 3,000 characters with page references. |
 | LIB-07 MUST | Done | Original file and extracted text kept apart. |
 | LIB-08 MUST | Done | Extraction failures shown; import notes explain them. |
 | LIB-09 SHOULD | Done | Identical files are recognised by hash. |
@@ -214,8 +214,8 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | FOC-01 MUST | Done | Configurable focus timer. |
 | FOC-02 MUST | Done | Linked to a topic. |
 | FOC-03 MUST | Done | Start, end, duration, completion and notes in `focus_sessions`. |
-| FOC-04 SHOULD | Partly | Break timer; no session summary screen. |
-| FOC-05 SHOULD | Partly | Minutes today and in total; no weekly chart. |
+| FOC-04 SHOULD | Done | Break timer and a summary after each block (questions answered, right) with a note. |
+| FOC-05 SHOULD | Done | Minutes today, in total, and a weekly chart for 8 weeks on Progress. |
 | FOC-06 COULD | Done | Plain, low-distraction mode. |
 | FOC-07 MUST | Done | Focus time never raises mastery. |
 
@@ -228,7 +228,7 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | NOT-04 MUST | Done | Reminder ids are per day and per item, so none repeat or go stale. |
 | NOT-05 COULD | Not started | No prayer times. |
 | NOT-06 MUST | Done | No location is used at all. |
-| NOT-07 SHOULD | Not started | Only applies with prayer times. |
+| NOT-07 SHOULD | Done | Prayer times by city and method; study reminders wait during prayer windows. |
 | NOT-08 SHOULD | Partly | Browser notifications only; no Android push. |
 | NOT-09 MUST | Done | Every category can be turned off. |
 | NOT-10 MUST | Partly | Radar notices show their source; exam-day reminders do not show a confidence. |
@@ -244,7 +244,7 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | RAD-06 SHOULD | Partly | Changes need you to mark them seen; no separate approval step before an alert. |
 | RAD-07 SHOULD | Partly | Change history kept; no "withdrawn / corrected" states. |
 | RAD-08 MUST | Partly | Detection time is stored; publication date and event date are not told apart. |
-| RAD-09 COULD | Not started | No current affairs feed. |
+| RAD-09 COULD | Done | Current affairs page from Wikipedia's Current events portal, tagged India and Maritime, read daily. |
 | RAD-10 MUST | Done | Never bypasses CAPTCHAs, logins or paywalls (blocked sites recorded as blocked). |
 
 ### Telegram and links (8.15)
@@ -258,11 +258,11 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | GAME-01 COULD | Partly | Levels, but no anime character. |
 | GAME-02 COULD | Done | XP from finished tasks, accuracy and resolved mistakes. |
 | GAME-03 COULD | Done | Weekly quests. |
-| GAME-04 COULD | Not started | No boss tests. |
+| GAME-04 COULD | Done | Chapter boss tests (15 questions, past papers first, 70% to beat). |
 | GAME-05 MUST | Done | XP computed from records; screen opens and idle time earn nothing. |
 | GAME-06 SHOULD | Done | Plain mode in Setup → Appearance. |
-| GAME-07 SHOULD | Not started | No skill tree. |
-| GAME-08 COULD | Not started | No achievements or cosmetics. |
+| GAME-07 SHOULD | Done | Skill tree page: every topic levelled from your answers, with prerequisites. |
+| GAME-08 COULD | Done | 13 achievements from real study; five unlock looks for Mira. |
 | GAME-09 MUST | Done | No effects in the way of navigation. |
 
 ### Progress (8.17)
@@ -271,7 +271,7 @@ MUST / SHOULD / COULD is the PRD's own priority.
 | PROG-01 MUST | Done | Topics started and finished; attempts. |
 | PROG-02 SHOULD | Done | Accuracy, time per question, mock scores, revision results. |
 | PROG-03 SHOULD | Done | Mastery by subject, chapter and topic with the rule shown. |
-| PROG-04 SHOULD | Partly | Weekly practice trend; study-time trend not charted. |
+| PROG-04 SHOULD | Done | Weekly study-time chart on Progress. |
 | PROG-05 MUST | Done | Measured facts and estimates labelled apart. |
 | PROG-06 SHOULD | Done | Weak topics and "what to focus on next"; heatmap under Exam intelligence → Details. |
 | PROG-07 COULD | Done | Backup export (JSON). |

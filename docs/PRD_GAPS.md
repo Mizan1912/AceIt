@@ -1,6 +1,8 @@
 # What is still missing against the PRD
 
 Checked 13 December 2026, after commit 2e67e49. **Missing** means nothing is built yet. **Partly** means it is built but something the PRD asks for is not.
+**Update, 13 December 2026 (evening):** every row below that needed nothing from Mizan is now built; see docs/PRD_STATUS.md for each ID. Still open: the Android build (waits for his yes), Telegram /start, the missing answer keys and older papers, and EXAM-09 (needs a second exam).
+
 Items are in PRD priority order: MUST first, then SHOULD, then COULD.
 "Needs from Mizan" says whether I can build it alone.
 

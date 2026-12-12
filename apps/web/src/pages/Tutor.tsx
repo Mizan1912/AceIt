@@ -55,6 +55,21 @@ export function TutorPage() {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [grounding, setGrounding] = useState<{ label: string; detail: string }[]>([]);
   const [draft, setDraft] = useState("");
+  // A photo of a question (AI-09): read on this PC by default; sending it needs Gemini.
+  const [photo, setPhoto] = useState<{
+    name: string;
+    mime: "image/png" | "image/jpeg" | "image/webp";
+    data: string;
+    mode: "ocr" | "ai";
+  } | null>(null);
+  // Voice (AI-10): speaking uses the browser's speech service; reading aloud stays on this device.
+  const [speak, setSpeak] = useState(() => localStorage.getItem("studyos.speak") === "1");
+  const [listening, setListening] = useState(false);
+  const SpeechRec =
+    typeof window !== "undefined"
+      ? ((window as unknown as Record<string, unknown>).SpeechRecognition ??
+        (window as unknown as Record<string, unknown>).webkitSpeechRecognition)
+      : undefined;
   const endRef = useRef<HTMLDivElement>(null);
 
   const prefs = useMutation({
@@ -62,10 +77,24 @@ export function TutorPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ai-status"] }),
   });
   const send = useMutation({
-    mutationFn: (next: ChatTurn[]) =>
-      api.aiTutor({ mode, topicId: topicId || null, questionId, messages: next }),
+    mutationFn: (v: { next: ChatTurn[]; image?: NonNullable<typeof photo> }) =>
+      api.aiTutor({
+        mode,
+        topicId: topicId || null,
+        questionId,
+        messages: v.next,
+        ...(v.image
+          ? { image: { mime: v.image.mime, data: v.image.data, mode: v.image.mode } }
+          : {}),
+      }),
     onSuccess: (r) => {
       setTurns((t) => [...t, { role: "assistant", content: r.text }]);
+      if (speak && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(r.text.replace(/\[exam data\]/g, "").slice(0, 1500));
+        u.lang = "en-IN";
+        window.speechSynthesis.speak(u);
+      }
       setGrounding(r.grounding);
       void qc.invalidateQueries({ queryKey: ["ai-usage"] });
     },
@@ -76,12 +105,44 @@ export function TutorPage() {
   }, [turns.length]);
 
   const submit = (text: string) => {
-    const t = text.trim();
+    const t = text.trim() || (photo ? "Solve the question in my photo, step by step." : "");
     if (!t || send.isPending) return;
-    const next = [...turns, { role: "user" as const, content: t }];
+    const next = [
+      ...turns,
+      { role: "user" as const, content: photo ? `${t}\n(photo: ${photo.name})` : t },
+    ];
     setTurns(next);
     setDraft("");
-    send.mutate(next);
+    send.mutate({ next, ...(photo ? { image: photo } : {}) });
+    setPhoto(null);
+  };
+  const pickPhoto = (f: File) => {
+    const mime = (["image/png", "image/jpeg", "image/webp"] as const).find((m) => m === f.type);
+    if (!mime || f.size > 6 * 1024 * 1024) return;
+    const r = new FileReader();
+    r.onload = () =>
+      setPhoto({ name: f.name, mime, data: String(r.result).split(",")[1] ?? "", mode: "ocr" });
+    r.readAsDataURL(f);
+  };
+  const listen = () => {
+    if (!SpeechRec || listening) return;
+    const rec = new (
+      SpeechRec as new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: { results: { 0: { transcript: string } }[] }) => void;
+        onend: () => void;
+        onerror: () => void;
+        start: () => void;
+      }
+    )();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.onresult = (e) => setDraft((d) => `${d} ${e.results[0]![0].transcript}`.trim());
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    setListening(true);
+    rec.start();
   };
 
   const topicOptions =
@@ -332,11 +393,80 @@ export function TutorPage() {
           />
           <button
             className={btnPrimary}
-            disabled={!draft.trim() || send.isPending || !ai.data.noticeSeen}
+            disabled={(!draft.trim() && !photo) || send.isPending || !ai.data.noticeSeen}
           >
             Send
           </button>
         </form>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <label className={`${btnSecondary} cursor-pointer`}>
+            📷 Photo of a question
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              capture="environment"
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) pickPhoto(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {SpeechRec ? (
+            <button type="button" className={btnSecondary} onClick={listen} disabled={listening}>
+              {listening ? "Listening…" : "🎤 Speak"}
+            </button>
+          ) : null}
+          <label className="flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              className="h-5 w-5"
+              checked={speak}
+              onChange={(e) => {
+                setSpeak(e.target.checked);
+                localStorage.setItem("studyos.speak", e.target.checked ? "1" : "0");
+                if (!e.target.checked) window.speechSynthesis?.cancel();
+              }}
+            />
+            Read replies aloud
+          </label>
+        </div>
+        {photo && (
+          <div className="mt-2 rounded-md border border-line p-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>Photo: {photo.name}</span>
+              <button type="button" className="min-h-11 underline" onClick={() => setPhoto(null)}>
+                Remove
+              </button>
+            </div>
+            <fieldset className="mt-1 space-y-1">
+              <legend className="sr-only">How to use the photo</legend>
+              <label className="flex min-h-11 items-center gap-2">
+                <input
+                  type="radio"
+                  checked={photo.mode === "ocr"}
+                  onChange={() => setPhoto({ ...photo, mode: "ocr" })}
+                />
+                Read it on this PC and send only the text (diagrams are lost)
+              </label>
+              <label className="flex min-h-11 items-center gap-2">
+                <input
+                  type="radio"
+                  checked={photo.mode === "ai"}
+                  onChange={() => setPhoto({ ...photo, mode: "ai" })}
+                />
+                Send the photo itself to Google Gemini (reads diagrams; Google may keep it)
+              </label>
+            </fieldset>
+          </div>
+        )}
+        {SpeechRec ? (
+          <p className="mt-1 text-xs text-muted">
+            Speak uses your browser's speech service: in Chrome and Edge your voice goes to Google
+            or Microsoft to be turned into text. Reading aloud stays on this device.
+          </p>
+        ) : null}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <span>
             {usage.data

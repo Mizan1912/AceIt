@@ -69,6 +69,29 @@ function Runner({ a }: { a: AttemptDetailDto }) {
     [a.remainingMs],
   );
   const [left, setLeft] = useState<number | null>(a.remainingMs);
+  // Exam-hall mode (TEST-11): full screen, and a count of times you left it or switched tabs.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const [leftHall, setLeftHall] = useState(0);
+  useEffect(() => {
+    const onFs = () => {
+      const on = document.fullscreenElement === rootRef.current;
+      setFull((was) => {
+        if (was && !on) setLeftHall((n) => n + 1);
+        return on;
+      });
+    };
+    const onHide = () => {
+      if (document.hidden && document.fullscreenElement) setLeftHall((n) => n + 1);
+    };
+    document.addEventListener("fullscreenchange", onFs);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFs);
+      document.removeEventListener("visibilitychange", onHide);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
 
   const submit = useMutation({
     mutationFn: () => api.submit(a.id),
@@ -156,7 +179,10 @@ function Runner({ a }: { a: AttemptDetailDto }) {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+    <div
+      ref={rootRef}
+      className={`grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_16rem] ${full ? "overflow-y-auto bg-canvas p-4" : ""}`}
+    >
       <div>
         {/* Stays on screen while scrolling, so the time left is always visible. */}
         <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas py-2">
@@ -165,8 +191,22 @@ function Runner({ a }: { a: AttemptDetailDto }) {
             <p className="text-xs text-muted">
               Question {index + 1} of {questions.length}
               {isMock && !a.isFullLength && " · scaled-down mock, not a full-length paper"}
+              {leftHall > 0 && ` · left exam-hall mode ${leftHall}×`}
             </p>
           </div>
+          {isMock && document.fullscreenEnabled && (
+            <button
+              type="button"
+              className={btnSecondary}
+              onClick={() =>
+                full
+                  ? void document.exitFullscreen()
+                  : void rootRef.current?.requestFullscreen().catch(() => {})
+              }
+            >
+              {full ? "Leave exam-hall mode" : "Exam-hall mode (full screen)"}
+            </button>
+          )}
           {left !== null && (
             <div
               className={`rounded-md border px-3 py-1.5 text-lg font-semibold tabular-nums ${left < 5 * 60_000 ? "border-bad text-bad" : "border-line"}`}
@@ -203,7 +243,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
             <ProvenanceBadge cls={q.provenanceClass} />
             {q.year && <Pill>{q.year}</Pill>}
           </div>
-          <QuestionText stem={q.stem} className="text-base font-medium" />
+          <QuestionText stem={q.stem} figureUrl={q.figureUrl} className="text-base font-medium" />
           <ul className="mt-4 space-y-2" role="radiogroup" aria-label="Options">
             {q.options.map((o) => {
               const picked = cur?.selected === o.key;
@@ -668,7 +708,7 @@ function Review({ a }: { a: AttemptDetailDto }) {
                     {ans && ans.timeSpentMs > 0 && ` · ${Math.round(ans.timeSpentMs / 1000)} s`}
                   </span>
                 </div>
-                <QuestionText stem={q.stem} className="font-medium" />
+                <QuestionText stem={q.stem} figureUrl={q.figureUrl} className="font-medium" />
                 <ul className="mt-3 space-y-1.5 text-sm">
                   {q.options.map((opt) => (
                     <li

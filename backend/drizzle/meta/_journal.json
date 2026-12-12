@@ -134,6 +134,27 @@
       "when": 1797104336288,
       "tag": "0018_focus_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797105123349,
+      "tag": "0019_custom_topics",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797105254965,
+      "tag": "0020_figures",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797105644638,
+      "tag": "0021_current_affairs",
+      "breakpoints": true
     }
   ]
 }

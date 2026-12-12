@@ -116,6 +116,85 @@ function UploadPaper() {
   );
 }
 
+/** How the papers changed year to year (EXAM-06). */
+function PatternDiffCard() {
+  const q = useQuery({ queryKey: ["pattern-diff"], queryFn: api.patternDiff });
+  const d = q.data;
+  if (!d || d.papers.length < 2) return null;
+  const label = (id: string) => {
+    const p = d.papers.find((x) => x.id === id)!;
+    return `${p.year}${p.session ? ` ${p.session}` : ""}`;
+  };
+  const last = d.changes[d.changes.length - 1];
+  return (
+    <Card className="mb-4">
+      <h2 className="font-semibold">How the papers changed</h2>
+      <p className="mt-1 text-xs text-muted">
+        Questions per subject in each paper you added. "Not matched yet" are questions still waiting
+        for a topic, so a subject may be higher than it looks. A paper with very few questions read
+        (for example a 1-question paper) is not a real change.
+      </p>
+      {last && (
+        <p className="mt-2 text-sm">
+          From {label(last.from)} to {label(last.to)}:{" "}
+          {last.subjects.filter((s) => s.subject !== "Not matched yet").length
+            ? last.subjects
+                .filter((s) => s.subject !== "Not matched yet")
+                .map((s) => `${s.subject} ${s.after > s.before ? "+" : ""}${s.after - s.before}`)
+                .join(", ")
+            : "no subject changed."}
+        </p>
+      )}
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[32rem] text-sm">
+          <thead>
+            <tr className="border-b border-line text-left text-xs text-muted">
+              <th className="py-1 pr-2 font-medium">Subject</th>
+              {d.papers.map((p) => (
+                <th key={p.id} className="py-1 pr-2 text-right font-medium">
+                  {label(p.id)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {d.subjects.map((s) => (
+              <tr key={s} className="border-b border-line last:border-0">
+                <td className={`py-1.5 pr-2 ${s === "Not matched yet" ? "text-muted" : ""}`}>
+                  {s}
+                </td>
+                {d.papers.map((p, i) => {
+                  const n = p.bySubject[s] ?? 0;
+                  const prev = i ? (d.papers[i - 1]!.bySubject[s] ?? 0) : n;
+                  return (
+                    <td key={p.id} className="py-1.5 pr-2 text-right tabular-nums">
+                      {n}
+                      {i > 0 && n !== prev && s !== "Not matched yet" && (
+                        <span className={`ml-1 text-xs ${n > prev ? "text-ok" : "text-bad"}`}>
+                          {n > prev ? "▲" : "▼"}
+                          {Math.abs(n - prev)}
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr className="font-medium">
+              <td className="py-1.5 pr-2">Questions read</td>
+              {d.papers.map((p) => (
+                <td key={p.id} className="py-1.5 pr-2 text-right tabular-nums">
+                  {p.total}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 export function PapersPage() {
   const q = useQuery({ queryKey: ["pyq-papers"], queryFn: api.pyqPapers });
   return (
@@ -206,6 +285,7 @@ export function PapersPage() {
               </div>
             )}
           </Card>
+          <PatternDiffCard />
         </>
       )}
     </div>

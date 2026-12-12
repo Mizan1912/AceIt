@@ -192,6 +192,8 @@ export const questions = pgTable(
     session: text("session"),
     /** The paper this question appeared in (V1.2-4); null when the paper is not established. */
     paperId: text("paper_id"),
+    /** File name of the question's figure in storage/figures (QST-05); null when it has none. */
+    figure: text("figure"),
     /** Marks printed on the paper or a reliable answer scheme; null when not reliably known. */
     marks: real("marks"),
     /** Hash of the normalised stem and options, for duplicate detection. */
@@ -510,6 +512,8 @@ export const acqQuestions = pgTable(
       .notNull()
       .references(() => acqSources.id, { onDelete: "cascade" }),
     page: integer("page"),
+    /** Figure you attached (a crop or photo of the diagram), in storage/figures. */
+    figure: text("figure"),
     questionNumber: text("question_number"),
     sectionHeading: text("section_heading"),
     /** Subject named by the question's own printed code ("PY1018" → physics), when the paper has codes. */
@@ -1040,4 +1044,41 @@ export const topicPriorityScores = pgTable(
     generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("tps_user").on(t.userId, t.examId)],
+);
+
+/** Topics you add yourself under a chapter (SYL-08). Kept apart from the official syllabus. */
+export const customTopics = pgTable(
+  "custom_topics",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chapterId: text("chapter_id")
+      .notNull()
+      .references(() => chapters.id),
+    name: text("name").notNull(),
+    notes: text("notes").notNull().default(""),
+    done: boolean("done").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("custom_topics_user").on(t.userId, t.chapterId)],
+);
+
+/** Current affairs for GK (RAD-09): one line per news item, from sources that allow apps to read them. */
+export const currentAffairs = pgTable(
+  "current_affairs",
+  {
+    id: text("id").primaryKey(),
+    day: text("day").notNull(),
+    category: text("category").notNull(),
+    story: text("story"),
+    text: text("text").notNull(),
+    tags: text("tags").array().notNull(),
+    sourceUrl: text("source_url").notNull(),
+    sourceLabel: text("source_label").notNull(),
+    licence: text("licence"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("current_affairs_day").on(t.day)],
 );

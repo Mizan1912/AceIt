@@ -240,7 +240,12 @@ export interface ChatOptions {
   cache?: boolean;
   /** Told about every request that reached a provider, ok or not (sizes only, no text). */
   log?: (r: UsageRecord) => Promise<void> | void;
+  /** A photo sent with the last user message (AI-09); only providers that read images get it. */
+  image?: { mime: string; data: string };
 }
+
+/** Providers whose free model reads images (checked on their model pages). */
+export const VISION_PROVIDERS: ProviderId[] = ["gemini"];
 
 export interface ChatResult {
   text: string;
@@ -267,7 +272,17 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
       "ai_off",
       "No AI provider is set up yet. Add a free key in .env (see Setup → AI providers).",
     );
-  const usable = all.filter((p) => p.local || !opts.allowed || opts.allowed.includes(p.id));
+  const usable = all.filter(
+    (p) =>
+      (p.local || !opts.allowed || opts.allowed.includes(p.id)) &&
+      (!opts.image || VISION_PROVIDERS.includes(p.id)),
+  );
+  if (!usable.length && opts.image)
+    throw new HttpError(
+      403,
+      "ai_no_vision",
+      "Sending a photo needs Google Gemini allowed in Setup → AI providers. Or choose “Read it on this PC”, which sends only the text.",
+    );
   if (!usable.length)
     throw new HttpError(
       403,
@@ -278,7 +293,7 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
   const key = createHash("sha256")
     .update(JSON.stringify([tier, messages]))
     .digest("hex");
-  if (opts.cache !== false) {
+  if (opts.cache !== false && !opts.image) {
     const hit = cache.get(key);
     if (hit && hit.at > Date.now() - CACHE_MS) return { ...hit.value, cached: true };
   }
@@ -317,7 +332,7 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
     q.minute.push(Date.now());
     q.day.n++;
     try {
-      const r = await send(p, model, messages, opts.maxTokens ?? 700);
+      const r = await send(p, model, withImage(messages, opts.image), opts.maxTokens ?? 700);
       await record("ok", r.text.length);
       if (opts.cache !== false) {
         if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
@@ -346,10 +361,27 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
   );
 }
 
+/** The last user message as text plus an image part (OpenAI-compatible format). */
+function withImage(messages: ChatMessage[], image?: { mime: string; data: string }): unknown[] {
+  if (!image) return messages;
+  const i = messages.map((m) => m.role).lastIndexOf("user");
+  return messages.map((m, j) =>
+    j === i
+      ? {
+          role: "user",
+          content: [
+            { type: "text", text: m.content },
+            { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.data}` } },
+          ],
+        }
+      : m,
+  );
+}
+
 async function send(
   p: ProviderConfig,
   model: string,
-  messages: ChatMessage[],
+  messages: unknown[],
   maxTokens: number,
 ): Promise<ChatResult> {
   let res: Response;
