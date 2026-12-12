@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { and, asc, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import type { AcqSourceState, ProvenanceClass } from "@studyos/shared";
 import type { Db } from "../db/client";
 import {
@@ -17,6 +17,8 @@ import {
   acqQuestions,
   acqRuns,
   acqSources,
+  answers,
+  attemptQuestions,
   questionProvenance,
   questions,
 } from "../db/schema";
@@ -40,7 +42,13 @@ import {
 } from "./dedupe";
 import { closeOcr, extract, type Extracted } from "./extract";
 import { PoliteFetcher, renderWithBrowser, type FetchOutcome } from "./http";
-import { parseQuestions, sectionMatcherFor } from "./parse-questions";
+import {
+  NEEDS_CHECK,
+  flagOcrNoise,
+  parseQuestions,
+  useOcrStems,
+  sectionMatcherFor,
+} from "./parse-questions";
 import {
   expandQueries,
   hostOf,
@@ -553,6 +561,8 @@ export class Pipeline {
       url: res.finalUrl,
       year: src.year ?? yearFrom(`${title ?? ""} ${res.finalUrl}`),
       session: sessionFrom(`${title ?? ""} ${text.slice(0, 600)}`),
+      ocrAlt: ex.ocrAlt,
+      ocrRead: ex.method !== "pdf_text" && ex.method.startsWith("pdf"),
       kind,
     });
     await this.setSource(src.id, {
@@ -584,11 +594,17 @@ export class Pipeline {
       session: string | null;
       /** What the document is; notices, prospectuses and syllabi are not papers. */
       kind?: string | null;
+      /** OCR text of pages with unreadable maths (from extract). */
+      ocrAlt?: (string | null)[];
+      /** True when the text came from OCR of page images. */
+      ocrRead?: boolean;
     },
   ): Promise<number> {
     if (!this.worthParsing(meta.title, meta.url, meta.kind)) return 0;
     const parsed = parseQuestions(pages, this.sectionOf);
     if (!parsed.questions.length) return 0;
+    useOcrStems(parsed.questions, meta.ocrAlt);
+    if (meta.ocrRead) flagOcrNoise(parsed.questions);
     const cls = provenanceFor(meta.sourceType as never, meta.title, meta.url, pages.join("\n"));
     await this.loadShingles();
     // A single-subject paper ("SampleQP_UG_English.pdf") often has no section headings.
@@ -601,13 +617,30 @@ export class Pipeline {
         q.section ?? docSubject,
       );
       const sh = shingles(`${q.stem} ${q.options.map((o) => o.text).join(" ")}`);
-      // Already stored from this very source (a re-parse): skip.
+      // Already stored from this very source (a re-parse): correct it in place.
       const [same] = await this.db
-        .select({ id: acqQuestions.id })
+        .select()
         .from(acqQuestions)
-        .where(and(eq(acqQuestions.sourceId, sourceId), eq(acqQuestions.fingerprint, fp)))
+        .where(
+          and(
+            eq(acqQuestions.sourceId, sourceId),
+            // Numbers restart in each section ("Physics 1", "Chemistry 1").
+            q.number
+              ? and(
+                  eq(acqQuestions.questionNumber, q.number),
+                  q.section
+                    ? eq(acqQuestions.sectionHeading, q.section)
+                    : isNull(acqQuestions.sectionHeading),
+                )
+              : eq(acqQuestions.fingerprint, fp),
+          ),
+        )
         .limit(1);
-      if (same) continue;
+      if (same) {
+        if (same.fingerprint !== fp || same.parseWarnings.join("|") !== q.warnings.join("|"))
+          await this.correctStored(same, q, fp, map);
+        continue;
+      }
       const dupOf = await this.findDuplicate(fp, sh, map.subjectId);
       const [row] = await this.db
         .insert(acqQuestions)
@@ -644,6 +677,7 @@ export class Pipeline {
         if (
           this.opts.autoApprove &&
           q.answerKey &&
+          !q.warnings.some((w) => NEEDS_CHECK().includes(w)) &&
           map.topicId &&
           map.score >= AUTO_APPROVE_MIN_TOPIC_SCORE
         ) {
@@ -745,6 +779,82 @@ export class Pipeline {
         })
         .where(eq(questions.id, orig.q.questionId));
     }
+  }
+
+  /**
+   * A re-parse read a stored question differently (better parser or OCR): fix
+   * its text. A reviewer's decision (rejected, or verified in the bank) is never
+   * changed. An auto-added, unverified question that now needs a check goes back
+   * to review, and leaves the bank if nobody has practised it yet.
+   */
+  private async correctStored(
+    row: typeof acqQuestions.$inferSelect,
+    q: ReturnType<typeof parseQuestions>["questions"][number],
+    fp: string,
+    map: { subjectId: string | null; topicId: string | null; score: number },
+  ) {
+    if (row.state === "rejected") return;
+    const needsCheck = q.warnings.some((w) => NEEDS_CHECK().includes(w));
+    let state = row.state;
+    let questionId = row.questionId;
+    if (row.questionId) {
+      const [bank] = await this.db
+        .select({ v: questions.verificationStatus })
+        .from(questions)
+        .where(eq(questions.id, row.questionId));
+      if (bank?.v === "verified") return; // a person checked it
+      const [inAttempt] = await this.db
+        .select({ id: attemptQuestions.questionId })
+        .from(attemptQuestions)
+        .where(eq(attemptQuestions.questionId, row.questionId))
+        .limit(1);
+      const [answered] = await this.db
+        .select({ id: answers.questionId })
+        .from(answers)
+        .where(eq(answers.questionId, row.questionId))
+        .limit(1);
+      const practised = !!(inAttempt || answered);
+      if (needsCheck && !practised) {
+        await this.db
+          .delete(questionProvenance)
+          .where(eq(questionProvenance.questionId, row.questionId));
+        await this.db.delete(questions).where(eq(questions.id, row.questionId));
+        questionId = null;
+        state = "pending_review";
+      } else if (!practised) {
+        await this.db
+          .update(questions)
+          .set({
+            stem: q.stem,
+            options: q.options,
+            ...(q.answerKey ? { answerKey: q.answerKey } : {}),
+          })
+          .where(eq(questions.id, row.questionId));
+      }
+    }
+    await this.db
+      .update(acqQuestions)
+      .set({
+        stem: q.stem,
+        options: q.options,
+        answerKey: row.answerKey && !q.answerKey ? row.answerKey : q.answerKey,
+        answerEvidence: q.answerEvidence ?? row.answerEvidence,
+        explanation: q.explanation ?? row.explanation,
+        page: q.page,
+        fingerprint: fp,
+        parseWarnings: q.warnings,
+        questionId,
+        state,
+        ...(state === "approved"
+          ? {}
+          : {
+              subjectId: map.subjectId,
+              topicId: row.topicId ?? map.topicId,
+              topicScore: map.score,
+            }),
+      })
+      .where(eq(acqQuestions.id, row.id));
+    this.stats.corrected = (this.stats.corrected ?? 0) + 1;
   }
 
   /**
@@ -925,19 +1035,27 @@ export async function reparseAll(db: Db, examId: string, log = console.log) {
       url: s.canonicalUrl,
       year: s.year,
       session: s.session,
+      ocrAlt: ex.ocrAlt,
+      ocrRead: ex.method !== "pdf_text" && ex.method.startsWith("pdf"),
       kind: s.contentKind,
     });
-    if (n) {
-      await db
-        .update(acqSources)
-        .set({
-          state: "parsed",
-          questionsFound: sql`coalesce(${acqSources.questionsFound}, 0) + ${n}`,
-        })
-        .where(eq(acqSources.id, s.id));
-      log(`  ${s.canonicalUrl}: ${n} new questions`);
-    }
+    const [{ total } = { total: 0 }] = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(acqQuestions)
+      .where(eq(acqQuestions.sourceId, s.id));
+    await db
+      .update(acqSources)
+      .set({
+        state: total ? "parsed" : s.state,
+        questionsFound: total,
+        extractionMethod: ex.method,
+        pageCount: ex.pages.length,
+        textChars: ex.pages.join("\n").length,
+      })
+      .where(eq(acqSources.id, s.id));
+    if (n) log(`  ${s.canonicalUrl}: ${n} new questions`);
   }
+  log(`Corrected ${p.stats.corrected ?? 0} stored question(s).`);
   await p.finishRun("finished");
   await closeOcr();
   return p.stats;

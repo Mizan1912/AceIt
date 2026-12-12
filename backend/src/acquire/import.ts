@@ -116,6 +116,8 @@ export async function importFile(
       url,
       year: null,
       session: null,
+      ocrAlt: ex.ocrAlt,
+      ocrRead: ex.method !== "pdf_text" && ex.method.startsWith("pdf"),
     });
     const c = await counts(db, src!.id);
     await db

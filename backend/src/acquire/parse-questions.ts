@@ -31,6 +31,52 @@ export interface ParsedQuestion {
   warnings: string[];
 }
 
+export const MATHS_WARNING = "Maths symbols are not readable in this copy; check the source.";
+
+export const MATHS_OCR_WARNING =
+  "Maths was read from the page image (OCR); check powers, roots and symbols against the source.";
+
+/**
+ * Replace a question's unreadable stem with the same question read by OCR from
+ * its page image, when that page was OCR'd. The question stays in review.
+ */
+export function useOcrStems(questions: ParsedQuestion[], ocrAlt: (string | null)[] | undefined) {
+  if (!ocrAlt) return;
+  for (const q of questions) {
+    if (!q.warnings.includes(MATHS_WARNING) || !q.page) continue;
+    const page = ocrAlt[q.page - 1];
+    if (!page) continue;
+    const flat = page.replace(/\s+/g, " ");
+    const start = new RegExp(`(?:^|\\s)${q.number}\\s*[.)]\\s*`).exec(flat);
+    if (!start) continue;
+    const rest = flat.slice(start.index + start[0].length);
+    // The stem ends at the first option marker, "(a)" or an OCR misread of it ("(@)").
+    const end = /\s\(\s*[a-d@]\s*\)|\s[aA]\s*[.)]\s/.exec(rest);
+    const stem = (end ? rest.slice(0, end.index) : rest.slice(0, 300)).trim();
+    if (stem.length < 8) continue;
+    const instruction = q.stem.includes("\n") ? q.stem.slice(0, q.stem.lastIndexOf("\n") + 1) : "";
+    q.stem = instruction + stem;
+    q.warnings = q.warnings.map((w) => (w === MATHS_WARNING ? MATHS_OCR_WARNING : w));
+  }
+}
+
+export const OCR_NOISE_WARNING =
+  "Read from a page image (OCR) and some characters look misread; check against the source.";
+const OCR_NOISE = /[|{}™€£©®¢~\\_`§¥]/;
+
+/** In OCR'd documents, flag questions whose text has typical misread characters. */
+export function flagOcrNoise(questions: ParsedQuestion[]) {
+  for (const q of questions)
+    if (
+      !q.warnings.includes(MATHS_OCR_WARNING) &&
+      (OCR_NOISE.test(q.stem) || q.options.some((o) => OCR_NOISE.test(o.text)))
+    )
+      q.warnings.push(OCR_NOISE_WARNING);
+}
+
+/** Warnings that keep a question out of practice until a person checks it. */
+export const NEEDS_CHECK = () => [MATHS_WARNING, MATHS_OCR_WARNING, OCR_NOISE_WARNING];
+
 export interface ParseResult {
   questions: ParsedQuestion[];
   answerKeyEntries: number;
@@ -39,7 +85,8 @@ export interface ParseResult {
 
 const Q_START =
   /^\s*(?:Q(?:uestion)?\s*\.?\s*(?:No\.?\s*)?)?(\d{1,3})\s*(?:[.):\]]|\s-\s)\s*(\S.*)?$/i;
-const Q_START_STRICT = /^\s*Q(?:uestion)?\s*\.?\s*(?:No\.?\s*)?(\d{1,3})\s*[.):\]-]?\s*(\S.*)?$/i;
+const Q_START_STRICT =
+  /^\s*Q(?:uestion)?\s*\.?\s*(?:No\s*[.:]?\s*)?(\d{1,3})\s*[.):\]-]?\s*(\S.*)?$/i;
 // "(a)" may touch the text around it (OCR often drops spaces: "1(c)7"); "a)", "A." and "[a]" need a space before.
 const OPTION_MARK =
   /(?:(?<![a-z])\(([a-eA-E])\)\s*|(?:^|\s)(?:([a-eA-E])\)|([A-E])\.|\[([a-eA-E])\])\s+)/g;
@@ -84,6 +131,91 @@ export function sectionMatcherFor(
 }
 
 const normKey = (k: string) => k.toUpperCase();
+
+/** Common OCR misreads of option markers: "(¢)"/"(©)" for (c), "(@)" for (a). */
+const fixOcrMarks = (t: string) =>
+  t.replace(/\(\s*[¢©]\s*\)/g, "(c)").replace(/\(\s*@\s*\)/g, "(a)");
+
+/** "CORRECT ANSWER B" from a mock-test page, also when OCR mangles the word ("CORRECT AN:WIR B"). */
+const CORRECT_ANSWER = /^\s*correct\s*an\S*(?:\s+\S+)?\s+\(?([A-D])\)?\s*$/i;
+/** Text that starts an instruction for the next questions, never part of an option. */
+const INSTRUCTION =
+  /^\s*(?:questions?\s*(?:nos?\.?|numbers?)\s*\d|directions?\b\s*(?:\(|:|for)|instructions?\s*:|read the (?:following )?passage|passage\s*(?:[-:]|\d)|(?:for|in) questions?\s*(?:nos?\.?\s*)?\d)/i;
+const NOTE = /^\s*note\s*:/i;
+/** The same, found in the middle of a line: an option followed by the next block's text. */
+const INSTRUCTION_INLINE =
+  /\s(?=(?:questions?\s*(?:nos?\.?|numbers?)\s*\d|directions?\s*(?:\(|:)|instructions?\s*:|note\s*:))/i;
+/** "Question nos. 15 to 19" -> [15, 19]. */
+function rangeOf(s: string): [number, number] | null {
+  const m = /(\d{1,3})\s*(?:to|-|–|and)\s*(\d{1,3})/.exec(s);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+/** Glyphs a PDF gives when its maths font has no text mapping. */
+const UNREADABLE = /[\uFFFD\u25A1\u25AF\uE000-\uF8FF]/;
+/** A question code printed under the number on mock-test pages ("EB1002", OCR'd as "192" or "£B1006"). */
+const CODE_LINE = /^(?:[A-Z£€]{1,3}\d{3,5}|[A-Z]{2,3} \d{3,5}|\d{3,5})$/;
+const CODE_PREFIX = /^(?:[A-Z£€]{1,3}\d{3,5}|[A-Z]{2,3} \d{3,5}|\d{3,5})\s+(?=[a-z])/;
+
+/** One option per line ("a. text", "(b) text", "C) text"), continuation lines joined. */
+function lineOptions(lines: string[]): ParsedOption[] | null {
+  const opts: ParsedOption[] = [];
+  for (const l of lines) {
+    const m = OPTION_LINE.exec(l);
+    const key = m ? normKey(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]!) : null;
+    if (key && key === String.fromCharCode(65 + opts.length))
+      opts.push({ key, text: (m![6] ?? "").trim() });
+    else if (opts.length) opts[opts.length - 1]!.text += " " + l;
+    else return null;
+  }
+  // Two options on one line ("A) x B) y") are left to the inline splitter.
+  if (opts.length < 3 || opts.some((o) => OPTION_MARK_ANY.test(o.text))) return null;
+  return opts;
+}
+const OPTION_MARK_ANY = /(?:^|\s)(?:\([b-eB-E]\)|[b-eB-E]\)|[B-E]\.)\s/;
+
+/**
+ * The letter a bare-letter option line starts with, allowing OCR noise around a
+ * boxed letter: "Cc valid", "C€ The police...", "(C) x", "{A Muster".
+ */
+function bareLabel(line: string): { key: string; text: string } | null {
+  const m = /^[({[|]?([A-E])([a-e]|[€£)}\]|:;.,'"])?\s+(\S.*)$/.exec(line);
+  if (!m) return null;
+  if (m[2] && /[a-e]/.test(m[2]) && m[2] !== m[1]!.toLowerCase()) return null;
+  return { key: m[1]!, text: m[3]!.trim() };
+}
+/** A short junk token where OCR lost a boxed letter: "o Convocation", "3 Irritated", "(J Mitigated". */
+const LOST_LABEL = /^(?:[^\sA-Za-z]{1,2}|[a-z]{1,2}|\(J|[oO0])\s+(\S.*)$/;
+
+/** Options written as bare letters at line starts: "A Muster" / "B Parliament" / ... */
+function bareLetterOptions(lines: string[]): { options: ParsedOption[]; start: number } | null {
+  lines = lines.reduce<string[]>((acc, l, k, all) => {
+    if (k > 0 && /^[A-E]$/.test(all[k - 1]!)) acc[acc.length - 1] += " " + l;
+    else acc.push(l);
+    return acc;
+  }, []);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const first = bareLabel(lines[i]!);
+    if (!first || first.key !== "A") continue;
+    const opts: ParsedOption[] = [{ key: "A", text: first.text }];
+    for (let j = i + 1; j < lines.length; j++) {
+      const want = String.fromCharCode(65 + opts.length);
+      const after = String.fromCharCode(66 + opts.length);
+      const b = bareLabel(lines[j]!);
+      const lost = LOST_LABEL.exec(lines[j]!);
+      const nextIs = (k: string) => {
+        const n = lines[j + 1] ? bareLabel(lines[j + 1]!) : null;
+        return n?.key === k;
+      };
+      if (b && b.key === want) opts.push({ key: want, text: b.text });
+      // A garbled label, placed by position: the line after it carries the next letter, or it is D.
+      else if (lost && opts.length < 4 && (nextIs(after) || opts.length === 3))
+        opts.push({ key: want, text: lost[1]!.trim() });
+      else opts[opts.length - 1]!.text += " " + lines[j];
+    }
+    if (opts.length >= 3) return { options: opts, start: i };
+  }
+  return null;
+}
 
 function splitOptionsAt(text: string): { options: ParsedOption[]; start: number } | null {
   const marks: { key: string; start: number; end: number }[] = [];
@@ -152,7 +284,7 @@ export function parseQuestions(
   const lines: Line[] = pages.flatMap((p, i) =>
     p
       .split(/\r?\n/)
-      .map((t) => ({ text: t.replace(/\s+/g, " ").trim(), page: i + 1 }))
+      .map((t) => ({ text: fixOcrMarks(t.replace(/\s+/g, " ").trim()), page: i + 1 }))
       .filter((l) => l.text),
   );
 
@@ -161,16 +293,31 @@ export function parseQuestions(
   const sections: string[] = [];
   let section: string | null = null;
   let cur:
-    | (ParsedQuestion & { buf: string[]; optBuf: string[]; mode: "stem" | "options" | "after" })
+    | (ParsedQuestion & {
+        buf: string[];
+        optBuf: string[];
+        mode: "stem" | "options" | "after";
+        instruction: string | null;
+      })
     | null = null;
+  // Directions shared by the next questions ("Question nos. 15 to 19 ...").
+  let pending: { text: string; range: [number, number] | null } | null = null;
+  let collecting = false;
   let inKeyBlock = false;
   let lastNumber = 0;
 
   const finish = () => {
     if (!cur) return;
     const stemText = cur.buf.join(" ").trim();
-    let options = splitOptions(cur.optBuf.join(" "));
+    let options = lineOptions(cur.optBuf) ?? splitOptions(cur.optBuf.join(" "));
     let stem = stemText;
+    if (!options) {
+      const bare = bareLetterOptions([...cur.buf, ...cur.optBuf]);
+      if (bare) {
+        stem = cur.buf.slice(0, bare.start).join(" ").trim();
+        options = bare.options;
+      }
+    }
     if (!options) {
       // Options may be on the stem's own line(s): "What is x? (a) 1 (b) 2 (c) 3 (d) 4".
       const all = splitOptionsAt(stemText);
@@ -179,8 +326,22 @@ export function parseQuestions(
         options = all.options;
       }
     }
+    if (options?.length) {
+      // "D. CRESENT Question nos. 15 to 19 Directions: ..." -> the tail is the next block's instruction.
+      const last = options[options.length - 1]!;
+      const cut = INSTRUCTION_INLINE.exec(last.text);
+      if (cut) {
+        const tail = last.text.slice(cut.index).trim();
+        last.text = last.text.slice(0, cut.index).trim();
+        if (!NOTE.test(tail))
+          pending = { text: tail.replace(/\s*note\s*:.*$/i, ""), range: rangeOf(tail) };
+      }
+    }
     if (options && stem.length >= 3) {
+      if (cur.instruction) stem = `${cur.instruction}\n${stem}`;
       cur.stem = stem;
+      if (UNREADABLE.test(stem) || options.some((o) => UNREADABLE.test(o.text)))
+        cur.warnings.push(MATHS_WARNING);
       cur.options = options;
       if (!cur.answerKey) {
         const k =
@@ -200,7 +361,7 @@ export function parseQuestions(
       if (options.length < 4) cur.warnings.push(`Only ${options.length} options were found.`);
       if (options.some((o) => !o.text))
         cur.warnings.push("An option is empty; check the extraction.");
-      const { buf: _b, optBuf: _o, mode: _m, ...q } = cur;
+      const { buf: _b, optBuf: _o, mode: _m, instruction: _i, ...q } = cur;
       questions.push(q);
     }
     cur = null;
@@ -223,7 +384,29 @@ export function parseQuestions(
     }
     if (inKeyBlock) continue;
 
-    const ans = ANSWER_INLINE.exec(l.text);
+    if (CODE_LINE.test(l.text)) continue;
+    if (NOTE.test(l.text)) {
+      // A note to the reader ends whatever came before; it is not part of an option.
+      if (cur && cur.mode !== "stem") cur.mode = "after";
+      collecting = false;
+      continue;
+    }
+    if (INSTRUCTION.test(l.text) && !(cur && cur.mode === "stem" && !cur.buf.length)) {
+      finish();
+      // "Question nos. 15 to 19" alone only gives the range; the directions follow.
+      const rangeOnly =
+        /^\s*questions?\s*(?:nos?\.?|numbers?)\s*\d{1,3}\s*(?:to|-|–|and)\s*\d{1,3}\s*:?\s*$/i.test(
+          l.text,
+        );
+      const text = rangeOnly ? "" : l.text;
+      if (collecting && pending) {
+        pending.text = `${pending.text} ${text}`.trim();
+        pending.range ??= rangeOf(l.text);
+      } else pending = { text, range: rangeOf(l.text) };
+      collecting = true;
+      continue;
+    }
+    const ans = CORRECT_ANSWER.exec(l.text) ?? ANSWER_INLINE.exec(l.text);
     if (ans && cur) {
       cur.answerKey = normKey(ans[1]!);
       cur.answerEvidence = l.text.slice(0, 80);
@@ -244,7 +427,14 @@ export function parseQuestions(
       // A new question: plausible numbering and not obviously part of a list inside a stem.
       if (n >= 1 && (n === lastNumber + 1 || n === 1 || !cur || cur.mode !== "stem")) {
         finish();
+        collecting = false;
         lastNumber = n;
+        let instruction: string | null = null;
+        if (pending) {
+          const [a, b] = pending.range ?? [n, n];
+          if (n >= a && n <= b && pending.text) instruction = pending.text;
+          if (n >= b) pending = null;
+        }
         cur = {
           number: String(n),
           page: l.page,
@@ -258,9 +448,14 @@ export function parseQuestions(
           buf: qm[2] ? [qm[2]] : [],
           optBuf: [],
           mode: "stem",
+          instruction,
         };
         continue;
       }
+    }
+    if (collecting && pending) {
+      pending.text += " " + l.text;
+      continue;
     }
     if (!cur) continue;
     if (optLine) {
@@ -268,7 +463,7 @@ export function parseQuestions(
       cur.optBuf.push(l.text);
       continue;
     }
-    if (cur.mode === "stem") cur.buf.push(l.text);
+    if (cur.mode === "stem") cur.buf.push(l.text.replace(CODE_PREFIX, ""));
     else if (cur.mode === "options") cur.optBuf.push(l.text);
     else if (cur.mode === "after" && cur.explanation) cur.explanation += " " + l.text;
   }

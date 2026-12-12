@@ -13,6 +13,7 @@ import { currentProfile } from "../lib/user";
 import { coverage } from "../acquire/coverage";
 import { examTopics } from "../acquire/exam-topics";
 import { importFile, importLink } from "../acquire/import";
+import { NEEDS_CHECK } from "../acquire/parse-questions";
 import { approveCandidate, rejectCandidate, runAcquisition } from "../acquire/pipeline";
 import { TopicMapper } from "../acquire/topics";
 import { loadProfile } from "../acquire/profile";
@@ -265,6 +266,10 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
           eq(acqQuestions.examId, examId),
           eq(acqQuestions.state, "pending_review"),
           sql`${acqQuestions.answerKey} is not null`,
+          sql`not (${acqQuestions.parseWarnings} && array[${sql.join(
+            NEEDS_CHECK().map((w) => sql`${w}`),
+            sql`, `,
+          )}]::text[])`,
         ),
       );
     let added = 0;

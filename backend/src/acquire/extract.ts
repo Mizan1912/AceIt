@@ -16,6 +16,11 @@ export interface Extracted {
   pages: string[];
   links: ExtractedLink[];
   warnings: string[];
+  /**
+   * OCR text of pages whose text layer has unreadable maths glyphs (symbol fonts
+   * without a text mapping), by page index; null where not needed.
+   */
+  ocrAlt?: (string | null)[];
 }
 
 export const isPdf = (contentType: string, body: Buffer, url = "") =>
@@ -74,6 +79,41 @@ export interface PdfOptions {
   ocrPage?: (pdfPage: unknown, pageNo: number) => Promise<string>;
 }
 
+const norm = (l: string) =>
+  l
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Header and footer lines: among the first or last 3 lines of a page, on at least
+ * half the pages of a 3+ page document. (Only page edges count, so an option such
+ * as "None of these" that recurs mid-page is never dropped.)
+ */
+export function repeatedLines(pages: string[]): string[] {
+  if (pages.length < 3) return [];
+  const count = new Map<string, number>();
+  for (const p of pages) {
+    const ls = p.split("\n").map(norm).filter(Boolean);
+    for (const l of new Set([...ls.slice(0, 3), ...ls.slice(-3)]))
+      if (l.length >= 6) count.set(l, (count.get(l) ?? 0) + 1);
+  }
+  return [...count].filter(([, k]) => k >= pages.length / 2).map(([l]) => l);
+}
+
+/** True when a line is one of the repeated lines, allowing OCR misreads and cut-off text. */
+export function isRepeated(line: string, repeated: string[]): boolean {
+  const l = norm(line);
+  if (l.length < 8) return false;
+  return repeated.some((r) => {
+    if (r === l || r.startsWith(l) || l.startsWith(r)) return true;
+    const rw = new Set(r.split(" "));
+    const lw = l.split(" ");
+    const hit = lw.filter((w) => rw.has(w)).length;
+    return lw.length >= 3 && hit / lw.length >= 0.7;
+  });
+}
+
 export async function extractPdf(data: Buffer, opts: PdfOptions = {}): Promise<Extracted> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const doc = await pdfjs.getDocument({
@@ -93,6 +133,8 @@ export async function extractPdf(data: Buffer, opts: PdfOptions = {}): Promise<E
   } catch {
     /* no metadata */
   }
+  // Pass 1: the text layer of every page.
+  const raw: string[] = [];
   for (let i = 1; i <= n; i++) {
     const page = await doc.getPage(i);
     const content = await page.getTextContent();
@@ -108,31 +150,67 @@ export async function extractPdf(data: Buffer, opts: PdfOptions = {}): Promise<E
       if (it.hasEOL) text += "\n";
       lastY = y;
     }
-    text = text
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n\s*\n+/g, "\n")
+    raw.push(
+      text
+        .replace(/[ \t]+/g, " ")
+        .replace(/\n\s*\n+/g, "\n")
+        .trim(),
+    );
+    page.cleanup();
+  }
+  // Lines printed on most pages are watermarks, headers or footers ("WHATSAPP ON ... TO JOIN").
+  // They are dropped, and do not make an image-only page look like it has text.
+  const repeated = repeatedLines(raw);
+  const strip = (t: string) =>
+    t
+      .split("\n")
+      .filter((l) => !isRepeated(l, repeated))
+      .join("\n")
       .trim();
+  const ocrAlt: (string | null)[] = raw.map(() => null);
+  // Pass 2: OCR pages whose own text is too short (scans, screenshots, printed web pages).
+  for (let i = 1; i <= n; i++) {
+    let text = strip(raw[i - 1]!);
     if (text.replace(/\s/g, "").length < SCANNED_PAGE_CHARS && opts.ocr !== false) {
+      const page = await doc.getPage(i);
       const ocr = opts.ocrPage ?? ocrPdfPage;
       try {
-        const o = await ocr(page, i);
-        if (o.trim()) {
-          text = o.trim();
+        const o = strip(await ocr(page, i));
+        if (o) {
+          text = o;
           ocrPages++;
         }
       } catch (e) {
         warnings.push(`OCR failed on page ${i}: ${(e as Error).message}`);
       }
+      page.cleanup();
     }
     pages.push(text);
-    page.cleanup();
+    // Maths in a symbol font comes out as boxes: read the page image as well.
+    const glyphs = (text.match(/[\uFFFD\u25A1\u25AF\uE000-\uF8FF]/g) ?? []).length;
+    if (glyphs >= 3 && opts.ocr !== false && ocrPages === 0) {
+      const page = await doc.getPage(i);
+      try {
+        ocrAlt[i - 1] = strip(await (opts.ocrPage ?? ocrPdfPage)(page, i));
+      } catch (e) {
+        warnings.push(`OCR of maths on page ${i} failed: ${(e as Error).message}`);
+      }
+      page.cleanup();
+    }
   }
   await doc.cleanup();
   await (doc as unknown as { destroy?: () => Promise<void> }).destroy?.();
   const method = ocrPages === 0 ? "pdf_text" : ocrPages === pages.length ? "pdf_ocr" : "pdf_mixed";
   if (ocrPages)
     warnings.push(`${ocrPages} page(s) were read with OCR; check them for recognition errors.`);
-  return { method, title, pages, links: [], warnings };
+  return {
+    method,
+    title,
+    pages,
+    links: [],
+    warnings,
+    ...(ocrAlt.some(Boolean) ? { ocrAlt } : {}),
+  };
 }
 
 let ocrWorker: Promise<import("tesseract.js").Worker> | null = null;
@@ -168,16 +246,40 @@ export async function closeOcr() {
 }
 
 /** Render one PDF page to an image and run Tesseract on it. */
+/**
+ * Black text on white only: light watermarks, logos and tinted boxes drawn over
+ * a page become white, so OCR reads the text under them.
+ */
+function binarize(
+  ctx: {
+    getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray };
+    putImageData: (d: never, x: number, y: number) => void;
+  },
+  w: number,
+  h: number,
+) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
+    const v = lum < 160 ? 0 : 255;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = 255;
+  }
+  ctx.putImageData(img as never, 0, 0);
+}
+
 async function ocrPdfPage(pdfPage: unknown): Promise<string> {
   const page = pdfPage as {
     getViewport: (o: { scale: number }) => { width: number; height: number };
     render: (o: unknown) => { promise: Promise<void> };
   };
   const { createCanvas } = await import("@napi-rs/canvas");
-  const viewport = page.getViewport({ scale: 2 });
+  const viewport = page.getViewport({ scale: 3 });
   const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
   const ctx = canvas.getContext("2d");
   await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+  binarize(ctx, canvas.width, canvas.height);
   const png = canvas.toBuffer("image/png");
   const worker = await getOcrWorker();
   const { data } = await worker.recognize(png);

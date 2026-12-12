@@ -15,9 +15,9 @@ import {
   publicFileBehindGate,
   shingles,
 } from "../src/acquire/dedupe";
-import { closeOcr, extract, extractHtml } from "../src/acquire/extract";
+import { closeOcr, extract, extractHtml, isRepeated, repeatedLines } from "../src/acquire/extract";
 import { PoliteFetcher } from "../src/acquire/http";
-import { parseQuestions, sectionMatcherFor } from "../src/acquire/parse-questions";
+import { MATHS_WARNING, parseQuestions, sectionMatcherFor } from "../src/acquire/parse-questions";
 import { TopicMapper } from "../src/acquire/topics";
 
 const sections = sectionMatcherFor([
@@ -433,4 +433,102 @@ describe("servers that forget their intermediate certificate", () => {
       aiaServer.close();
     }
   }, 60_000);
+});
+
+describe("parseQuestions: layouts from real papers", () => {
+  it("reads a printed mock-test page (Q. No:, bare letters, CORRECT ANSWER, OCR noise)", () => {
+    const page = `Q. No: 1 Complete the sentences
+EB1001
+Studies show that heart rates and breathing slowed during meditation.
+A Spontaneously
+B Simultaneously
+Cc Concurrently
+D Momentarily
+CORRECT AN:WIR B
+Q. No: 2 Spot the stranger
+A
+Varanasi
+B 2623
+C€ 2624
+o 2523
+CORRECT ANSWER C`;
+    const { questions } = parseQuestions([page]);
+    expect(questions).toHaveLength(2);
+    expect(questions[0]).toMatchObject({
+      answerKey: "B",
+      stem: "Complete the sentences Studies show that heart rates and breathing slowed during meditation.",
+    });
+    expect(questions[0]!.options.map((o) => o.text)).toEqual([
+      "Spontaneously",
+      "Simultaneously",
+      "Concurrently",
+      "Momentarily",
+    ]);
+    expect(questions[1]!.options.map((o) => o.text)).toEqual(["Varanasi", "2623", "2624", "2523"]);
+    expect(questions[1]!.answerKey).toBe("C");
+  });
+
+  it("ends an option at shared directions and gives them to the questions they cover", () => {
+    const text = `14) RORRIM : MIRROR :: TNESERP : ?
+A) TNERESP B) STNERPE
+C) PRESENT D) CRESENT
+Question nos. 15 to 16
+Directions: A series is given, with one term missing.
+Note: This is just a sample paper.
+15) 16, 30, __, 79, 114
+A) 49 B) 51
+C) 45 D) 63
+16) Z, X, V, T, R, __, N
+A) O B) S
+C) Q D) P
+17) Raheja walked 3 km north. Where is he?
+A) south B) north
+C) east D) west`;
+    const q = parseQuestions([text]).questions;
+    expect(q.find((x) => x.number === "14")!.options[3]!.text).toBe("CRESENT");
+    expect(q.find((x) => x.number === "15")!.stem).toMatch(/^Directions: A series/);
+    expect(q.find((x) => x.number === "16")!.stem).toMatch(/^Directions: A series/);
+    expect(q.find((x) => x.number === "17")!.stem).not.toMatch(/Directions/);
+  });
+
+  it("reads one option per line with lowercase letters and an answer-key table", () => {
+    const text = `1. If A and B are two sets, then A  (A  B) equals
+a. B
+b. Empty set
+c. None
+d. A
+2. The value of 2 + 2 is
+a. 3
+b. 4
+c. 5
+d. 6
+ANSWER KEYS:
+1 D 2 B`;
+    const q = parseQuestions([text]).questions;
+    expect(q.map((x) => x.answerKey)).toEqual(["D", "B"]);
+    expect(q[0]!.options.map((o) => o.text)).toEqual(["B", "Empty set", "None", "A"]);
+    // Symbol-font maths that has no text mapping is flagged for a person.
+    expect(q[0]!.warnings).toContain(MATHS_WARNING);
+    expect(q[1]!.warnings).not.toContain(MATHS_WARNING);
+  });
+});
+
+describe("watermarks", () => {
+  it("finds header/footer lines at page edges only", () => {
+    const pages = [1, 2, 3, 4].map(
+      (i) => `Q${i} text\nd. None of these\nmore ${i}\nWHATSAPP ON 7318297426 TO JOIN CLASSES`,
+    );
+    const rep = repeatedLines(pages);
+    expect(isRepeated("WHATSAPP ON 7318297426 TO JOIN CLA", rep)).toBe(true);
+    expect(
+      isRepeated(
+        "d. None of these",
+        repeatedLines([
+          "a\nb\nc\nd. None of these\ne\nf\ng",
+          "a1\nb1\nc1\nd. None of these\ne1\nf1\ng1",
+          "a2\nb2\nc2\nd. None of these\ne2\nf2\ng2",
+        ]),
+      ),
+    ).toBe(false);
+  });
 });
