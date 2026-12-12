@@ -239,6 +239,17 @@ export interface UserPreferences {
   reminders?: ReminderPrefs;
   /** Optional prayer times (PRD NOT-05): off until turned on. */
   prayer?: PrayerPrefs;
+  /** How much time there is to study, and how the plan orders topics (PLAN-01, PLAN-10). */
+  study?: StudyPrefs;
+}
+
+export interface StudyPrefs {
+  /** Minutes a day Monday to Friday. */
+  weekdayMinutes?: number;
+  /** Minutes a day on Saturday and Sunday. */
+  weekendMinutes?: number;
+  /** balanced: weak topics first, subjects by paper share. pyq: most-asked topics first. */
+  strategy?: "balanced" | "pyq";
 }
 
 export interface PrayerPrefs {

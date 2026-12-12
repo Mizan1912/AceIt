@@ -8,6 +8,8 @@ import type { FastifyInstance } from "fastify";
 import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
+import { preferencesOf } from "./ai-tutor";
+import { buildToday } from "./today";
 import { planHistory, planOverrides, topics as topicsTable } from "../db/schema";
 import { notFound, parse } from "../lib/http";
 import { requireProfile } from "../lib/user";
@@ -81,12 +83,86 @@ const baseReason = (t: PlanTopic): string =>
         ? "Done"
         : "Not started yet; placed so each week mixes subjects like the paper";
 
+/** Rough hours a topic still needs, by where you are with it (PLAN-11). */
+export const HOURS: Record<PlanTopicState, number> = { new: 3, started: 2, weak: 2.5, done: 0 };
+
+export interface StudyTime {
+  weekdayMinutes: number;
+  weekendMinutes: number;
+}
+export const DEFAULT_STUDY: StudyTime & { strategy: "balanced" | "pyq" } = {
+  weekdayMinutes: 120,
+  weekendMinutes: 180,
+  strategy: "balanced",
+};
+
+/** Hours you have until the exam against hours the plan needs; warns when it can't fit. */
+export function hoursBudget(
+  topics: PlanTopic[],
+  today: string,
+  examDate: string,
+  study: StudyTime,
+  skipped: Set<string> = new Set(),
+) {
+  let available = 0;
+  const days = Math.max(0, Math.round((Date.parse(examDate) - Date.parse(today)) / 86_400_000));
+  for (let i = 0; i < days; i++) {
+    const wd = new Date(Date.parse(`${today}T00:00:00Z`) + i * 86_400_000).getUTCDay();
+    available += wd === 0 || wd === 6 ? study.weekendMinutes : study.weekdayMinutes;
+  }
+  const learning = topics.filter((t) => !skipped.has(t.id)).reduce((n, t) => n + HOURS[t.state], 0);
+  // Revision of what you learnt (a fifth more) and one full mock with review a week in the last month.
+  const mocks = Math.min(4, Math.floor(days / 7)) * 4;
+  const needed = Math.round(learning * 1.2 + mocks);
+  const availableHours = Math.round(available / 60);
+  const fits = availableHours >= needed;
+  const perDayNeeded = days ? Math.ceil((needed * 60) / days) : 0;
+  return {
+    days,
+    availableHours,
+    neededHours: needed,
+    fits,
+    perDayNeeded,
+    message: !days
+      ? "The exam date has passed."
+      : fits
+        ? `You have about ${availableHours} hours until the exam; the plan needs about ${needed}. It fits${availableHours - needed > 40 ? `, with ${availableHours - needed} hours to spare for extra practice` : ""}.`
+        : `The plan needs about ${needed} hours but you have about ${availableHours} at your current study time. Study about ${perDayNeeded} minutes a day, or skip low-weight topics, to fit it in.`,
+  };
+}
+
+/** Today's minutes split across this week's subjects, weak and new topics getting more (PLAN-06). */
+export function daySplit(week: PlanTopic[], minutes: number, revisionDue: number) {
+  if (minutes <= 0) return [];
+  const rev = revisionDue > 0 ? Math.min(30, Math.max(10, Math.round(minutes * 0.15))) : 0;
+  const left = minutes - rev;
+  const bySubject = new Map<string, { w: number; topics: string[] }>();
+  for (const t of week) {
+    const e = bySubject.get(t.subject) ?? { w: 0, topics: [] };
+    e.w += HOURS[t.state] || 1;
+    e.topics.push(t.name);
+    bySubject.set(t.subject, e);
+  }
+  const total = [...bySubject.values()].reduce((n, e) => n + e.w, 0);
+  const out = [...bySubject.entries()]
+    .map(([subject, e]) => ({
+      subject,
+      minutes: Math.round((left * e.w) / Math.max(total, 1) / 5) * 5,
+      topics: e.topics.slice(0, 3),
+    }))
+    .filter((x) => x.minutes >= 5)
+    .sort((a, b) => b.minutes - a.minutes);
+  if (rev) out.push({ subject: "Revise mistakes", minutes: rev, topics: [] });
+  return out;
+}
+
 export function planWeeks(
   topics: PlanTopic[],
   weights: Record<string, number>,
   today: string,
   examDate: string,
   overrides: PlanOverride[] = [],
+  strategy: "balanced" | "pyq" = "balanced",
 ): PlanWeek[] {
   const first = mondayOf(today);
   const last = mondayOf(examDate);
@@ -119,8 +195,13 @@ export function planWeeks(
   ))
     queues.set(t.subject, [...(queues.get(t.subject) ?? []), t]);
   // Within a subject: weak first, then started, then new; among equals, what past papers asked most.
+  // "Past papers first": the most-asked topics come first whatever their state.
   for (const q of queues.values())
-    q.sort((a, b) => rank[a.state] - rank[b.state] || (b.pyq ?? 0) - (a.pyq ?? 0));
+    q.sort((a, b) =>
+      strategy === "pyq"
+        ? (b.pyq ?? 0) - (a.pyq ?? 0) || rank[a.state] - rank[b.state]
+        : rank[a.state] - rank[b.state] || (b.pyq ?? 0) - (a.pyq ?? 0),
+    );
 
   // Weighted round robin: the subject furthest behind its share goes next.
   const order: PlanTopic[] = [];
@@ -228,7 +309,14 @@ export function plannerRoutes(app: FastifyInstance, db: Db) {
       accuracy: t.attempted ? Math.round((t.correct / t.attempted) * 100) : null,
     }));
     const overrides = await db.select().from(planOverrides).where(eq(planOverrides.userId, p.id));
-    const weeks = planWeeks(topics, weights, today, examDate, overrides);
+    const prefs = await preferencesOf(db);
+    const study = { ...DEFAULT_STUDY, ...prefs.study };
+    if (study.strategy === "pyq") {
+      // Subjects weighted by how often past papers asked them, not the pattern.
+      for (const k of Object.keys(weights)) weights[k] = 0;
+      for (const t of topics) weights[t.subject] = (weights[t.subject] ?? 0) + (t.pyq ?? 0);
+    }
+    const weeks = planWeeks(topics, weights, today, examDate, overrides, study.strategy);
 
     // Keep a record of what the app picked for this week, each time the picks change (PLAN-12).
     const cur = weeks[0];
@@ -281,7 +369,17 @@ export function plannerRoutes(app: FastifyInstance, db: Db) {
       .orderBy(desc(planHistory.at))
       .limit(30);
     const skippedIds = new Set(overrides.filter((o) => o.skipped).map((o) => o.topicId));
+    const wd = new Date(`${today}T00:00:00Z`).getUTCDay();
+    const todayMinutes = wd === 0 || wd === 6 ? study.weekendMinutes : study.weekdayMinutes;
+    const due = (await buildToday(db)).revision.due;
     return {
+      study,
+      studySet: !!prefs.study?.weekdayMinutes,
+      budget: hoursBudget(topics, today, examDate, study, skippedIds),
+      todaySplit: {
+        minutes: todayMinutes,
+        parts: daySplit(weeks[0]?.kind === "learn" ? weeks[0].topics : [], todayMinutes, due),
+      },
       examDate,
       examDateEstimated: !p.examDate,
       weeks,

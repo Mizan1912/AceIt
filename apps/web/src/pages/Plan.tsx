@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Card, ErrorNote, Loading, PageTitle, Pill, btnSecondary } from "../components/ui";
-import { api, type PlanTopicDto, type PlanTopicState } from "../lib/api";
+import {
+  api,
+  type PlanTopicDto,
+  type PlanTopicState,
+  type PlannerDto,
+  type StudySettings,
+} from "../lib/api";
 
 const STATE: Record<PlanTopicState, { label: string; tone: "bad" | "info" | "neutral" | "ok" }> = {
   weak: { label: "Weak", tone: "bad" },
@@ -86,6 +92,117 @@ function TopicRow({
 }
 
 /** Week-by-week plan to exam day, editable. Pattern 1 (List): one row per week. */
+const MIN_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480];
+const hm = (m: number) =>
+  m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+
+/** How much time you have (PLAN-01), how the plan orders topics (PLAN-10), and whether it fits (PLAN-11). */
+function StudyTimeCard({ p }: { p: PlannerDto }) {
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (s: Partial<StudySettings>) => api.setPreferences({ study: s }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["planner"] }),
+  });
+  if (!p.study || !p.budget) return null;
+  const s = p.study;
+  const sel = "mt-1 min-h-11 w-full rounded-md border border-line bg-surface px-2 text-sm";
+  return (
+    <Card className="mb-4">
+      <h2 className="font-semibold">Your study time</h2>
+      {!p.studySet && (
+        <p className="mt-1 text-sm text-warn">
+          Set how long you can study a day: the plan below assumes 2 hours on weekdays and 3 at
+          weekends.
+        </p>
+      )}
+      <div className="mt-2 grid gap-3 sm:grid-cols-3">
+        <label className="text-sm">
+          <span className="block text-xs text-muted">Monday to Friday</span>
+          <select
+            value={s.weekdayMinutes}
+            onChange={(e) =>
+              save.mutate({
+                weekdayMinutes: Number(e.target.value),
+                weekendMinutes: s.weekendMinutes,
+              })
+            }
+            className={sel}
+          >
+            {[...new Set([...MIN_OPTIONS, s.weekdayMinutes])]
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={m}>
+                  {hm(m)} a day
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="block text-xs text-muted">Saturday and Sunday</span>
+          <select
+            value={s.weekendMinutes}
+            onChange={(e) =>
+              save.mutate({
+                weekendMinutes: Number(e.target.value),
+                weekdayMinutes: s.weekdayMinutes,
+              })
+            }
+            className={sel}
+          >
+            {[...new Set([...MIN_OPTIONS, s.weekendMinutes])]
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={m}>
+                  {hm(m)} a day
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="block text-xs text-muted">Plan style</span>
+          <select
+            value={s.strategy}
+            onChange={(e) => save.mutate({ strategy: e.target.value as StudySettings["strategy"] })}
+            className={sel}
+          >
+            <option value="balanced">Balanced: weak topics first</option>
+            <option value="pyq">Past papers first: most-asked topics first</option>
+          </select>
+        </label>
+      </div>
+      <p
+        className={`mt-3 rounded-md p-2 text-sm ${p.budget.fits ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}
+        role="status"
+      >
+        {p.budget.message}
+      </p>
+      {p.todaySplit && p.todaySplit.parts.length > 0 && (
+        <>
+          <h3 className="mt-3 text-sm font-medium">Today ({hm(p.todaySplit.minutes)})</h3>
+          <ul className="mt-1 space-y-1 text-sm">
+            {p.todaySplit.parts.map((x) => (
+              <li key={x.subject} className="flex flex-wrap justify-between gap-2">
+                <span>
+                  {x.subject}
+                  {x.topics.length > 0 && (
+                    <span className="text-muted"> · {x.topics.join(", ")}</span>
+                  )}
+                </span>
+                <span className="tabular-nums text-muted">{hm(x.minutes)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="mt-2 text-xs text-muted">
+        Hours are estimates: about 3 h for a new topic, 2–2.5 h for one started or weak, a fifth
+        more for revision, and one full mock with review a week in the last month.
+      </p>
+      {save.error && <ErrorNote error={save.error} />}
+    </Card>
+  );
+}
+
 export function PlanPage() {
   const qc = useQueryClient();
   const plan = useQuery({ queryKey: ["planner"], queryFn: api.planner });
@@ -107,6 +224,7 @@ export function PlanPage() {
             : "Set your exam date on Today to get a plan."
         }
       />
+      {p.weeks.length > 0 && <StudyTimeCard p={p} />}
       {p.weeks.length > 0 && (
         <p className="mb-4 text-sm text-muted">
           {p.done} of {p.total} topics done · about {p.perWeek} topics a week · last{" "}

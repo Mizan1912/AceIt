@@ -33,6 +33,15 @@ export const prefsBody = z
       .optional(),
     notificationsOn: z.boolean().optional(),
     prayer: prayerBody.optional(),
+    study: z
+      .object({
+        weekdayMinutes: z.number().int().min(0).max(960),
+        weekendMinutes: z.number().int().min(0).max(960),
+        strategy: z.enum(["balanced", "pyq"]),
+      })
+      .partial()
+      .strict()
+      .optional(),
     reminders: z
       .object({
         study: z.boolean(),
@@ -90,6 +99,7 @@ export function profileRoutes(app: FastifyInstance, db: Db) {
       ...body,
       ...(body.reminders ? { reminders: { ...cur.reminders, ...body.reminders } } : {}),
       ...(body.prayer ? { prayer: { ...cur.prayer, ...body.prayer } } : {}),
+      ...(body.study ? { study: { ...cur.study, ...body.study } } : {}),
       ...(body.aiProviders
         ? {
             aiProviders: Object.fromEntries(

@@ -331,6 +331,7 @@ export const api = {
     p: Partial<Omit<Preferences, "reminders" | "prayer">> & {
       reminders?: Partial<ReminderSettings>;
       prayer?: Partial<PrayerSettings>;
+      study?: Partial<StudySettings>;
     },
   ) => req<{ preferences: Preferences }>("PATCH", "/api/preferences", p),
   aiExplain: (questionId: string, chosen: string | null) =>
@@ -1171,7 +1172,23 @@ export interface FocusDto {
   recent: { id: string; minutes: number; startedAt: string; topicName: string | null }[];
 }
 export type PlanTopicState = "done" | "weak" | "started" | "new";
+export interface StudySettings {
+  weekdayMinutes: number;
+  weekendMinutes: number;
+  strategy: "balanced" | "pyq";
+}
 export interface PlannerDto {
+  study?: StudySettings;
+  studySet?: boolean;
+  budget?: {
+    days: number;
+    availableHours: number;
+    neededHours: number;
+    fits: boolean;
+    perDayNeeded: number;
+    message: string;
+  };
+  todaySplit?: { minutes: number; parts: { subject: string; minutes: number; topics: string[] }[] };
   examDate: string | null;
   examDateEstimated: boolean;
   done: number;
