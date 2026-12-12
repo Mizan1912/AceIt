@@ -95,6 +95,31 @@ Chemistry
     expect(r.questions[2]!.page).toBe(1);
   });
 
+  it("drops misread numbers in a key printed in columns instead of guessing", () => {
+    // Shape of a real scanned key: 4 columns of 5 rows (1, 6, 11, 16 on one line).
+    // OCR read "16" as "6" on row 1 and "11" as "1" on row 1 of column 3.
+    const qs = Array.from(
+      { length: 20 },
+      (_, i) => `${i + 1}. Question ${i + 1}? (a) w (b) x (c) y (d) z`,
+    );
+    const key = [
+      "ANSWER KEY",
+      "1. (a) 6. (b) 1. (c) 6. (d)",
+      "2. (b) 7. (c) 12. (d) 17. (a)",
+      "3. (c) 8. (d) 13. (a) 18. (b)",
+      "4. (d) 9. (a) 14. (b) 19. (c)",
+      "5. (a) 10. (b) 15. (c) 20. (d)",
+    ].join("\n");
+    const r = parseQuestions([qs.join("\n"), key]);
+    const k = Object.fromEntries(r.questions.map((q) => [q.number, q.answerKey]));
+    expect(k["1"]).toBeNull(); // read as A and as C: unclear, so no answer
+    expect(k["6"]).toBeNull(); // read as B and as D
+    expect(k["11"]).toBeNull();
+    expect(k["16"]).toBeNull();
+    expect(k["12"]).toBe("D");
+    expect(k["20"]).toBe("D");
+  });
+
   it("ignores text that is not questions", () => {
     const r = parseQuestions([
       "Indian Maritime University\n1. Registration opens on 1 May.\n2. Fee is Rs 1000.",

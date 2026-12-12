@@ -640,7 +640,11 @@ export class Pipeline {
         if (
           same.fingerprint !== fp ||
           same.parseWarnings.join("|") !== q.warnings.join("|") ||
-          same.provenanceClass !== cls
+          same.provenanceClass !== cls ||
+          // The key read from the document changed (a key typed in review is left alone).
+          (same.answerEvidence === "answer key in the same document"
+            ? (same.answerKey ?? null) !== (q.answerKey ?? null)
+            : !!q.answerKey && same.answerKey !== q.answerKey)
         )
           await this.correctStored(same, q, fp, map, cls);
         continue;
@@ -799,7 +803,14 @@ export class Pipeline {
     cls: ProvenanceClass,
   ) {
     if (row.state === "rejected") return;
-    const needsCheck = q.warnings.some((w) => NEEDS_CHECK().includes(w));
+    // A key read from the document's own answer key that now reads differently
+    // (or not at all) was a misread: never keep it.
+    const keyChanged =
+      !!row.answerKey &&
+      row.answerEvidence === "answer key in the same document" &&
+      row.answerKey !== q.answerKey;
+    const needsCheck =
+      q.warnings.some((w) => NEEDS_CHECK().includes(w)) || (keyChanged && !q.answerKey);
     let state = row.state;
     let questionId = row.questionId;
     if (row.questionId) {
@@ -843,8 +854,10 @@ export class Pipeline {
       .set({
         stem: q.stem,
         options: q.options,
-        answerKey: row.answerKey && !q.answerKey ? row.answerKey : q.answerKey,
-        answerEvidence: q.answerEvidence ?? row.answerEvidence,
+        // A key someone typed in review stays; a misread document key does not.
+        answerKey: row.answerKey && !q.answerKey && !keyChanged ? row.answerKey : q.answerKey,
+        answerEvidence:
+          keyChanged && !q.answerKey ? null : (q.answerEvidence ?? row.answerEvidence),
         explanation: q.explanation ?? row.explanation,
         page: q.page,
         fingerprint: fp,

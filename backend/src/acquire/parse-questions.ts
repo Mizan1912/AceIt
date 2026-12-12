@@ -260,11 +260,10 @@ interface Line {
 }
 
 /** Find a trailing answer-key block and return (section|null, number) -> letter. */
-function readAnswerKey(lines: Line[], sectionOf: SectionMatcher) {
-  const key = new Map<string, string>();
+export function readAnswerKey(lines: Line[], sectionOf: SectionMatcher) {
   let inKey = false;
   let section: string | null = null;
-  let count = 0;
+  const rows: { section: string | null; pairs: [number, string][]; lead: number | null }[] = [];
   for (const l of lines) {
     if (KEY_HEADING.test(l.text)) {
       inKey = true;
@@ -278,13 +277,46 @@ function readAnswerKey(lines: Line[], sectionOf: SectionMatcher) {
     }
     KEY_PAIR.lastIndex = 0;
     let m: RegExpExecArray | null;
-    let found = 0;
-    while ((m = KEY_PAIR.exec(l.text))) {
-      key.set(`${section ?? ""}#${Number(m[1])}`, normKey(m[2]!));
-      found++;
-    }
-    count += found;
+    const pairs: [number, string][] = [];
+    while ((m = KEY_PAIR.exec(l.text))) pairs.push([Number(m[1]), normKey(m[2]!)]);
+    // The number a line starts with ("3. (0 22. {c) ...") is its row, even when its answer is unreadable.
+    const lead = l.text.match(/^(\d{1,3})\s*[.,]?\s*[({[]?/);
+    if (pairs.length) rows.push({ section, pairs, lead: lead ? Number(lead[1]) : null });
   }
+
+  // A key printed in columns (1 20 39 ... on one line) steps by the column
+  // height. OCR drops digits ("113" read as "13"), so an entry that does not
+  // fit its line's step is a misread number: leave it out rather than guess.
+  const steps = new Map<number, number>();
+  for (const r of rows)
+    for (let i = 1; i < r.pairs.length; i++) {
+      const d = r.pairs[i]![0] - r.pairs[i - 1]![0];
+      if (d > 1) steps.set(d, (steps.get(d) ?? 0) + 1);
+    }
+  const [step, votes] = [...steps].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+  const columnar = step > 1 && votes >= 6;
+
+  const seen = new Map<string, string | null>(); // null: two different letters seen
+  let count = 0;
+  for (const r of rows) {
+    let pairs = r.pairs;
+    if (columnar) {
+      // Which row this line is: from its first number, else from two or more entries agreeing.
+      const residues = new Map<number, number>();
+      for (const [n] of pairs) residues.set(n % step, (residues.get(n % step) ?? 0) + 1);
+      const [major, votes] = [...residues].sort((a, b) => b[1] - a[1])[0]!;
+      const res = r.lead !== null && r.lead <= step ? r.lead % step : votes >= 2 ? major : null;
+      pairs = res === null ? [] : pairs.filter(([q]) => q % step === res);
+    }
+    for (const [n, letter] of pairs) {
+      const k = `${r.section ?? ""}#${n}`;
+      if (seen.has(k) && seen.get(k) !== letter) seen.set(k, null);
+      else seen.set(k, letter);
+      count++;
+    }
+  }
+  const key = new Map<string, string>();
+  for (const [k, v] of seen) if (v) key.set(k, v);
   return { key, count };
 }
 
