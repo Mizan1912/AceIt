@@ -28,7 +28,7 @@ export function Layout() {
 
   useEffect(() => {
     if (needsSetup && !setupPath) void navigate({ to: "/setup" });
-  }, [needsSetup, pathname, navigate]);
+  }, [needsSetup, setupPath, navigate]);
 
   // A running test needs the whole screen: hide the navigation.
   const focus = pathname.startsWith("/attempt/");

@@ -7,3 +7,4 @@ storage/
 .DS_Store
 screenshots/
 .playwright-mcp/
+*.tmp.cjs
