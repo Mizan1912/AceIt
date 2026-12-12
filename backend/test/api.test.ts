@@ -7,6 +7,7 @@ import { runMigrations } from "../src/db/migrate";
 import { seedAll } from "../src/db/seed";
 import { topicBalanced } from "../src/modules/attempts";
 import { dailyTargetFor, streakOf } from "../src/modules/today";
+import { classifyLink } from "../src/modules/radar";
 
 const url =
   process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
@@ -319,6 +320,29 @@ describe("StudyOS API", () => {
     expect(done.json.result.correct).toBe(3);
   });
 
+  it("shows Exam Radar changes with links sorted by kind, and marks them read", async () => {
+    const src = await db.execute(
+      sql`insert into acq_sources (exam_id, canonical_url, domain, source_type, title)
+          values ('imu-cet', 'https://www.imu.edu.in/notices', 'www.imu.edu.in', 'official', 'IMU notices')
+          returning id`,
+    );
+    const sourceId = ((src as unknown as { rows?: { id: string }[] }).rows ??
+      (src as unknown as { id: string }[]))[0]!.id;
+    await db.execute(
+      sql`insert into acq_changes (exam_id, source_id, new_hash, new_snapshot, summary, added_links, removed_links)
+          values ('imu-cet', ${sourceId}, 'h2', 's', '2 new links.',
+            ${JSON.stringify([
+              { text: "Sample question paper 2026", url: "https://www.imu.edu.in/sample.pdf" },
+              { text: "IMU-CET 2027 exam date announced", url: "https://www.imu.edu.in/dates" },
+            ])}::jsonb, '[]'::jsonb)`,
+    );
+    const { json } = await call("GET", "/api/radar");
+    expect(json.unread).toBe(1);
+    expect(json.changes[0].links.map((l: { kind: string }) => l.kind)).toEqual(["date", "paper"]);
+    await call("POST", "/api/radar/seen", { ids: [json.changes[0].id] });
+    expect((await call("GET", "/api/radar")).json.unread).toBe(0);
+  });
+
   it("starts one practice set over several topics", async () => {
     const { json: today } = await call("GET", "/api/today");
     const start = await call("POST", "/api/attempts/practice", {
@@ -334,6 +358,14 @@ describe("StudyOS API", () => {
 });
 
 describe("planning helpers", () => {
+  it("sorts new official links into dates, notices, papers and syllabus", () => {
+    expect(classifyLink("Admit card released", "https://x/admit")).toBe("date");
+    expect(classifyLink("Previous year question papers", "https://x/p.pdf")).toBe("paper");
+    expect(classifyLink("Prospectus 2027", "https://x/prospectus.pdf")).toBe("syllabus");
+    expect(classifyLink("Corrigendum", "https://x/c")).toBe("notice");
+    expect(classifyLink("Contact us", "https://x/contact")).toBe("other");
+  });
+
   it("counts a streak back from today, or from yesterday before today's first answer", () => {
     expect(streakOf(["2026-12-10", "2026-12-11", "2026-12-12"], "2026-12-12")).toBe(3);
     expect(streakOf(["2026-12-10", "2026-12-11"], "2026-12-12")).toBe(2);

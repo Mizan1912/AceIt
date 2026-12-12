@@ -73,6 +73,9 @@ export const api = {
   attempt: (id: string) => req<AttemptDetailDto>("GET", `/api/attempts/${id}`),
   today: () => req<TodayDto>("GET", "/api/today"),
   progress: () => req<ProgressDto>("GET", "/api/progress"),
+  radar: () => req<RadarDto>("GET", "/api/radar"),
+  radarSeen: (ids: string[]) => req<{ ok: true }>("POST", "/api/radar/seen", { ids }),
+  radarCheck: () => req<{ started: string }>("POST", "/api/content/run", { kind: "radar" }),
   startPracticeQuestions: (questionIds: string[], title: string) =>
     req<AttemptDetailDto>("POST", "/api/attempts/practice", { questionIds, title }),
   startPracticeSet: (topicIds: string[], count: number, title: string) =>
@@ -394,5 +397,23 @@ export interface ProgressDto {
     score: number;
     maxScore: number;
     accuracy: number | null;
+  }[];
+}
+
+// ---- Exam Radar (mirror backend/src/modules/radar.ts) ----
+export type RadarKind = "date" | "notice" | "paper" | "syllabus" | "other";
+export interface RadarDto {
+  watchingPages: number;
+  lastCheckedAt: string | null;
+  checking: boolean;
+  unread: number;
+  changes: {
+    id: string;
+    detectedAt: string;
+    page: { title: string; url: string };
+    summary: string;
+    unread: boolean;
+    links: { text: string; url: string; kind: RadarKind }[];
+    removed: number;
   }[];
 }
