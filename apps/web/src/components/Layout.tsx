@@ -18,6 +18,7 @@ const NAV = [
 ] as const;
 /** Used less often: under "More" on wide screens, listed after the rest in the phone menu. */
 const MORE = [
+  { to: "/intel", label: "Exam intelligence" },
   { to: "/library", label: "Library" },
   { to: "/docs", label: "Ask my PDF" },
   { to: "/history", label: "History" },

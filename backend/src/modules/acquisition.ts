@@ -29,7 +29,7 @@ export function startJob(
   db: Db,
   examId: string,
   kind: "acquire" | "radar",
-  opts: { fetches?: number; queries?: number } = {},
+  opts: { fetches?: number; queries?: number; extraQueries?: string[] } = {},
 ) {
   if (running) throw new HttpError(409, "busy", `A ${running.kind} run is already going.`);
   const job = { kind, startedAt: new Date(), log: [] as string[] };
@@ -45,6 +45,7 @@ export function startJob(
           examId,
           maxFetches: opts.fetches ?? 40,
           maxQueries: opts.queries ?? 10,
+          extraQueries: opts.extraQueries,
           autoApprove: true,
           log,
         });

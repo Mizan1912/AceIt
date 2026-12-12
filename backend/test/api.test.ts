@@ -28,7 +28,7 @@ import { join as joinPath } from "node:path";
 import { inQuietHours, remindersFor } from "../src/modules/reminders";
 import { sourceOf } from "../src/modules/library";
 import { nextReview } from "../src/modules/cards";
-import { priorityOf, sufficiencyOf, type PriorityInput } from "../src/modules/insights";
+import { loadPrerequisites, scoreOf, type Part } from "../src/modules/insights";
 import { levelOf } from "../src/modules/xp";
 
 const url =
@@ -1038,51 +1038,78 @@ describe("notes and flashcards", () => {
   });
 });
 
-describe("topic insights", () => {
-  const base: PriorityInput = {
-    pyq: 0,
-    maxPyq: 0,
-    sufficiency: "none",
-    weight: 5,
-    maxWeight: 10,
-    attempted: 0,
-    correct: 0,
-    state: "new",
-  };
+describe("topic priority (v1.2)", () => {
+  const F = (part: Part, value: number) => ({ part, value, label: part });
 
-  it("leaves out past-paper frequency when there is too little of it", () => {
-    expect(sufficiencyOf(0, 0)).toBe("none");
-    expect(sufficiencyOf(40, 1)).toBe("low");
-    expect(sufficiencyOf(40, 3)).toBe("ok");
-    const none = priorityOf(base);
-    expect(none.missing).toEqual(expect.arrayContaining(["D", "F", "M"]));
-    expect(none.parts.map((x) => x.part)).toEqual(["W", "R"]);
-    // W = 0.5, R = 1 over weights 0.25 + 0.10.
-    expect(none.score).toBe(Math.round(((0.25 * 0.5 + 0.1) / 0.35) * 100));
-    const withF = priorityOf({ ...base, pyq: 6, maxPyq: 12, sufficiency: "ok" });
-    expect(withF.parts.map((x) => x.part)).toContain("F");
-    const weak = priorityOf({ ...base, attempted: 10, correct: 2, state: "started" });
-    expect(weak.parts.find((x) => x.part === "M")!.value).toBeCloseTo(0.8);
+  it("renormalises over factors with evidence and never treats missing as zero", () => {
+    const s = scoreOf({ W: F("W", 0.5), R: F("R", 1) }, { F: "no papers" }, [
+      "F",
+      "W",
+      "D",
+      "M",
+      "R",
+    ]);
+    expect(s.partial).toBe(true);
+    expect(s.missing.map((m) => m.part)).toEqual(["F", "D", "M"]);
+    expect(s.missing[0]!.why).toBe("no papers");
+    expect(s.score).toBe(Math.round(((0.25 * 0.5 + 0.1 * 1) / 0.35) * 100));
+    expect(scoreOf({}, {}, ["F", "W"])).toMatchObject({ score: null, partial: true });
+    const full = scoreOf(
+      { F: F("F", 1), W: F("W", 1), D: F("D", 1), M: F("M", 1), R: F("R", 1) },
+      {},
+      ["F", "W", "D", "M", "R"],
+    );
+    expect(full).toMatchObject({ score: 100, partial: false });
   });
 
-  it("serves per-topic counts by source and an honest priority", async () => {
-    const r = (await call("GET", "/api/insights")).json;
-    expect(r.topics.length).toBeGreaterThan(0);
-    expect(r.note).toMatch(/do not predict/);
-    const t = r.topics[0];
-    expect(t.bank).toHaveProperty("aiGenerated");
-    expect(t.priority.score).toBeGreaterThanOrEqual(0);
-    // AI-generated questions never count as past papers.
-    const ai = r.topics.reduce(
-      (n: number, x: { bank: { aiGenerated: number } }) => n + x.bank.aiGenerated,
-      0,
-    );
-    const pyq = r.topics.reduce(
-      (n: number, x: { pyq: { verified: number } }) => n + x.pyq.verified,
-      0,
-    );
-    expect(r.pyq.total).toBe(pyq);
-    expect(ai).toBeGreaterThanOrEqual(0);
+  it("loads prerequisites and drops unknown topics", () => {
+    const known = new Set([
+      "math-derivatives-rules",
+      "math-second-derivatives",
+      "math-maxima-minima",
+    ]);
+    const { edges } = loadPrerequisites("imu-cet", known);
+    expect(edges.get("math-maxima-minima")).toEqual([
+      "math-derivatives-rules",
+      "math-second-derivatives",
+    ]);
+    expect(edges.has("phy-capacitors")).toBe(false);
+  });
+
+  it("every prerequisite names a real syllabus topic", async () => {
+    const r = (await db.execute(sql`select topic_id from syllabus_entries`)) as unknown as
+      { rows: { topic_id: string }[] } | { topic_id: string }[];
+    const known = new Set(("rows" in r ? r.rows : r).map((x) => x.topic_id));
+    expect(loadPrerequisites("imu-cet", known).unknown).toEqual([]);
+  });
+
+  it("groups topics, separates exam and personal priority, explains and can be dismissed", async () => {
+    const res = await call("GET", "/api/insights");
+    const r = res.json;
+    expect(r.algorithmVersion).toMatch(/^priority-/);
+    expect(r.note).toMatch(/never predict/);
+    expect(Object.keys(r.groups)).toEqual([
+      "study_first",
+      "revise_next",
+      "practice_more",
+      "currently_strong",
+    ]);
+    const all = Object.values(r.groups).flat() as {
+      topicId: string;
+      exam: { parts: { part: string }[]; missing: { part: string }[] };
+      personal: { score: number | null };
+      why: string[];
+    }[];
+    expect(all.length).toBeGreaterThan(0);
+    const t = all[0]!;
+    // Exam priority uses only exam evidence.
+    expect([...t.exam.parts, ...t.exam.missing].map((p) => p.part).sort()).toEqual(["F", "W"]);
+    expect(t.why.join(" ")).toMatch(/Past-paper frequency not used|Asked often/);
+    await call("POST", `/api/insights/${t.topicId}/dismiss`);
+    const after = (await call("GET", "/api/insights")).json;
+    expect(after.dismissed.map((d: { topicId: string }) => d.topicId)).toContain(t.topicId);
+    await call("POST", `/api/insights/${t.topicId}/dismiss`, { undo: true });
+    expect((await call("GET", "/api/insights")).json.dismissed).toHaveLength(0);
   });
 });
 

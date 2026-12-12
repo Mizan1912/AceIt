@@ -53,6 +53,15 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   return json as T;
 }
 
+/** Query string from defined values only. */
+function qs(o: object) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o))
+    if (v !== undefined && v !== "" && v !== null) p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
 export const api = {
   profile: () => req<{ profile: ProfileDto | null }>("GET", "/api/profile"),
   saveProfile: (b: {
@@ -198,6 +207,63 @@ export const api = {
       quests: { id: string; title: string; progress: number; goal: number }[];
     }>("GET", "/api/xp"),
   insights: () => req<InsightsDto>("GET", "/api/insights"),
+  dismissTopic: (topicId: string, undo = false) =>
+    req<{ ok: true }>("POST", `/api/insights/${topicId}/dismiss`, { undo }),
+  intel: (f: IntelFilters) => req<IntelAnalytics>("GET", `/api/intel/analytics${qs(f)}`),
+  intelTopic: (id: string, f: IntelFilters) =>
+    req<{
+      topic: IntelTopic;
+      calculatedAt: string;
+      questions: {
+        id: string;
+        stem: string;
+        provenanceClass: string;
+        verificationStatus: string;
+        year: number | null;
+        marks: number | null;
+        countedInFrequency: boolean;
+        sources: {
+          url: string | null;
+          domain: string | null;
+          page: number | null;
+          questionNumber: string | null;
+          corroboration: string;
+        }[];
+      }[];
+    }>("GET", `/api/intel/topics/${id}${qs(f)}`),
+  intelGaps: () =>
+    req<{
+      gaps: {
+        topicId: string;
+        topic: string;
+        chapter: string;
+        subject: string;
+        volume: number;
+        verifiedPyq: number;
+        state: string;
+        queries: string[];
+      }[];
+      calculatedAt: string;
+    }>("GET", "/api/intel/gaps"),
+  intelDiscover: (queries: string[]) =>
+    req<{ ok: true }>("POST", "/api/intel/gaps/discover", { queries }),
+  intelQuestions: (f: Record<string, string | undefined>) =>
+    req<{
+      total: number;
+      questions: {
+        id: string;
+        stem: string;
+        topic: string | null;
+        chapter: string | null;
+        subject: string | null;
+        provenanceClass: string;
+        verificationStatus: string;
+        difficulty: string | null;
+        year: number | null;
+        attempted: boolean;
+        domains: string[];
+      }[];
+    }>("GET", `/api/intel/questions${qs(f)}`),
   reminders: () =>
     req<{
       settings: ReminderSettings;
@@ -705,25 +771,120 @@ export interface Flashcard {
   reviews: number;
   lapses: number;
 }
-export interface InsightsDto {
-  pyq: { total: number; years: number[]; sufficiency: "none" | "low" | "ok" };
-  weights: { F: number; W: number; D: number; M: number; R: number };
-  note: string;
-  topics: {
-    id: string;
-    name: string;
-    subject: string;
-    state: "new" | "started" | "done";
-    attempted: number;
-    accuracy: number | null;
-    pyq: { verified: number; years: number[] };
-    bank: { thirdParty: number; officialSample: number; aiGenerated: number; userCreated: number };
-    priority: {
-      score: number;
-      parts: { part: string; value: number; label: string }[];
-      missing: string[];
-    };
+export interface Share {
+  numerator: number;
+  denominator: number;
+  value: number | null;
+}
+export interface IntelFilters {
+  view?: "verified" | "comparison";
+  yearFrom?: number;
+  yearTo?: number;
+  subjectId?: string;
+}
+export interface IntelTopic {
+  topicId: string;
+  topic: string;
+  chapterId: string;
+  chapter: string;
+  subjectId: string;
+  subject: string;
+  count: number;
+  share: Share;
+  recurrence: { papers: number; covered: number; value: number | null };
+  marks: { sum: number; total: number; value: number | null } | null;
+  years: {
+    year: number;
+    status: "covered" | "missing";
+    count: number | null;
+    denominator: number | null;
   }[];
+  volume: { total: number; byClass: Record<string, number> };
+  secondaryTagged: number;
+  questionIds: string[];
+}
+export interface IntelAnalytics {
+  calcVersion: string;
+  calculatedAt: string;
+  filters: {
+    view: string;
+    classes: string[];
+    yearFrom: number | null;
+    yearTo: number | null;
+    subjectId: string | null;
+  };
+  coverage: {
+    coveredPapers: { id: string; year: number; session: string | null }[];
+    missingYears: number[];
+    denominator: number;
+    qualifyingWithoutPaper: number;
+    marksReliable: boolean;
+    marksTotal: number | null;
+    syllabusTopics: number;
+    topicsWithQualifying: number;
+    coverageRatio: number | null;
+    volumeBuckets: { zero: number; few: number; adequate: number };
+    sources: { domain: string; occurrences: number; share: number }[];
+    provenance: Record<string, number>;
+    acquiredQuestions: number;
+  };
+  confidence: {
+    coveredPapers: number;
+    coveredYears: number;
+    eligibleQuestions: number;
+    verifiedShare: number | null;
+    reviewedMappingShare: number | null;
+    duplicateRate: number | null;
+    sourceDiversity: number;
+    topSourceShare: number | null;
+    label: "insufficient" | "limited" | "adequate";
+  };
+  years: {
+    year: number;
+    status: "covered" | "missing";
+    papers: number;
+    questions: number | null;
+  }[];
+  chapters: {
+    chapterId: string;
+    chapter: string;
+    subject: string;
+    count: number;
+    share: Share;
+    recurrence: { papers: number; covered: number; value: number | null };
+    marks: { sum: number; total: number; value: number | null } | null;
+    volume: number;
+  }[];
+  topics: IntelTopic[];
+}
+export interface PriorityScore {
+  score: number | null;
+  partial: boolean;
+  parts: { part: string; value: number; label: string }[];
+  missing: { part: string; why: string }[];
+}
+export interface PriorityTopic {
+  topicId: string;
+  topic: string;
+  chapter: string;
+  subject: string;
+  state: "new" | "started" | "done";
+  group: "study_first" | "revise_next" | "practice_more" | "currently_strong";
+  exam: PriorityScore;
+  personal: PriorityScore;
+  prerequisites: { topicId: string; topic: string; started: boolean }[];
+  blockedBy: string[];
+  why: string[];
+  evidence: { verifiedPyq: number; share: Share; volume: number };
+}
+export interface InsightsDto {
+  algorithmVersion: string;
+  weights: Record<string, number>;
+  calculatedAt: string;
+  analytics: { calculatedAt: string; confidence: IntelAnalytics["confidence"] };
+  note: string;
+  groups: Record<PriorityTopic["group"], PriorityTopic[]>;
+  dismissed: { topicId: string; topic: string }[];
 }
 export interface TelegramItem {
   id: string;

@@ -79,6 +79,8 @@ export interface RunOptions {
   maxQueries?: number;
   /** Put questions that have a source answer and a topic straight into the bank (labelled, unverified). */
   autoApprove?: boolean;
+  /** Searches to run first, e.g. for syllabus topics with no questions (PRD V1.2-7 coverage gaps). */
+  extraQueries?: string[];
   log?: (msg: string) => void;
   fetcher?: PoliteFetcher;
   /** Use this profile instead of the exam's acquisition.yaml (tests). */
@@ -306,6 +308,7 @@ export class Pipeline {
       );
     const doneSet = new Set(done.map((d) => d.q));
     const todo = [
+      ...(this.opts.extraQueries ?? []),
       ...all.filter((q) => !doneSet.has(q)),
       ...all.filter((q) => doneSet.has(q)),
     ].slice(0, maxQueries);
