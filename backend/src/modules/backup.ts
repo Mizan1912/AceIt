@@ -20,6 +20,7 @@ export const USER_TABLES = [
   "student_mistakes",
   "focus_sessions",
   "study_docs",
+  "saved_links",
 ] as const;
 
 export const BACKUP_FORMAT = "studyos-backup";

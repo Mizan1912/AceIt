@@ -110,6 +110,19 @@ export const api = {
       provider: string | null;
       today: { requests: number; ok: number; limitHits: number; failed: number };
     }>("GET", "/api/ai/usage"),
+  links: (topicId?: string) =>
+    req<{ links: SavedLink[] }>(
+      "GET",
+      `/api/links${topicId ? `?topicId=${encodeURIComponent(topicId)}` : ""}`,
+    ),
+  addLink: (b: {
+    url: string;
+    title?: string;
+    notes?: string | null;
+    topicIds?: string[];
+    tags?: string[];
+  }) => req<{ link: SavedLink }>("POST", "/api/links", b),
+  deleteLink: (id: string) => req("DELETE", `/api/links/${id}`),
   reminders: () =>
     req<{
       settings: ReminderSettings;
@@ -550,6 +563,16 @@ export interface Preferences {
   aiNoticeSeenAt: string | null;
   notificationsOn: boolean;
   reminders: ReminderSettings;
+}
+export interface SavedLink {
+  id: string;
+  url: string;
+  title: string;
+  source: string;
+  notes: string | null;
+  topicIds: string[];
+  tags: string[];
+  createdAt: string;
 }
 export interface ReminderSettings {
   study: boolean;

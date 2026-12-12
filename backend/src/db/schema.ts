@@ -548,3 +548,29 @@ export const aiUsage = pgTable(
   },
   (t) => [index("ai_usage_at").on(t.at)],
 );
+
+/** Links the learner saved (a web page, a video, a Telegram post), with notes and topics (PRD TEL-01). */
+export const savedLinks = pgTable(
+  "saved_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    title: text("title").notNull(),
+    /** Where it is from: the site name, or "Telegram". */
+    source: text("source").notNull(),
+    notes: text("notes"),
+    topicIds: text("topic_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    tags: text("tags")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("saved_links_user").on(t.userId, t.createdAt)],
+);

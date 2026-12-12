@@ -18,6 +18,7 @@ import {
   btnPrimary,
 } from "../components/ui";
 import { useAiStatus } from "../components/AiExplain";
+import { LinkRow } from "./Library";
 import { api } from "../lib/api";
 import { pct } from "../lib/format";
 import { topicRoute } from "../router";
@@ -157,6 +158,32 @@ export function TopicPage() {
           </p>
         )}
       </Card>
+      <TopicLinks topicId={id} />
     </>
+  );
+}
+
+/** Links the learner saved for this topic (PRD SYL-05). */
+function TopicLinks({ topicId }: { topicId: string }) {
+  const links = useQuery({ queryKey: ["links", topicId], queryFn: () => api.links(topicId) });
+  const list = links.data?.links ?? [];
+  return (
+    <Card className="mt-4">
+      <h2 className="font-semibold">Your saved links</h2>
+      {list.length === 0 ? (
+        <p className="mt-1 text-sm text-muted">
+          None for this topic.{" "}
+          <Link to="/library" className="text-brand underline">
+            Save a link
+          </Link>
+        </p>
+      ) : (
+        <ul className="mt-2 divide-y divide-line rounded-md border border-line">
+          {list.map((l) => (
+            <LinkRow key={l.id} link={l} topicLabel={() => undefined} />
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

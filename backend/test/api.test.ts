@@ -17,6 +17,7 @@ import { mkdtempSync, existsSync as fileExists } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { inQuietHours, remindersFor } from "../src/modules/reminders";
+import { sourceOf } from "../src/modules/library";
 
 const url =
   process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
@@ -799,5 +800,46 @@ describe("reminders", () => {
     expect(
       (await call("PATCH", "/api/preferences", { reminders: { studyTime: "25:00" } })).status,
     ).toBe(400);
+  });
+});
+
+describe("library", () => {
+  it("names the source of a link, Telegram included", () => {
+    expect(sourceOf("https://t.me/imucetprep/123")).toBe("Telegram");
+    expect(sourceOf("https://www.youtube.com/watch?v=x")).toBe("YouTube");
+    expect(sourceOf("https://www.imu.edu.in/a")).toBe("imu.edu.in");
+  });
+
+  it("saves, filters by topic, edits and deletes links; rejects duplicates and bad input", async () => {
+    const t = (await db.execute(sql`select id from topics limit 1`)) as unknown as
+      { rows: { id: string }[] } | { id: string }[];
+    const topicId = ("rows" in t ? t.rows : t)[0]!.id;
+    const add = await call("POST", "/api/links", {
+      url: "https://t.me/imucetprep/42",
+      notes: "Good formula list",
+      topicIds: [topicId],
+      tags: ["Formulas", "formulas"],
+    });
+    expect(add.status).toBe(200);
+    expect(add.json.link).toMatchObject({
+      source: "Telegram",
+      title: "Telegram post",
+      tags: ["formulas"],
+    });
+    expect((await call("POST", "/api/links", { url: "https://t.me/imucetprep/42" })).status).toBe(
+      409,
+    );
+    expect((await call("POST", "/api/links", { url: "javascript:alert(1)" })).status).toBe(400);
+    expect(
+      (await call("POST", "/api/links", { url: "https://x.org", topicIds: ["nope"] })).status,
+    ).toBe(400);
+    await call("POST", "/api/links", { url: "https://example.org/notes", title: "Notes" });
+    expect((await call("GET", `/api/links?topicId=${topicId}`)).json.links).toHaveLength(1);
+    expect((await call("GET", "/api/links")).json.links).toHaveLength(2);
+    const id = add.json.link.id;
+    const ed = await call("PATCH", `/api/links/${id}`, { title: "Physics formulas" });
+    expect(ed.json.link.title).toBe("Physics formulas");
+    await call("DELETE", `/api/links/${id}`);
+    expect((await call("GET", "/api/links")).json.links).toHaveLength(1);
   });
 });

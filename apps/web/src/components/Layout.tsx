@@ -17,6 +17,7 @@ const NAV = [
   { to: "/content", label: "Content" },
   { to: "/tutor", label: "AI tutor" },
   { to: "/docs", label: "Ask my PDF" },
+  { to: "/library", label: "Library" },
   { to: "/offline", label: "Offline" },
 ] as const;
 
