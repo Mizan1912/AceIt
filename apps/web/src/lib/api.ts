@@ -153,6 +153,15 @@ export const api = {
   reviewCard: (id: string, knew: boolean) =>
     req<{ card: Flashcard }>("POST", `/api/cards/${id}/review`, { knew }),
   deleteCard: (id: string) => req("DELETE", `/api/cards/${id}`),
+  xp: () =>
+    req<{
+      level: number;
+      xp: number;
+      floor: number;
+      next: number;
+      breakdown: { kind: string; label: string; count: number; xp: number }[];
+      quests: { id: string; title: string; progress: number; goal: number }[];
+    }>("GET", "/api/xp"),
   insights: () => req<InsightsDto>("GET", "/api/insights"),
   reminders: () =>
     req<{

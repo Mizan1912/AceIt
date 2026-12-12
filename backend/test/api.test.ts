@@ -20,6 +20,7 @@ import { inQuietHours, remindersFor } from "../src/modules/reminders";
 import { sourceOf } from "../src/modules/library";
 import { nextReview } from "../src/modules/cards";
 import { priorityOf, sufficiencyOf, type PriorityInput } from "../src/modules/insights";
+import { levelOf } from "../src/modules/xp";
 
 const url =
   process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
@@ -996,5 +997,27 @@ describe("topic insights", () => {
     );
     expect(r.pyq.total).toBe(pyq);
     expect(ai).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("xp", () => {
+  it("levels up on a growing curve", () => {
+    expect(levelOf(0)).toMatchObject({ level: 1, floor: 0, next: 50 });
+    expect(levelOf(49).level).toBe(1);
+    expect(levelOf(50).level).toBe(2);
+    expect(levelOf(450)).toMatchObject({ level: 4, floor: 450, next: 800 });
+  });
+
+  it("counts XP only from learning done, with weekly quests", async () => {
+    const r = (await call("GET", "/api/xp")).json;
+    expect(r.xp).toBe(r.breakdown.reduce((n: number, b: { xp: number }) => n + b.xp, 0));
+    expect(
+      r.breakdown.find((b: { kind: string }) => b.kind === "focus").count,
+    ).toBeGreaterThanOrEqual(1);
+    expect(r.quests).toHaveLength(3);
+    // Opening screens earns nothing.
+    await call("GET", "/api/today");
+    await call("GET", "/api/progress");
+    expect((await call("GET", "/api/xp")).json.xp).toBe(r.xp);
   });
 });
