@@ -1072,8 +1072,13 @@ export async function runAcquisition(db: Db, opts: RunOptions) {
 }
 
 /** Re-run the parser over stored snapshots (after improving the parser). */
-export async function reparseAll(db: Db, examId: string, log = console.log) {
-  const p = new Pipeline(db, { examId, log });
+export async function reparseAll(
+  db: Db,
+  examId: string,
+  log = console.log,
+  opts: { autoApprove?: boolean } = {},
+) {
+  const p = new Pipeline(db, { examId, log, autoApprove: opts.autoApprove });
   await p.init();
   await p.startRun("reparse");
   await p.pruneNonPapers();

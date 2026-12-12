@@ -20,10 +20,12 @@
  */
 import type { FastifyInstance } from "fastify";
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import {
+  acqQuestions,
+  acqSources,
   analyticsCoverage,
   answers,
   examPapers,
@@ -36,7 +38,7 @@ import { notFound, parse } from "../lib/http";
 import { requireProfile } from "../lib/user";
 import { startJob } from "./acquisition";
 import { loadTaxonomy } from "./classify";
-export const CALC_VERSION = "intel-v1.2.2";
+export const CALC_VERSION = "intel-v1.2.3";
 
 export const VERIFIED_CLASSES = ["actual_pyq"] as const;
 /** Verified past papers plus papers the learner declared themselves (labelled, never blended silently). */
@@ -80,6 +82,8 @@ export interface AQuestion {
   paperId: string | null;
   year: number | null;
   marks: number | null;
+  /** True for a question from a counted paper still waiting in review (no answer yet, not in practice). */
+  pending?: boolean;
   /** Method of the accepted mapping: seed, keyword, ai, reviewer; null if none. */
   mappingMethod: string | null;
 }
@@ -150,8 +154,6 @@ export function computeAnalytics(
   const yearTo = filters.yearTo ?? (years.length ? Math.max(...years) : null);
   const inRange = (y: number) =>
     (yearFrom === null || y >= yearFrom) && (yearTo === null || y <= yearTo);
-  const covered = verifiedPapers.filter((p) => inRange(p.year));
-  const coveredIds = new Set(covered.map((p) => p.id));
   const paperOf = new Map(input.papers.map((p) => [p.id, p]));
 
   const qualifies = (q: AQuestion) =>
@@ -161,6 +163,17 @@ export function computeAnalytics(
       (view === "declared" && q.provenanceClass === "user_declared_pyq")) &&
     q.verificationStatus !== "disputed" &&
     q.verificationStatus !== "superseded";
+  // A paper is covered only when at least one of its questions can be counted; a paper on file
+  // with nothing countable yet is listed apart and its year still shows as missing.
+  const withEvidence = new Set(
+    input.questions.filter((q) => qualifies(q) && q.paperId).map((q) => q.paperId!),
+  );
+  const inRangePapers = verifiedPapers.filter((p) => inRange(p.year));
+  const covered = inRangePapers.filter((p) => withEvidence.has(p.id));
+  const papersWithoutQuestions = inRangePapers
+    .filter((p) => !withEvidence.has(p.id))
+    .map((p) => ({ id: p.id, year: p.year, session: p.session }));
+  const coveredIds = new Set(covered.map((p) => p.id));
   /** Eligible for historical frequency: qualifying class AND in a covered paper. */
   const eligible = input.questions.filter(
     (q) => qualifies(q) && q.paperId !== null && coveredIds.has(q.paperId) && nodeOf.has(q.topicId),
@@ -184,7 +197,9 @@ export function computeAnalytics(
     eligibleByYear.set(y, (eligibleByYear.get(y) ?? 0) + 1);
   }
 
-  const active = input.questions.filter((q) => nodeOf.has(q.topicId));
+  // Collected-content volume counts questions in the bank, not ones still waiting in review.
+  const active = input.questions.filter((q) => nodeOf.has(q.topicId) && !q.pending);
+  const pendingCounted = eligible.filter((q) => q.pending).length;
   const topics: TopicMetrics[] = nodes.map((n) => {
     const mine = eligible.filter((q) => q.topicId === n.topicId);
     const papers = new Set(mine.map((q) => q.paperId!));
@@ -351,6 +366,8 @@ export function computeAnalytics(
       subjectId: filters.subjectId ?? null,
     },
     coverage: {
+      papersWithoutQuestions,
+      pendingCounted,
       coveredPapers: covered.map((p) => ({
         id: p.id,
         year: p.year,
@@ -414,6 +431,25 @@ export async function loadAnalyticsInput(db: Db, examId: string) {
       .from(questionTopicMappings)
       .where(eq(questionTopicMappings.status, "accepted")),
   ]);
+  // Questions of a paper you declared that wait in review still show what the paper asked:
+  // they count in exam statistics (labelled) even though they are not in practice yet.
+  const waiting = await db
+    .select({
+      id: acqQuestions.id,
+      topicId: acqQuestions.topicId,
+      year: acqQuestions.year,
+      attestation: acqSources.attestation,
+    })
+    .from(acqQuestions)
+    .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
+    .where(
+      and(
+        eq(acqQuestions.examId, examId),
+        isNotNull(acqSources.attestation),
+        isNotNull(acqQuestions.topicId),
+        inArray(acqQuestions.state, ["pending_review", "needs_answer"]),
+      ),
+    );
   const mapOf = new Map(maps.map((m) => [m.questionId, m]));
   const ids = qs.map((q) => q.id);
   const occ = ids.length
@@ -437,11 +473,25 @@ export async function loadAnalyticsInput(db: Db, examId: string) {
         verificationStatus: p.verificationStatus,
         declared: p.declaredByUser,
       })),
-      questions: qs.map((q) => ({
-        ...q,
-        secondaryTopicIds: mapOf.get(q.id)?.secondary ?? [],
-        mappingMethod: mapOf.get(q.id)?.method ?? null,
-      })),
+      questions: [
+        ...qs.map((q) => ({
+          ...q,
+          secondaryTopicIds: mapOf.get(q.id)?.secondary ?? [],
+          mappingMethod: mapOf.get(q.id)?.method ?? null,
+        })),
+        ...waiting.map((w) => ({
+          id: `cand-${w.id}`,
+          topicId: w.topicId!,
+          provenanceClass: "user_declared_pyq",
+          verificationStatus: "unverified",
+          paperId: w.attestation!.paperId,
+          year: w.year,
+          marks: null,
+          secondaryTopicIds: [],
+          mappingMethod: "keyword",
+          pending: true,
+        })),
+      ],
       occurrences: occ,
     },
   };
@@ -567,25 +617,65 @@ export function analyticsRoutes(app: FastifyInstance, db: Db) {
           )
       : [];
     const counted = new Set(t.questionIds);
+    const waitingIds = t.questionIds.filter((x) => x.startsWith("cand-")).map((x) => x.slice(5));
+    const waiting = waitingIds.length
+      ? await db
+          .select({
+            id: acqQuestions.id,
+            stem: acqQuestions.stem,
+            page: acqQuestions.page,
+            questionNumber: acqQuestions.questionNumber,
+            year: acqQuestions.year,
+            session: acqQuestions.session,
+            url: acqSources.canonicalUrl,
+            title: acqSources.title,
+            paperId: sql<string>`${acqSources.attestation}->>'paperId'`,
+          })
+          .from(acqQuestions)
+          .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
+          .where(inArray(acqQuestions.id, waitingIds))
+      : [];
     return {
       topic: t,
       filters: a.filters,
       calculatedAt: a.calculatedAt,
-      questions: rows
-        .map((r) => ({
-          ...r,
-          countedInFrequency: counted.has(r.id),
-          sources: occ
-            .filter((o) => o.questionId === r.id)
-            .map((o) => ({
-              url: o.sourceUrl,
-              domain: o.domain,
-              page: o.page,
-              questionNumber: o.questionNumber,
-              corroboration: o.corroboration,
-            })),
-        }))
-        .sort((x, y) => Number(y.countedInFrequency) - Number(x.countedInFrequency)),
+      questions: [
+        ...waiting.map((w) => ({
+          id: `cand-${w.id}`,
+          stem: w.stem,
+          provenanceClass: "user_declared_pyq",
+          verificationStatus: "waiting in review (not in practice yet)",
+          year: w.year,
+          session: w.session,
+          paperId: w.paperId,
+          marks: null,
+          countedInFrequency: true,
+          sources: [
+            {
+              url: w.url,
+              domain: "your upload: " + (w.title ?? "file"),
+              page: w.page,
+              questionNumber: w.questionNumber,
+              corroboration: "original",
+            },
+          ],
+        })),
+        ...rows
+          .map((r) => ({
+            ...r,
+            countedInFrequency: counted.has(r.id),
+            sources: occ
+              .filter((o) => o.questionId === r.id)
+              .map((o) => ({
+                url: o.sourceUrl,
+                domain: o.domain,
+                page: o.page,
+                questionNumber: o.questionNumber,
+                corroboration: o.corroboration,
+              })),
+          }))
+          .sort((x, y) => Number(y.countedInFrequency) - Number(x.countedInFrequency)),
+      ],
     };
   });
 

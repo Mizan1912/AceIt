@@ -844,6 +844,8 @@ export interface IntelAnalytics {
   };
   coverage: {
     coveredPapers: { id: string; year: number; session: string | null; declared: boolean }[];
+    papersWithoutQuestions: { id: string; year: number; session: string | null }[];
+    pendingCounted: number;
     missingYears: number[];
     denominator: number;
     qualifyingWithoutPaper: number;

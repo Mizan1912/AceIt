@@ -259,4 +259,55 @@ describe("exam analytics known-answer fixture", () => {
     });
     expect(d.coverage.coveredPapers.find((p) => p.id === "p-dec")?.declared).toBe(true);
   });
+
+  it("covers a paper only when it has countable questions, and counts waiting questions but not as collected volume", () => {
+    const extra = {
+      ...input,
+      papers: [
+        ...input.papers,
+        {
+          id: "p-empty",
+          year: 2027,
+          session: null,
+          totalMarks: null,
+          verificationStatus: "unverified",
+          declared: true,
+        },
+        {
+          id: "p-wait",
+          year: 2028,
+          session: null,
+          totalMarks: null,
+          verificationStatus: "unverified",
+          declared: true,
+        },
+      ],
+      questions: [
+        ...input.questions,
+        {
+          id: "cand-w1",
+          topicId: "T2",
+          secondaryTopicIds: [],
+          provenanceClass: "user_declared_pyq",
+          verificationStatus: "unverified",
+          paperId: "p-wait",
+          year: 2028,
+          marks: null,
+          mappingMethod: "keyword",
+          pending: true,
+        },
+      ],
+    };
+    const base = computeAnalytics(input, { view: "declared" });
+    const d = computeAnalytics(extra, { view: "declared" });
+    expect(d.coverage.papersWithoutQuestions.map((p) => p.id)).toEqual(["p-empty"]);
+    expect(d.years.find((y) => y.year === 2027)?.status).toBe("missing");
+    expect(d.years.find((y) => y.year === 2028)).toMatchObject({ status: "covered", questions: 1 });
+    expect(d.coverage.denominator).toBe(base.coverage.denominator + 1);
+    expect(d.coverage.pendingCounted).toBe(1);
+    expect(d.coverage.acquiredQuestions).toBe(base.coverage.acquiredQuestions);
+    expect(d.topics.find((x) => x.topicId === "T2")!.volume.total).toBe(
+      base.topics.find((x) => x.topicId === "T2")!.volume.total,
+    );
+  });
 });

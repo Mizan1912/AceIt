@@ -130,6 +130,22 @@ function Overview({ a }: { a: IntelAnalytics }) {
           {CONF_TEXT[k.label]}
           {k.declaredPapers > 0 && " · includes papers you declared"}
         </p>
+        {c.pendingCounted > 0 && (
+          <p className="mt-1 text-sm">
+            {c.pendingCounted} of the counted questions are still waiting in review (no answer key
+            yet), so they are not in practice. They still show what the paper asked, so they count
+            here.
+          </p>
+        )}
+        {c.papersWithoutQuestions.length > 0 && (
+          <p className="mt-1 text-sm">
+            On file but nothing countable yet:{" "}
+            {c.papersWithoutQuestions
+              .map((p) => `${p.year}${p.session ? ` (${p.session})` : ""}`)
+              .join(", ")}
+            . Their years show as missing until their questions are read and placed in a topic.
+          </p>
+        )}
         {k.declaredPapers > 0 && (
           <p className="mt-1 text-sm font-medium">
             {pct(k.declaredShare)} of the counted questions come from {k.declaredPapers} paper

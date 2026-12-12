@@ -6,6 +6,10 @@
  *            each run continues where the last one stopped.
  *   radar    [--exam imu-cet]       Check official pages for new notices.
  *   reparse  [--exam imu-cet]       Re-run the parser over saved snapshots.
+ *   classify [--exam imu-cet] [--limit 150]  Ask the AI to place questions in "Not sorted yet";
+ *                                   proposals go to Content → Topic mapping for review.
+ *   rebuild  [--exam imu-cet]       Retire the collected bank and rebuild it from every stored source
+ *                                   (archives candidates, keeps history; back up the database first).
  *   remap    [--exam imu-cet]       Match waiting questions to topics again (after a syllabus change).
  *   add      <url> [<url>...] [--exam imu-cet]
  *            Register pages you found (search, a friend, a forum) as sources; the next run fetches them and follows their links.
@@ -73,6 +77,40 @@ async function main() {
       const p = new Pipeline(db, { examId: exam });
       await p.init();
       console.log(`Matched ${await p.remapPending()} waiting question(s) to topics again.`);
+    } else if (cmd === "classify") {
+      const { classifyQuestion, loadTaxonomy } = await import("../modules/classify");
+      const { questions } = await import("../db/schema");
+      const { and, eq, like } = await import("drizzle-orm");
+      const tax = await loadTaxonomy(db, exam);
+      const qs = await db
+        .select()
+        .from(questions)
+        .where(
+          and(
+            eq(questions.examId, exam),
+            eq(questions.active, true),
+            like(questions.topicId, "unsorted-%"),
+          ),
+        )
+        .limit(Number(flags.limit ?? 150));
+      const tally: Record<string, number> = {};
+      for (const q of qs) {
+        const r = await classifyQuestion(db, tax, {
+          id: q.id,
+          stem: q.stem,
+          options: q.options,
+          answerKey: q.answerKey,
+          explanation: q.explanation,
+          year: q.year,
+        });
+        const k = r.valid ? (r.band ?? "none") : r.provider === "none" ? "no_provider" : "invalid";
+        tally[k] = (tally[k] ?? 0) + 1;
+        if (tally.no_provider && tally.no_provider >= 3) break; // every provider is resting: stop, try later
+      }
+      console.log(JSON.stringify({ asked: qs.length, ...tally }));
+    } else if (cmd === "rebuild") {
+      const { rebuildBank } = await import("./rebuild");
+      console.log(JSON.stringify(await rebuildBank(db, exam), null, 1));
     } else if (cmd === "reparse") {
       console.log(await reparseAll(db, exam));
     } else if (cmd === "add") {

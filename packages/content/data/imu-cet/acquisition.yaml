@@ -20,6 +20,19 @@ seeds:
   - url: https://imu.cbexams.com/IMU_AxDSite/CETAdmissionSite
     kind: listing
     monitor: true
+  # Official sample papers found in the December 2026 source research (docs/SOURCES.md).
+  - url: https://www.imu.edu.in/imunew/uploads/files/admissions/2024/SampleQP_UG_English_23042024.pdf
+    kind: question_paper
+  - url: https://www.imu.edu.in/imunew/uploads/files/admissions/2024/SampleQP_UG_Aptitude_23042024.pdf
+    kind: question_paper
+  - url: https://www.imu.edu.in/imunew/uploads/files/admissions/2024/SampleQP_UG_Physics_23042024.pdf
+    kind: question_paper
+  - url: https://www.imu.edu.in/imunew/uploads/files/admissions/2024/SampleQP_UG_Chemistry_23042024.pdf
+    kind: question_paper
+  - url: https://www.imu.edu.in/imunew/uploads/files/admissions/2024/SampleQP_UG_Maths_23042024.pdf
+    kind: question_paper
+  - url: https://www.imu.edu.in/images/CET2020/01%20Sample%20QP%20-%20UG%20(except%20BBA)%20CET.pdf
+    kind: question_paper
 # {exam} expands to each name above; {year} to each year in years; {subject} to each subject.
 searchQueries:
   - "{exam} previous year question paper {year}"
@@ -97,6 +110,53 @@ knownThirdParty:
       seeds: ["https://tmcshipping.in/imu-cet-sample-questions.php"],
     }
   - {
+      domain: "prtutorial.in",
+      publisher: "PRTutorial",
+      seeds: ["https://prtutorial.in/imu-cet-mock-test-pcm/"],
+    }
+  - {
+      domain: "sailorsfactory.com",
+      publisher: "Sailors Factory",
+      seeds:
+        [
+          "https://sailorsfactory.com/merchant-navy-imu-cet-mock-test-and-test-series/",
+          "https://sailorsfactory.com/free-imu-cet-mock-test-merchant-navy/",
+        ],
+    }
+  - {
+      domain: "toppersexam.com",
+      publisher: "Toppersexam",
+      seeds:
+        [
+          "https://toppersexam.com/imucet-mock-test-free-2026-online-practice-questions-and-previous-year-paper-solutions-exam",
+        ],
+    }
+  - {
+      domain: "www.getmyuni.com",
+      publisher: "GetMyUni",
+      seeds: ["https://www.getmyuni.com/exams/imucet-previous-years-papers"],
+    }
+  - {
+      domain: "studylib.net",
+      publisher: "StudyLib",
+      seeds: ["https://studylib.net/doc/28012123/sample-3-corrected"],
+    }
+  - {
+      domain: "www.embibe.com",
+      publisher: "Embibe",
+      seeds: ["https://www.embibe.com/exams/imu-cet-sample-paper"],
+    }
+  - { domain: "naututor.com", publisher: "NauTutor", seeds: ["https://naututor.com/free-imucet-2027-resources/"] }
+  - {
+      domain: "imucetprep.com",
+      publisher: "IMUCET Prep",
+      seeds: ["https://imucetprep.com/download-free-mock-test-paper/"],
+    }
+  - { domain: "marinersgalaxy.com", publisher: "Mariners Galaxy" }
+  - { domain: "blog.marineedge.in", publisher: "MarineEdge" }
+  - { domain: "www.navpathacademy.com", publisher: "Navpath Academy" }
+  - { domain: "www.merchantnavydecoded.com", publisher: "Merchant Navy Decoded" }
+  - {
       domain: "testbook.com",
       publisher: "Testbook",
       seeds: ["https://testbook.com/imu-cet/previous-year-papers"],
@@ -124,8 +184,14 @@ blockedDomains:
     "quora.com",
     "scribd.com",
     "pinterest.com",
+    "studocu.com",
+    "www.studocu.com",
+    "flipkart.com",
+    "www.flipkart.com",
+    "www.addtoany.com",
+    "www.mypustak.com",
   ]
 limits:
-  maxSources: 400
+  maxSources: 800
   maxDepth: 2
   perDomainDelayMs: 2500
