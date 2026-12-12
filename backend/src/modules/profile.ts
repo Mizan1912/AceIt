@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { exams, users } from "../db/schema";
+import { exams, users, type UserPreferences } from "../db/schema";
 import { HttpError, parse } from "../lib/http";
 import { currentProfile } from "../lib/user";
 
@@ -16,6 +16,15 @@ const profileBody = z.object({
     .nullable()
     .optional(),
 });
+
+const iso = z.string().datetime().nullable().optional();
+export const prefsBody = z
+  .object({
+    aiLanguage: z.enum(["en", "hinglish"]).optional(),
+    aiDocsConsentAt: iso,
+    aiNoticeSeenAt: iso,
+  })
+  .strict();
 
 export function profileRoutes(app: FastifyInstance, db: Db) {
   app.get("/api/profile", async () => ({ profile: await currentProfile(db) }));
@@ -38,6 +47,24 @@ export function profileRoutes(app: FastifyInstance, db: Db) {
       await db.insert(users).values(values);
     }
     return { profile: await currentProfile(db) };
+  });
+
+  app.get("/api/preferences", async () => {
+    const p = await currentProfile(db);
+    if (!p) return { preferences: {} };
+    const [u] = await db.select({ p: users.preferences }).from(users).where(eq(users.id, p.id));
+    return { preferences: u?.p ?? {} };
+  });
+
+  /** Change some settings; keys left out keep their value, null clears one. */
+  app.patch("/api/preferences", async (req) => {
+    const body = parse(prefsBody, req.body);
+    const p = await currentProfile(db);
+    if (!p) throw new HttpError(409, "profile_required", "Create your profile first.");
+    const [u] = await db.select({ p: users.preferences }).from(users).where(eq(users.id, p.id));
+    const next: UserPreferences = { ...(u?.p ?? {}), ...body } as UserPreferences;
+    await db.update(users).set({ preferences: next }).where(eq(users.id, p.id));
+    return { preferences: next };
   });
 
   app.get("/api/exams", async () => ({

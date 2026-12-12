@@ -11,6 +11,7 @@ import { questions, studyDocs } from "../db/schema";
 import { extract } from "../acquire/extract";
 import { aiConfig, chat } from "../lib/ai";
 import { HttpError, notFound, parse } from "../lib/http";
+import { preferencesOf, usageLogger } from "./ai-tutor";
 
 const STOP = new Set(
   "the a an and or of to in on for with is are was were be by as at from that this which what how why when who does do did can it its into than then there their about between".split(
@@ -84,7 +85,15 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
 
   app.get("/api/ai/status", async () => {
     const c = aiConfig();
-    return c ? { enabled: true, provider: c.label, model: c.model } : { enabled: false };
+    const p = await preferencesOf(db);
+    const consent = {
+      docsConsent: !!p.aiDocsConsentAt,
+      noticeSeen: !!p.aiNoticeSeenAt,
+      language: p.aiLanguage ?? "en",
+    };
+    return c
+      ? { enabled: true, provider: c.label, model: c.model, ...consent }
+      : { enabled: false, ...consent };
   });
 
   app.post("/api/ai/explain", async (req) => {
@@ -95,19 +104,22 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
     const [q] = await db.select().from(questions).where(eq(questions.id, b.questionId));
     if (!q) throw notFound("Question");
     const opts = q.options.map((o) => `${o.key}. ${o.text}`).join("\n");
-    const r = await chat([
-      { role: "system", content: TUTOR_RULES },
-      {
-        role: "user",
-        content:
-          `Question:\n${q.stem}\n\nOptions:\n${opts}\n\nAnswer key: ${q.answerKey}\n` +
-          (b.chosen ? `The student chose: ${b.chosen}\n` : "") +
-          (q.explanation ? `Explanation on file: ${q.explanation}\n` : "") +
-          "\nExplain why the key is right" +
-          (b.chosen && b.chosen !== q.answerKey ? " and why the student's choice is wrong" : "") +
-          ", then give one tip to remember it.",
-      },
-    ]);
+    const r = await chat(
+      [
+        { role: "system", content: TUTOR_RULES },
+        {
+          role: "user",
+          content:
+            `Question:\n${q.stem}\n\nOptions:\n${opts}\n\nAnswer key: ${q.answerKey}\n` +
+            (b.chosen ? `The student chose: ${b.chosen}\n` : "") +
+            (q.explanation ? `Explanation on file: ${q.explanation}\n` : "") +
+            "\nExplain why the key is right" +
+            (b.chosen && b.chosen !== q.answerKey ? " and why the student's choice is wrong" : "") +
+            ", then give one tip to remember it.",
+        },
+      ],
+      { log: usageLogger(db, "explain") },
+    );
     return { ...r, label: "AI" as const };
   });
 
@@ -166,6 +178,9 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
     if (!doc) throw notFound("Document");
     const found = search(doc.pages, question, 5);
     if (!aiConfig() || !found.length) return { passages: found, answer: null };
+    // PRD LIB-11: page text goes to a cloud AI only after the learner agreed.
+    const prefs = await preferencesOf(db);
+    if (!prefs.aiDocsConsentAt) return { passages: found, answer: null, needsConsent: true };
     const context = found.map((p) => `[page ${p.page}]\n${p.text}`).join("\n\n");
     try {
       const r = await chat(
@@ -181,7 +196,7 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
             content: `Passages from "${doc.title}":\n\n${context}\n\nQuestion: ${question}`,
           },
         ],
-        { maxTokens: 400 },
+        { maxTokens: 400, log: usageLogger(db, "docs") },
       );
       return { passages: found, answer: { ...r, label: "AI" as const } };
     } catch (e) {

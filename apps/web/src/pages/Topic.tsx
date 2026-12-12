@@ -17,6 +17,7 @@ import {
   VerificationBadge,
   btnPrimary,
 } from "../components/ui";
+import { useAiStatus } from "../components/AiExplain";
 import { api } from "../lib/api";
 import { pct } from "../lib/format";
 import { topicRoute } from "../router";
@@ -27,6 +28,7 @@ export function TopicPage() {
   const navigate = useNavigate();
   const topic = useQuery({ queryKey: ["topic", id], queryFn: () => api.topic(id) });
   const [count, setCount] = useState(10);
+  const ai = useAiStatus();
 
   const start = useMutation({
     mutationFn: () => api.startPractice(id, count),
@@ -53,6 +55,14 @@ export function TopicPage() {
       <PageTitle title={t.name} />
       <Card className="mb-4">
         <p className="text-sm">{t.summary}</p>
+        {ai.data?.enabled && (
+          <a
+            href={`/tutor?topic=${encodeURIComponent(id)}`}
+            className="mt-2 inline-flex min-h-11 items-center text-sm text-brand underline"
+          >
+            Ask the AI tutor about this topic
+          </a>
+        )}
         <p className="mt-2 text-xs text-muted">
           Summary written for StudyOS (not official text). Chapter from the {t.syllabus.year}{" "}
           syllabus: <VerificationBadge status={t.syllabus.verificationStatus} />

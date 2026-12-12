@@ -43,6 +43,13 @@
       "when": 1797065272202,
       "tag": "0005_focus_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797066942728,
+      "tag": "0006_ai_usage_prefs",
+      "breakpoints": true
     }
   ]
 }

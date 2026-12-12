@@ -208,8 +208,19 @@ export const users = pgTable("users", {
   targetYear: integer("target_year"),
   /** The learner's exam day, YYYY-MM-DD; drives the daily plan. */
   examDate: date("exam_date", { mode: "string" }),
+  /** Settings the learner chose (reminders, AI language and consent, look). Missing keys mean the default. */
+  preferences: jsonb("preferences").$type<UserPreferences>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export interface UserPreferences {
+  /** Tutor replies in plain English or Roman Hinglish. */
+  aiLanguage?: "en" | "hinglish";
+  /** When the learner agreed to send matching PDF passages to the cloud AI (ISO time). */
+  aiDocsConsentAt?: string | null;
+  /** When the learner read the AI provider notice (ISO time). */
+  aiNoticeSeenAt?: string | null;
+}
 
 export const topicProgress = pgTable(
   "topic_progress",
@@ -505,4 +516,22 @@ export const focusSessions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("focus_user").on(t.userId, t.startedAt)],
+);
+
+/** One AI request: who answered and how it went. No prompts or replies are kept (PRD AI-15). */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    task: text("task").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    /** ok, or the error code (ai_limit, ai_unreachable, ai_error, ai_empty). */
+    status: text("status").notNull(),
+    promptChars: integer("prompt_chars").notNull(),
+    replyChars: integer("reply_chars").notNull().default(0),
+    ms: integer("ms").notNull(),
+  },
+  (t) => [index("ai_usage_at").on(t.at)],
 );

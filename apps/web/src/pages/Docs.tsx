@@ -28,6 +28,17 @@ export function DocsPage() {
     },
   });
   const ask = useMutation({ mutationFn: (q: string) => api.askDoc(current!.id, q) });
+  const consent = useMutation({
+    mutationFn: () => api.setPreferences({ aiDocsConsentAt: new Date().toISOString() }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["ai-status"] });
+      if (question.trim().length >= 2) ask.mutate(question.trim());
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: () => api.setPreferences({ aiDocsConsentAt: null }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ai-status"] }),
+  });
 
   const list = docs.data?.docs ?? [];
   const current = list.find((d) => d.id === picked) ?? list[0];
@@ -41,10 +52,19 @@ export function DocsPage() {
       <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
         <AiTag />
         {ai.data?.enabled
-          ? `AI answers are on (${ai.data.provider}). They come only from your PDF's pages and can still be wrong.`
+          ? `AI answers are on (${ai.data.provider}). They come only from your PDF's pages and can still be wrong.${ai.data.docsConsent ? " You agreed to send matching passages." : " Nothing is sent until you agree."}`
           : "AI answers are off, so you get the matching pages only. To turn them on, add a free AI key to the .env file (see README)."}
+        {ai.data?.docsConsent && (
+          <button
+            className="min-h-11 underline"
+            disabled={revoke.isPending}
+            onClick={() => revoke.mutate()}
+          >
+            Stop sending passages
+          </button>
+        )}
       </p>
-      <div className="grid gap-4 md:grid-cols-[16rem_1fr]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
         <Card className="h-fit">
           <h2 className="mb-2 font-semibold">Your PDFs</h2>
           {list.length === 0 && <p className="text-sm text-muted">None yet.</p>}
@@ -140,6 +160,25 @@ export function DocsPage() {
                         <AiTag /> Answer by {ask.data.answer.provider}, from the pages below
                       </p>
                       <p className="whitespace-pre-line">{ask.data.answer.text}</p>
+                    </div>
+                  )}
+                  {ask.data.needsConsent && (
+                    <div className="rounded-md border border-purple-200 p-3 text-sm">
+                      <p className="mb-1 flex items-center gap-2 font-medium">
+                        <AiTag /> Get an AI answer from these pages?
+                      </p>
+                      <p className="mb-2 text-muted">
+                        Only the matching passages below (not the whole PDF) would be sent to{" "}
+                        {ai.data?.provider}. Free AI services may keep what you send to improve
+                        their products. You can turn this off again here.
+                      </p>
+                      <button
+                        className={btnPrimary}
+                        disabled={consent.isPending}
+                        onClick={() => consent.mutate()}
+                      >
+                        Yes, send the passages
+                      </button>
                     </div>
                   )}
                   {ask.data.aiError && (

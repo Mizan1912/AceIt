@@ -543,6 +543,90 @@ describe("study help (optional AI)", () => {
     const off = await call("POST", "/api/ai/explain", { questionId: "x" });
     expect(off.status).toBe(404);
   });
+  it("tutors in a chosen mode with exam and topic context, logs usage, and asks before sending PDF text", async () => {
+    const off = await call("POST", "/api/ai/tutor", {
+      mode: "teacher",
+      messages: [{ role: "user", content: "hi" }],
+    });
+    expect(off.status).toBe(503);
+    expect(off.json.error).toBe("ai_off");
+    const seen: string[] = [];
+    let reply = 200;
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (d) => (body += d));
+      req.on("end", () => {
+        seen.push(body);
+        res.statusCode = reply;
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({ model: "fake", choices: [{ message: { content: "Ohm says V=IR." } }] }),
+        );
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, r));
+    const port = (server.address() as { port: number }).port;
+    process.env.STUDYOS_AI_PROVIDER = "custom";
+    process.env.STUDYOS_AI_BASE_URL = `http://127.0.0.1:${port}/v1`;
+    try {
+      const t = (await db.execute(
+        sql`select t.id from topics t join questions q on q.topic_id = t.id limit 1`,
+      )) as unknown as { rows: { id: string }[] } | { id: string }[];
+      const topicId = ("rows" in t ? t.rows : t)[0]!.id;
+      await call("PATCH", "/api/preferences", { aiLanguage: "hinglish" });
+      const r = await call("POST", "/api/ai/tutor", {
+        mode: "coach",
+        topicId,
+        messages: [{ role: "user", content: "How is this asked?" }],
+      });
+      expect(r.status).toBe(200);
+      expect(r.json).toMatchObject({ label: "AI", language: "hinglish" });
+      expect(r.json.grounding.map((g: { label: string }) => g.label)).toContain("Your record");
+      const sys = JSON.parse(seen.at(-1)!).messages[0].content as string;
+      expect(sys).toContain("EXAM DATA");
+      expect(sys).toContain("Hinglish");
+      expect(sys).toContain("Syllabus topic:");
+      expect(sys).not.toContain("Test Learner");
+      reply = 429;
+      const limited = await call("POST", "/api/ai/tutor", {
+        mode: "teacher",
+        messages: [{ role: "user", content: "again" }],
+      });
+      expect(limited.json.error).toBe("ai_limit");
+      const u = (await call("GET", "/api/ai/usage")).json;
+      expect(u.today.ok).toBeGreaterThanOrEqual(1);
+      expect(u.today.limitHits).toBe(1);
+      const logged = (await db.execute(sql`select * from ai_usage`)) as unknown as
+        { rows: Record<string, unknown>[] } | Record<string, unknown>[];
+      const row = ("rows" in logged ? logged.rows : logged)[0]!;
+      expect(Object.keys(row)).not.toContain("prompt");
+
+      // PDF passages are not sent until the learner agrees.
+      reply = 200;
+      const pages = ["Ohm's law: V equals I times R for a resistor at constant temperature."];
+      await db.execute(
+        sql`insert into study_docs (title, pages) values ('Notes', ${JSON.stringify(pages)}::jsonb)`,
+      );
+      const d = (await call("GET", "/api/docs")).json.docs.find(
+        (x: { title: string }) => x.title === "Notes",
+      );
+      const before = seen.length;
+      const noConsent = await call("POST", `/api/docs/${d.id}/ask`, {
+        question: "What is Ohm's law?",
+      });
+      expect(noConsent.json).toMatchObject({ answer: null, needsConsent: true });
+      expect(noConsent.json.passages.length).toBe(1);
+      expect(seen.length).toBe(before);
+      await call("PATCH", "/api/preferences", { aiDocsConsentAt: new Date().toISOString() });
+      const yes = await call("POST", `/api/docs/${d.id}/ask`, { question: "What is Ohm's law?" });
+      expect(yes.json.answer.label).toBe("AI");
+      expect((await call("PATCH", "/api/preferences", { bogus: 1 })).status).toBe(400);
+    } finally {
+      delete process.env.STUDYOS_AI_PROVIDER;
+      delete process.env.STUDYOS_AI_BASE_URL;
+      server.close();
+    }
+  });
 });
 
 describe("focus, planner and backup", () => {

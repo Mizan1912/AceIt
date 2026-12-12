@@ -81,7 +81,37 @@ export const api = {
   restoreBackup: (backup: unknown) =>
     req<{ ok: true; counts: Record<string, number> }>("POST", "/api/backup/restore", backup),
   aiStatus: () =>
-    req<{ enabled: boolean; provider?: string; model?: string }>("GET", "/api/ai/status"),
+    req<{
+      enabled: boolean;
+      provider?: string;
+      model?: string;
+      docsConsent: boolean;
+      noticeSeen: boolean;
+      language: "en" | "hinglish";
+    }>("GET", "/api/ai/status"),
+  aiTutor: (b: {
+    mode: TutorMode;
+    topicId?: string | null;
+    questionId?: string | null;
+    language?: "en" | "hinglish";
+    messages: ChatTurn[];
+  }) =>
+    req<
+      AiText & {
+        label: "AI";
+        language: string;
+        grounding: { label: string; detail: string }[];
+        note: string;
+      }
+    >("POST", "/api/ai/tutor", b),
+  aiUsage: () =>
+    req<{
+      enabled: boolean;
+      provider: string | null;
+      today: { requests: number; ok: number; limitHits: number; failed: number };
+    }>("GET", "/api/ai/usage"),
+  setPreferences: (p: Partial<Preferences>) =>
+    req<{ preferences: Preferences }>("PATCH", "/api/preferences", p),
   aiExplain: (questionId: string, chosen: string | null) =>
     req<AiText>("POST", "/api/ai/explain", { questionId, chosen }),
   docs: () => req<{ docs: StudyDocDto[] }>("GET", "/api/docs"),
@@ -101,6 +131,7 @@ export const api = {
       passages: { page: number; text: string; score: number }[];
       answer: AiText | null;
       aiError?: string;
+      needsConsent?: boolean;
     }>("POST", `/api/docs/${id}/ask`, { question }),
   discoverExam: (name: string, site?: string) =>
     req<DiscoverDto>("POST", "/api/exams/discover", { name, ...(site ? { site } : {}) }),
@@ -493,6 +524,17 @@ export interface CreateExamBody {
 }
 
 // ---- Study help (mirror backend/src/modules/tutor.ts) ----
+export type TutorMode = "teacher" | "coach" | "practice" | "revision";
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+export interface Preferences {
+  aiLanguage: "en" | "hinglish";
+  aiDocsConsentAt: string | null;
+  aiNoticeSeenAt: string | null;
+}
+
 export interface AiText {
   text: string;
   model: string;

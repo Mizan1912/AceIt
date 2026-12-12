@@ -59,13 +59,60 @@ export function aiConfig(env = process.env): AiConfig | null {
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
+export interface UsageRecord {
+  provider: string;
+  model: string;
+  status: string;
+  promptChars: number;
+  replyChars: number;
+  ms: number;
+}
+
+export interface ChatOptions {
+  maxTokens?: number;
+  env?: NodeJS.ProcessEnv;
+  /** Told about every request that reached a provider, ok or not (sizes only, no text). */
+  log?: (r: UsageRecord) => Promise<void> | void;
+}
+
 /** One chat completion. Throws HttpError with a plain message on any failure. */
 export async function chat(
   messages: ChatMessage[],
-  opts: { maxTokens?: number; env?: NodeJS.ProcessEnv } = {},
+  opts: ChatOptions = {},
 ): Promise<{ text: string; model: string; provider: string }> {
   const cfg = aiConfig(opts.env);
   if (!cfg) throw new HttpError(503, "ai_off", "AI is off. Everything else works without it.");
+  const started = Date.now();
+  const promptChars = messages.reduce((n, m) => n + m.content.length, 0);
+  const record = async (status: string, replyChars = 0) => {
+    try {
+      await opts.log?.({
+        provider: cfg.provider,
+        model: cfg.model,
+        status,
+        promptChars,
+        replyChars,
+        ms: Date.now() - started,
+      });
+    } catch {
+      // A failed log line never fails the answer.
+    }
+  };
+  try {
+    const r = await send(cfg, messages, opts.maxTokens ?? 700);
+    await record("ok", r.text.length);
+    return r;
+  } catch (e) {
+    await record(e instanceof HttpError ? e.code : "ai_error");
+    throw e;
+  }
+}
+
+async function send(
+  cfg: AiConfig,
+  messages: ChatMessage[],
+  maxTokens: number,
+): Promise<{ text: string; model: string; provider: string }> {
   let res: Response;
   try {
     res = await fetch(`${cfg.baseUrl}/chat/completions`, {
@@ -78,7 +125,7 @@ export async function chat(
         model: cfg.model,
         messages,
         temperature: 0.2,
-        max_tokens: opts.maxTokens ?? 700,
+        max_tokens: maxTokens,
       }),
       signal: AbortSignal.timeout(60_000),
     });

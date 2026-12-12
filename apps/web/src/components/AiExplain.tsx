@@ -39,6 +39,12 @@ export function AiExplain({ questionId, chosen }: { questionId: string; chosen?:
             book.
           </p>
           <p className="whitespace-pre-line">{explain.data.text}</p>
+          <a
+            href={`/tutor?question=${encodeURIComponent(questionId)}`}
+            className="mt-1 inline-flex min-h-11 items-center text-brand underline"
+          >
+            Ask a follow-up
+          </a>
         </div>
       )}
     </div>
