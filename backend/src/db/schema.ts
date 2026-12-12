@@ -616,6 +616,15 @@ export const studyDocs = pgTable("study_docs", {
   /** Text of each page, in order; page numbers are index + 1. */
   pages: jsonb("pages").$type<string[]>().notNull(),
   warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
+  /** The file as you added it (LIB-03, LIB-07): kept apart from the text, under storage/library. */
+  filename: text("filename"),
+  mimeType: text("mime_type"),
+  sizeBytes: integer("size_bytes"),
+  sha256: text("sha256"),
+  storagePath: text("storage_path"),
+  /** Your tags and syllabus topics (LIB-04). */
+  tags: text("tags").array().notNull().default([]),
+  topicIds: text("topic_ids").array().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

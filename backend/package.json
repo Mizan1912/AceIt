@@ -24,6 +24,7 @@
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
+    "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
     "postgres": "^4.3.0",
     "robots-parser": "^3.1.2",

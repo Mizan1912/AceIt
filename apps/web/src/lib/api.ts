@@ -371,11 +371,13 @@ export const api = {
   ) => req<{ preferences: Preferences }>("PATCH", "/api/preferences", p),
   aiExplain: (questionId: string, chosen: string | null) =>
     req<AiText>("POST", "/api/ai/explain", { questionId, chosen }),
-  docs: () => req<{ docs: StudyDocDto[] }>("GET", "/api/docs"),
+  docs: () => req<{ docs: StudyDocDto[]; storedIn?: string }>("GET", "/api/docs"),
+  tagDoc: (id: string, b: { tags?: string[]; topicIds?: string[] }) =>
+    req<{ ok: true }>("PATCH", `/api/docs/${id}`, b),
   uploadDoc: async (file: File, title: string) => {
-    const res = await fetch(`/api/docs?title=${encodeURIComponent(title)}`, {
+    const res = await fetch(`/api/docs?${new URLSearchParams({ title, filename: file.name })}`, {
       method: "POST",
-      headers: { "content-type": "application/pdf" },
+      headers: { "content-type": "application/octet-stream" },
       body: file,
     });
     const json = await res.json();
@@ -1218,6 +1220,12 @@ export interface StudyDocDto {
   id: string;
   title: string;
   pageCount: number;
+  chunks?: number;
+  filename?: string | null;
+  type?: string;
+  sizeBytes?: number | null;
+  tags?: string[];
+  topicIds?: string[];
   createdAt: string;
 }
 

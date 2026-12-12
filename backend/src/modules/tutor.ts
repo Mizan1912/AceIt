@@ -8,7 +8,50 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { questions, studyDocs } from "../db/schema";
-import { extract } from "../acquire/extract";
+import { extract, ocrImage } from "../acquire/extract";
+import { STORAGE_DIR } from "../acquire/pipeline";
+import { createHash } from "node:crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, extname, join } from "node:path";
+
+export const LIBRARY_DIR = join(STORAGE_DIR, "library");
+const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const KIND_OF: Record<string, string> = {
+  "application/pdf": "PDF",
+  [DOCX]: "Word",
+  "text/plain": "Text",
+  "image/png": "Photo",
+  "image/jpeg": "Photo",
+  "image/webp": "Photo",
+};
+const EXT: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".docx": DOCX,
+  ".txt": "text/plain",
+  ".md": "text/plain",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+function mimeOf(filename: string, body: Buffer): string | null {
+  if (body.subarray(0, 5).toString("latin1") === "%PDF-") return "application/pdf";
+  return EXT[extname(filename).toLowerCase()] ?? null;
+}
+/** Text without pages, cut into parts of about 3,000 characters at paragraph ends. */
+export function splitLong(text: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const para of text.split(/\n{2,}/)) {
+    if (cur && cur.length + para.length > 3000) {
+      out.push(cur.trim());
+      cur = "";
+    }
+    cur += `${para}\n\n`;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out.length ? out : [""];
+}
 import { aiConfig, chat } from "../lib/ai";
 import { HttpError, notFound, parse } from "../lib/http";
 import { allowedProviders, pendingNotices, preferencesOf, usageLogger } from "./ai-tutor";
@@ -137,6 +180,11 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
         id: studyDocs.id,
         title: studyDocs.title,
         pages: studyDocs.pages,
+        filename: studyDocs.filename,
+        mimeType: studyDocs.mimeType,
+        sizeBytes: studyDocs.sizeBytes,
+        tags: studyDocs.tags,
+        topicIds: studyDocs.topicIds,
         createdAt: studyDocs.createdAt,
       })
       .from(studyDocs)
@@ -146,35 +194,112 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
         id: d.id,
         title: d.title,
         pageCount: d.pages.length,
+        chunks: passages(d.pages).length,
+        filename: d.filename,
+        type: d.mimeType ? (KIND_OF[d.mimeType] ?? d.mimeType) : "PDF",
+        sizeBytes: d.sizeBytes,
+        tags: d.tags,
+        topicIds: d.topicIds,
         createdAt: d.createdAt.toISOString(),
       })),
+      storedIn: LIBRARY_DIR,
     };
   });
 
-  /** Body: the PDF itself (content-type application/pdf); ?title= names it. */
+  /**
+   * Add a study file (LIB-01): PDF, photo (read with OCR on this computer), Word
+   * (.docx) or text. Raw bytes in the body; ?title= and ?filename= in the query.
+   * The original file is kept under storage/library, its text separately (LIB-07).
+   */
   app.post("/api/docs", { bodyLimit: 40 * 1024 * 1024 }, async (req) => {
-    const { title } = parse(z.object({ title: z.string().trim().min(1).max(200) }), req.query);
+    const q = parse(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        filename: z.string().trim().max(255).optional(),
+      }),
+      req.query,
+    );
     const body = req.body;
-    if (!Buffer.isBuffer(body) || body.length < 100)
-      throw new HttpError(400, "no_pdf", "Send a PDF file.");
-    const page = await extract(body, "application/pdf", `${title}.pdf`);
-    const text = page.pages.join("").trim();
-    if (text.length < 50)
+    if (!Buffer.isBuffer(body) || body.length < 20)
+      throw new HttpError(400, "empty", "The file is empty.");
+    const filename = q.filename || `${q.title}.pdf`;
+    const mime = mimeOf(filename, body);
+    if (!mime)
       throw new HttpError(
         400,
-        "no_text",
-        "No readable text found in this PDF (a scan with no text layer?).",
+        "file_type",
+        "Add a PDF, a photo (JPG, PNG, WEBP), a Word file (.docx) or a text file.",
       );
+    let pages: string[];
+    let warnings: string[] = [];
+    if (mime.startsWith("image/")) {
+      pages = [await ocrImage(body)];
+      warnings = ["Read from a photo with OCR: some characters may be misread."];
+    } else if (mime === DOCX) {
+      const mammoth = await import("mammoth");
+      const r = await mammoth.extractRawText({ buffer: body });
+      // Word files have no pages: split into parts of about 3,000 characters for references.
+      pages = splitLong(r.value);
+    } else if (mime === "text/plain") {
+      pages = splitLong(body.toString("utf8"));
+    } else {
+      const ex = await extract(body, "application/pdf", filename);
+      pages = ex.pages;
+      warnings = ex.warnings;
+    }
+    const text = pages.join("").trim();
+    if (text.length < 20)
+      throw new HttpError(400, "no_text", "No readable text found in this file.");
+    const hash = createHash("sha256").update(body).digest("hex");
+    mkdirSync(LIBRARY_DIR, { recursive: true });
+    const safe = basename(filename).replace(/[^\w.\- ()]+/g, "_");
+    const storagePath = join(LIBRARY_DIR, `${hash.slice(0, 16)}-${safe}`);
+    writeFileSync(storagePath, body);
     const [row] = await db
       .insert(studyDocs)
-      .values({ title, pages: page.pages, warnings: page.warnings })
+      .values({
+        title: q.title,
+        pages,
+        warnings,
+        filename: safe,
+        mimeType: mime,
+        sizeBytes: body.length,
+        sha256: hash,
+        storagePath,
+      })
       .returning({ id: studyDocs.id });
-    return { id: row!.id, title, pageCount: page.pages.length, warnings: page.warnings };
+    return { id: row!.id, title: q.title, pageCount: pages.length, warnings };
+  });
+
+  /** Tags and syllabus topics on a document (LIB-04). */
+  app.patch("/api/docs/:id", async (req) => {
+    const { id } = parse(z.object({ id: z.uuid() }), req.params);
+    const b = parse(
+      z
+        .object({
+          title: z.string().trim().min(1).max(200).optional(),
+          tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+          topicIds: z.array(z.string().min(1).max(80)).max(20).optional(),
+        })
+        .strict(),
+      req.body,
+    );
+    const [r] = await db
+      .update(studyDocs)
+      .set(b)
+      .where(eq(studyDocs.id, id))
+      .returning({ id: studyDocs.id });
+    if (!r) throw notFound("Document");
+    return { ok: true };
   });
 
   app.delete("/api/docs/:id", async (req) => {
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
-    await db.delete(studyDocs).where(eq(studyDocs.id, id));
+    const [d] = await db
+      .delete(studyDocs)
+      .where(eq(studyDocs.id, id))
+      .returning({ path: studyDocs.storagePath });
+    if (d?.path) rmSync(d.path, { force: true });
     return { ok: true };
   });
 

@@ -2,7 +2,77 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { AiTag, useAiStatus } from "../components/AiExplain";
 import { Card, ErrorNote, PageTitle, btnPrimary, btnSecondary } from "../components/ui";
-import { api } from "../lib/api";
+import { api, type StudyDocDto } from "../lib/api";
+
+/** Your tags and a syllabus topic on a document (LIB-04). */
+function DocTags({ doc }: { doc: StudyDocDto }) {
+  const qc = useQueryClient();
+  const topics = useQuery({ queryKey: ["content-topics"], queryFn: api.content.topics });
+  const [text, setText] = useState((doc.tags ?? []).join(", "));
+  const [shownFor, setShownFor] = useState(doc.id);
+  if (shownFor !== doc.id) {
+    setShownFor(doc.id);
+    setText((doc.tags ?? []).join(", "));
+  }
+  const save = useMutation({
+    mutationFn: (b: { tags?: string[]; topicIds?: string[] }) => api.tagDoc(doc.id, b),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["docs"] }),
+  });
+  const names = new Map((topics.data?.topics ?? []).map((t) => [t.id, t.name]));
+  return (
+    <div className="mb-3 flex flex-wrap items-end gap-2 text-sm">
+      <label className="min-w-40 flex-1">
+        <span className="block text-xs text-muted">Tags (comma between)</span>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() =>
+            save.mutate({
+              tags: [
+                ...new Set(
+                  text
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                ),
+              ],
+            })
+          }
+          placeholder="notes, physics, revision"
+          className="mt-1 min-h-11 w-full rounded-md border border-line bg-surface px-2"
+        />
+      </label>
+      <label className="min-w-40 flex-1">
+        <span className="block text-xs text-muted">Topic</span>
+        <select
+          value=""
+          onChange={(e) =>
+            e.target.value &&
+            save.mutate({ topicIds: [...new Set([...(doc.topicIds ?? []), e.target.value])] })
+          }
+          className="mt-1 min-h-11 w-full rounded-md border border-line bg-surface px-2"
+        >
+          <option value="">Add a topic…</option>
+          {(topics.data?.topics ?? []).map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(doc.topicIds ?? []).map((id) => (
+        <button
+          key={id}
+          className="inline-flex min-h-11 items-center rounded-full border border-line px-3 text-xs hover:border-brand"
+          onClick={() => save.mutate({ topicIds: (doc.topicIds ?? []).filter((x) => x !== id) })}
+          title="Remove this topic"
+        >
+          {names.get(id) ?? id} ×
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Ask my PDF: search your own PDFs; with AI on, get an answer from the matching pages. */
 export function DocsPage() {
@@ -13,7 +83,7 @@ export function DocsPage() {
   const [question, setQuestion] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const upload = useMutation({
-    mutationFn: (f: File) => api.uploadDoc(f, f.name.replace(/\.pdf$/i, "")),
+    mutationFn: (f: File) => api.uploadDoc(f, f.name.replace(/\.[a-z0-9]+$/i, "")),
     onSuccess: async (d) => {
       await qc.invalidateQueries({ queryKey: ["docs"] });
       setPicked(d.id);
@@ -47,7 +117,7 @@ export function DocsPage() {
     <div>
       <PageTitle
         title="Ask my PDF"
-        sub="Add your notes, a book chapter or the exam bulletin, then ask it questions. Finding the right pages works without AI."
+        sub="Add your notes, a book chapter, the exam bulletin or a photo of a page (PDF, Word, text or image), then ask it questions. Finding the right pages works without AI."
       />
       <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
         <AiTag />
@@ -66,7 +136,7 @@ export function DocsPage() {
       </p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
         <Card className="h-fit">
-          <h2 className="mb-2 font-semibold">Your PDFs</h2>
+          <h2 className="mb-2 font-semibold">Your files</h2>
           {list.length === 0 && <p className="text-sm text-muted">None yet.</p>}
           <ul className="mb-3 space-y-1">
             {list.map((d) => (
@@ -79,19 +149,23 @@ export function DocsPage() {
                   }}
                 >
                   {d.title}
-                  <span className="block text-xs text-muted">{d.pageCount} pages</span>
+                  <span className="block text-xs text-muted">
+                    {d.type ?? "PDF"} · {d.pageCount}{" "}
+                    {d.type === "Photo" ? "page" : d.type === "PDF" || !d.type ? "pages" : "parts"}
+                    {d.tags?.length ? ` · ${d.tags.join(", ")}` : ""}
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
           <label htmlFor="doc-file" className="block text-sm font-medium">
-            Add a PDF
+            Add a file
           </label>
           <input
             id="doc-file"
             ref={fileRef}
             type="file"
-            accept="application/pdf,.pdf"
+            accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
             className="mt-1 block w-full text-sm"
             disabled={upload.isPending}
             onChange={(e) => {
@@ -100,7 +174,9 @@ export function DocsPage() {
             }}
           />
           <p className="mt-1 text-xs text-muted">
-            {upload.isPending ? "Reading the PDF…" : "Stays on this computer. Up to 40 MB."}
+            {upload.isPending
+              ? "Reading the file (photos take a little longer)…"
+              : `PDF, Word, text or photo. A copy stays on this computer${docs.data?.storedIn ? ` (${docs.data.storedIn})` : ""}. Up to 40 MB.`}
           </p>
           {upload.error && <ErrorNote error={upload.error} />}
         </Card>
@@ -118,15 +194,16 @@ export function DocsPage() {
                   onClick={() => {
                     if (
                       confirm(
-                        `Remove "${current.title}" from StudyOS? The file on your computer stays.`,
+                        `Remove "${current.title}" from StudyOS? StudyOS's copy and its text are deleted; your own file stays where it is.`,
                       )
                     )
                       remove.mutate(current.id);
                   }}
                 >
-                  Remove this PDF
+                  Remove this file
                 </button>
               </div>
+              <DocTags doc={current} />
               <form
                 className="flex flex-wrap gap-2"
                 onSubmit={(e) => {
