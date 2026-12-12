@@ -118,6 +118,14 @@ export const api = {
       "POST",
       "/api/ai/providers/check",
     ),
+  intelClassify: (b: { questionIds?: string[]; sample?: number }) =>
+    req<{ results: unknown[] }>("POST", "/api/intel/classify", b),
+  intelReviewQueue: () => req<{ items: MappingReviewItem[] }>("GET", "/api/intel/review"),
+  intelReviewHistory: () => req<{ items: MappingReviewItem[] }>("GET", "/api/intel/review/history"),
+  intelReview: (
+    id: string,
+    b: { decision: "accept" | "correct" | "reject"; topicId?: string; note?: string },
+  ) => req<{ ok: true }>("POST", `/api/intel/review/${id}`, b),
   aiProviders: () => req<{ providers: AiProvider[] }>("GET", "/api/ai/providers"),
   aiTutor: (b: {
     mode: TutorMode;
@@ -620,6 +628,45 @@ export interface CreateExamBody {
 
 // ---- Study help (mirror backend/src/modules/tutor.ts) ----
 export type TutorMode = "teacher" | "coach" | "practice" | "revision";
+export interface TopicMapping {
+  id: string;
+  primaryTopicId: string;
+  secondaryTopicIds: string[];
+  confidence: number | null;
+  band: "high" | "medium" | "low" | null;
+  rationale: string | null;
+  method: "seed" | "keyword" | "ai" | "reviewer";
+  status: "proposed" | "accepted" | "rejected" | "superseded";
+  reviewer: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+export interface MappingReviewItem {
+  id: string;
+  questionId: string;
+  reason: string;
+  status: "open" | "resolved";
+  decision: string | null;
+  reviewer: string | null;
+  note: string | null;
+  question: {
+    id: string;
+    stem: string;
+    options: { key: string; text: string }[];
+    provenanceClass: string;
+    topicId: string;
+  } | null;
+  proposed: TopicMapping | null;
+  history: TopicMapping[];
+  run: {
+    provider: string;
+    model: string;
+    promptVersion: string;
+    valid: boolean;
+    errors: string[];
+    rawOutput: string | null;
+  } | null;
+}
 export interface AiProvider {
   id: string;
   label: string;

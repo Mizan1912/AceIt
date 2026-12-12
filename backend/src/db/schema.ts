@@ -14,6 +14,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -114,6 +115,9 @@ export const syllabusVersions = pgTable("syllabus_versions", {
     .references(() => exams.id),
   year: integer("year").notNull(),
   appliesTo: text("applies_to").array().notNull(),
+  /** When this syllabus starts and stops applying (PRD V1.2-9). Null when not announced. */
+  effectiveFrom: date("effective_from", { mode: "string" }),
+  effectiveTo: date("effective_to", { mode: "string" }),
   ...provenance(),
 });
 
@@ -182,6 +186,12 @@ export const questions = pgTable(
     verificationStatus: text("verification_status").$type<VerificationStatus>().notNull(),
     year: integer("year"),
     session: text("session"),
+    /** The paper this question appeared in (V1.2-4); null when the paper is not established. */
+    paperId: text("paper_id"),
+    /** Marks printed on the paper or a reliable answer scheme; null when not reliably known. */
+    marks: real("marks"),
+    /** Hash of the normalised stem and options, for duplicate detection. */
+    contentHash: text("content_hash"),
     /** False when the question was removed from the content files; kept for old attempts. */
     active: boolean("active").notNull().default(true),
   },
@@ -703,4 +713,197 @@ export const telegramItems = pgTable(
     uniqueIndex("telegram_items_msg").on(t.chatId, t.messageId),
     index("telegram_items_user").on(t.userId, t.status),
   ],
+);
+
+// ---------- Exam intelligence (PRD v1.2 addendum, V1.2-3 to V1.2-10) ----------
+
+/**
+ * A past paper whose exam cycle and source identity are known well enough to be
+ * a denominator for historical frequency (V1.2-4). Only "verified" papers count.
+ */
+export const examPapers = pgTable("exam_papers", {
+  id: text("id").primaryKey(),
+  examId: text("exam_id")
+    .notNull()
+    .references(() => exams.id),
+  year: integer("year").notNull(),
+  session: text("session"),
+  title: text("title").notNull(),
+  /** Questions printed in the paper, when known. */
+  totalQuestions: integer("total_questions"),
+  /** Total marks of the paper, only when the source states it reliably. */
+  totalMarks: real("total_marks"),
+  sourceUrl: text("source_url"),
+  verificationStatus: text("verification_status").$type<VerificationStatus>().notNull(),
+  notes: text("notes"),
+});
+
+/** Every place a canonical question was seen; duplicates stay inspectable (V1.2-4, V1.2-9). */
+export const questionSourceOccurrences = pgTable(
+  "question_source_occurrences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    acqSourceId: uuid("acq_source_id"),
+    acqQuestionId: uuid("acq_question_id"),
+    sourceUrl: text("source_url"),
+    domain: text("domain"),
+    page: integer("page"),
+    questionNumber: text("question_number"),
+    /** The wording and answer exactly as this source printed them. */
+    wording: text("wording"),
+    answerKey: text("answer_key"),
+    corroboration: text("corroboration").$type<"original" | "matches" | "conflicts">().notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("qso_question").on(t.questionId),
+    uniqueIndex("qso_acq").on(t.questionId, t.acqQuestionId),
+  ],
+);
+
+export type MappingStatus = "proposed" | "accepted" | "rejected" | "superseded";
+export type MappingMethod = "seed" | "keyword" | "ai" | "reviewer";
+
+/** Audited syllabus mapping of a question: one primary topic plus secondary tags (V1.2-3). */
+export const questionTopicMappings = pgTable(
+  "question_topic_mappings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    syllabusVersionId: text("syllabus_version_id")
+      .notNull()
+      .references(() => syllabusVersions.id),
+    subjectId: text("subject_id").notNull(),
+    chapterId: text("chapter_id").notNull(),
+    primaryTopicId: text("primary_topic_id")
+      .notNull()
+      .references(() => topics.id),
+    secondaryTopicIds: text("secondary_topic_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    difficulty: text("difficulty"),
+    confidence: real("confidence"),
+    band: text("band").$type<"high" | "medium" | "low">(),
+    rationale: text("rationale"),
+    evidence: text("evidence").array(),
+    method: text("method").$type<MappingMethod>().notNull(),
+    status: text("status").$type<MappingStatus>().notNull(),
+    runId: uuid("run_id"),
+    /** Who decided: "you" in the app, or the seed/content files. */
+    reviewer: text("reviewer"),
+    reason: text("reason"),
+    /** The mapping this one replaced, for the audit trail. */
+    replacesId: uuid("replaces_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("qtm_question").on(t.questionId, t.status),
+    index("qtm_topic").on(t.primaryTopicId, t.status),
+  ],
+);
+
+/** One call to the AI classifier: what was asked, what came back, whether it validated (V1.2-9). */
+export const classificationRuns = pgTable(
+  "classification_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    questionId: text("question_id"),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    promptVersion: text("prompt_version").notNull(),
+    schemaVersion: text("schema_version").notNull(),
+    syllabusVersionId: text("syllabus_version_id").notNull(),
+    rawOutput: text("raw_output"),
+    valid: boolean("valid").notNull(),
+    errors: text("errors").array().notNull(),
+    confidence: real("confidence"),
+    band: text("band"),
+    ms: integer("ms"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("classification_runs_question").on(t.questionId)],
+);
+
+/** Questions whose mapping needs a person: medium/low confidence, invalid output, conflicts. */
+export const taxonomyReviewQueue = pgTable(
+  "taxonomy_review_queue",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    mappingId: uuid("mapping_id"),
+    /** The classifier run that raised this task, if any. */
+    runId: uuid("run_id"),
+    reason: text("reason").notNull(),
+    status: text("status").$type<"open" | "resolved">().notNull().default("open"),
+    decision: text("decision").$type<"accepted" | "corrected" | "rejected">(),
+    reviewer: text("reviewer"),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [index("trq_status").on(t.status, t.createdAt)],
+);
+
+/** Precomputed topic metrics for one filter set; derived data, rebuilt from canonical records (V1.2-10). */
+export const topicAnalyticsSnapshots = pgTable(
+  "topic_analytics_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: text("exam_id").notNull(),
+    calcVersion: text("calc_version").notNull(),
+    filterKey: text("filter_key").notNull(),
+    filters: jsonb("filters").$type<Record<string, unknown>>().notNull(),
+    topicId: text("topic_id").notNull(),
+    metrics: jsonb("metrics").$type<Record<string, unknown>>().notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("tas_key").on(t.examId, t.filterKey)],
+);
+
+/** Coverage and confidence of one analytics calculation (V1.2-9). */
+export const analyticsCoverage = pgTable(
+  "analytics_coverage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: text("exam_id").notNull(),
+    calcVersion: text("calc_version").notNull(),
+    filterKey: text("filter_key").notNull(),
+    filters: jsonb("filters").$type<Record<string, unknown>>().notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ac_key").on(t.examId, t.filterKey, t.computedAt)],
+);
+
+/** A learner's topic priority with its factors, missing-data flags and reasons (V1.2-6, V1.2-9). */
+export const topicPriorityScores = pgTable(
+  "topic_priority_scores",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    examId: text("exam_id").notNull(),
+    topicId: text("topic_id").notNull(),
+    algorithmVersion: text("algorithm_version").notNull(),
+    factors: jsonb("factors").$type<Record<string, unknown>>().notNull(),
+    weights: jsonb("weights").$type<Record<string, number>>().notNull(),
+    missing: text("missing").array().notNull(),
+    examScore: real("exam_score"),
+    personalScore: real("personal_score"),
+    partial: boolean("partial").notNull(),
+    reasons: text("reasons").array().notNull(),
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("tps_user").on(t.userId, t.examId)],
 );

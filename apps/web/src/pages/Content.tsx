@@ -26,10 +26,12 @@ import {
   type TopicOption,
 } from "../lib/api";
 import { when } from "../lib/format";
+import { MappingReview } from "../components/MappingReview";
 
 const TABS = [
   { id: "overview", label: "Coverage" },
   { id: "review", label: "Review queue" },
+  { id: "mapping", label: "Topic mapping" },
   { id: "add", label: "Add your own" },
   { id: "sources", label: "Sources" },
   { id: "radar", label: "Exam Radar" },
@@ -120,6 +122,7 @@ export function ContentPage() {
 
       {tab === "overview" && <Overview o={o} />}
       {tab === "review" && <Review />}
+      {tab === "mapping" && <MappingReview />}
       {tab === "add" && <AddOwn onReview={() => setTab("review")} />}
       {tab === "sources" && <Sources />}
       {tab === "radar" && <Radar />}

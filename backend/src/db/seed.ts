@@ -222,6 +222,12 @@ export async function seedExam(db: Db, c: ExamContent) {
           set: excluded(["sourceIds", "licence", "author", "notes"]),
         });
     }
+    // A mapping a reviewer accepted wins over the topic in the content files (PRD V1.2-3).
+    await tx.execute(sql`
+      update questions q set topic_id = m.primary_topic_id
+      from question_topic_mappings m
+      where m.question_id = q.id and m.status = 'accepted' and m.method in ('ai', 'reviewer')
+        and q.exam_id = ${e.id}`);
     const ids = c.questions.map((q) => q.id);
     await tx
       .update(t.questions)

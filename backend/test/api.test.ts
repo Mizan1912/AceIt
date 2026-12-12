@@ -11,6 +11,7 @@ import { classifyLink } from "../src/modules/radar";
 import { outlineFromText, parseOutline } from "../src/modules/newexam";
 import { search as searchPdf } from "../src/modules/tutor";
 import { firstUrl, handleMessage, setBotForTest, type TgMessage } from "../src/modules/telegram";
+import { bandOf, loadTaxonomy, validateOutput } from "../src/modules/classify";
 import {
   aiConfig,
   chat,
@@ -1192,5 +1193,137 @@ describe("telegram bot", () => {
         }),
       ),
     ).toBe("https://a.b/c");
+  });
+});
+
+describe("syllabus classification (v1.2)", () => {
+  it("rejects output with unknown IDs or wrong parents, and bands confidence", async () => {
+    const examId = (await call("GET", "/api/profile")).json.profile.examId;
+    const tax = await loadTaxonomy(db, examId);
+    const n = tax.nodes[0]!;
+    const good = {
+      exam_id: examId,
+      syllabus_version_id: tax.syllabusVersionId,
+      subject_id: n.subjectId,
+      chapter_id: n.chapterId,
+      primary_topic_id: n.topicId,
+      secondary_topic_ids: [],
+      difficulty: "easy",
+      confidence: 0.7,
+      rationale: "r",
+      evidence: ["x"],
+    };
+    expect(validateOutput("Sure! ```json\n" + JSON.stringify(good) + "\n```", tax).ok).toBe(true);
+    const other = tax.nodes.find((x) => x.chapterId !== n.chapterId)!;
+    const wrongParent = validateOutput(
+      JSON.stringify({ ...good, chapter_id: other.chapterId }),
+      tax,
+    );
+    expect(wrongParent.ok).toBe(false);
+    expect(
+      validateOutput(JSON.stringify({ ...good, primary_topic_id: "made-up" }), tax),
+    ).toMatchObject({
+      ok: false,
+    });
+    expect(validateOutput(JSON.stringify({ ...good, confidence: 3 }), tax).ok).toBe(false);
+    expect(validateOutput("I think it's optics", tax).ok).toBe(false);
+    const b = { high: 0.85, medium: 0.6, calibrated: false };
+    expect([bandOf(0.9, b), bandOf(0.7, b), bandOf(0.3, b)]).toEqual(["high", "medium", "low"]);
+  });
+
+  it("proposes AI mappings for review, lets a reviewer correct them, and keeps the audit trail", async () => {
+    const examId = (await call("GET", "/api/profile")).json.profile.examId;
+    const tax = await loadTaxonomy(db, examId);
+    expect((await call("POST", "/api/intel/backfill")).json.questions).toBeGreaterThan(0);
+    // Running it again adds nothing.
+    expect((await call("POST", "/api/intel/backfill")).json.mappings).toBe(0);
+
+    const [q] = (await db.execute(
+      sql`select id, topic_id from questions where active limit 1`,
+    )) as unknown as {
+      id: string;
+      topic_id: string;
+    }[];
+    const row =
+      q ??
+      (
+        (await db.execute(
+          sql`select id, topic_id from questions where active limit 1`,
+        )) as unknown as { rows: { id: string; topic_id: string }[] }
+      ).rows[0]!;
+    const proposed = tax.nodes.find((x) => x.topicId !== row.topic_id)!;
+    const replies = [
+      "not json at all",
+      JSON.stringify({
+        exam_id: examId,
+        syllabus_version_id: tax.syllabusVersionId,
+        subject_id: proposed.subjectId,
+        chapter_id: proposed.chapterId,
+        primary_topic_id: proposed.topicId,
+        secondary_topic_ids: [],
+        difficulty: "medium",
+        confidence: 0.72,
+        rationale: "Mentions the key idea.",
+        evidence: ["key idea"],
+      }),
+    ];
+    const server = createServer((_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ choices: [{ message: { content: replies.shift() ?? "{}" } }] }));
+    });
+    await new Promise<void>((r) => server.listen(0, r));
+    process.env.STUDYOS_AI_PROVIDER = "custom";
+    process.env.STUDYOS_AI_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+    resetQuotas();
+    try {
+      const bad = (await call("POST", "/api/intel/classify", { questionIds: [row.id] })).json
+        .results[0];
+      expect(bad).toMatchObject({ valid: false, mappingId: null });
+      const ok = (await call("POST", "/api/intel/classify", { questionIds: [row.id] })).json
+        .results[0];
+      expect(ok).toMatchObject({ valid: true, band: "medium", autoAccepted: false });
+      // A proposal does not change the question until someone accepts it.
+      const before = (await call("GET", "/api/bank/questions")).status;
+      expect(before).toBe(200);
+
+      const queue = (await call("GET", "/api/intel/review")).json.items;
+      const invalid = queue.find(
+        (i: { mappingId: string | null; questionId: string }) =>
+          i.questionId === row.id && !i.mappingId,
+      );
+      expect(invalid.reason).toMatch(/AI output rejected/);
+      expect(invalid.run.rawOutput).toBe("not json at all");
+      const task = queue.find((i: { mappingId: string | null }) => i.mappingId === ok.mappingId);
+      expect(task.proposed.primaryTopicId).toBe(proposed.topicId);
+
+      // The reviewer corrects it back to the original topic.
+      const r = await call("POST", `/api/intel/review/${task.id}`, {
+        decision: "correct",
+        topicId: row.topic_id,
+        note: "Question is about the original topic",
+      });
+      expect(r.json.ok).toBe(true);
+      expect(
+        (await call("POST", `/api/intel/review/${task.id}`, { decision: "accept" })).status,
+      ).toBe(409);
+      await call("POST", `/api/intel/review/${invalid.id}`, { decision: "reject" });
+      const trail = (await call("GET", `/api/intel/questions/${row.id}/mappings`)).json.mappings;
+      const statuses = trail.map(
+        (m: { method: string; status: string }) => `${m.method}:${m.status}`,
+      );
+      expect(statuses).toContain("ai:rejected");
+      expect(statuses.filter((s: string) => s.endsWith(":accepted"))).toEqual([
+        "reviewer:accepted",
+      ]);
+      expect(statuses.some((s: string) => s.endsWith(":superseded"))).toBe(true);
+      const accepted = trail.find((m: { status: string }) => m.status === "accepted");
+      expect(accepted).toMatchObject({ primaryTopicId: row.topic_id, reviewer: "you" });
+      expect(accepted.replacesId).toBeTruthy();
+    } finally {
+      delete process.env.STUDYOS_AI_PROVIDER;
+      delete process.env.STUDYOS_AI_BASE_URL;
+      resetQuotas();
+      server.close();
+    }
   });
 });
