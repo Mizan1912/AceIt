@@ -3,6 +3,7 @@ import { RemindersCard } from "../components/Reminders";
 import { AppearanceCard } from "../components/AppearanceCard";
 import { AiProvidersCard } from "../components/AiProviders";
 import { AiUsageCard } from "../components/AiUsage";
+import { PrayerCard } from "../components/Prayer";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -112,6 +113,7 @@ export function SetupPage() {
         </form>
       </Card>
       {existing && <RemindersCard />}
+      {existing && <PrayerCard />}
       {existing && <AiProvidersCard />}
       {existing && <AiUsageCard />}
       {existing && <AppearanceCard />}

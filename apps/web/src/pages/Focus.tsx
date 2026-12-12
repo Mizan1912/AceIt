@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ErrorNote, btnPrimary, btnSecondary } from "../components/ui";
 import { api } from "../lib/api";
+import { usePrayerSoon } from "../components/Prayer";
 
 const KEY = "studyos.focus";
 type Timer = { minutes: number; startedAt: string; endsAt: number | null; leftMs: number };
@@ -72,6 +73,7 @@ export function FocusCard() {
     set(null);
   };
 
+  const prayerSoon = usePrayerSoon(50);
   const f = focus.data;
   const max = Math.max(30, ...(f?.days.map((d) => d.minutes) ?? []));
   return (
@@ -134,6 +136,13 @@ export function FocusCard() {
                   Start {m} min
                 </button>
               ))}
+              {prayerSoon && (
+                <p className="w-full text-xs text-warn" role="status">
+                  {prayerSoon.inMin <= 0
+                    ? `It's ${prayerSoon.label} time now: pray first, then start.`
+                    : `${prayerSoon.label} is in ${prayerSoon.inMin} min${prayerSoon.inMin < 25 ? ": pray first, or start after" : ": a 50-minute block would run into it"}.`}
+                </p>
+              )}
             </div>
           )}
           {justDone && !timer && (

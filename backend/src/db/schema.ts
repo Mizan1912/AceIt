@@ -237,6 +237,25 @@ export interface UserPreferences {
   /** Browser notifications allowed by the learner (they still need the browser's permission). */
   notificationsOn?: boolean;
   reminders?: ReminderPrefs;
+  /** Optional prayer times (PRD NOT-05): off until turned on. */
+  prayer?: PrayerPrefs;
+}
+
+export interface PrayerPrefs {
+  on?: boolean;
+  /** A city from the built-in list, or null when lat/lng came from the browser. */
+  city?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  timeZone?: string;
+  /** adhan calculation method name, e.g. Karachi, MuslimWorldLeague. */
+  method?: string;
+  madhab?: "hanafi" | "shafi";
+  /** Minutes before each prayer to remind. */
+  remindBefore?: number;
+  remind?: boolean;
+  /** Minutes after the prayer time kept free of study reminders. */
+  window?: number;
 }
 
 export interface ReminderPrefs {

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { prayerBody } from "./prayer";
 import type { Db } from "../db/client";
 import { exams, users, type UserPreferences } from "../db/schema";
 import { HttpError, parse } from "../lib/http";
@@ -31,6 +32,7 @@ export const prefsBody = z
       )
       .optional(),
     notificationsOn: z.boolean().optional(),
+    prayer: prayerBody.optional(),
     reminders: z
       .object({
         study: z.boolean(),
@@ -87,6 +89,7 @@ export function profileRoutes(app: FastifyInstance, db: Db) {
       ...cur,
       ...body,
       ...(body.reminders ? { reminders: { ...cur.reminders, ...body.reminders } } : {}),
+      ...(body.prayer ? { prayer: { ...cur.prayer, ...body.prayer } } : {}),
       ...(body.aiProviders
         ? {
             aiProviders: Object.fromEntries(

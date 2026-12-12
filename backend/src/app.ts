@@ -23,6 +23,7 @@ import { analyticsRoutes } from "./modules/analytics";
 import { paperRoutes } from "./modules/papers";
 import { examSummaryRoutes } from "./modules/exam-summary";
 import { answerRoutes } from "./modules/answers";
+import { prayerRoutes } from "./modules/prayer";
 import { focusRoutes } from "./modules/focus";
 import { plannerRoutes } from "./modules/planner";
 import { backupRoutes } from "./modules/backup";
@@ -76,6 +77,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   paperRoutes(app, db);
   examSummaryRoutes(app, db);
   answerRoutes(app, db);
+  prayerRoutes(app, db);
   focusRoutes(app, db);
   plannerRoutes(app, db);
   backupRoutes(app, db);

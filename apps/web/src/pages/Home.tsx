@@ -15,6 +15,7 @@ import { api } from "../lib/api";
 import { marks, pct, when } from "../lib/format";
 import { XpCard } from "../components/Xp";
 import { CompanionCard, useCompanionOn } from "../components/Companion";
+import { PrayerStrip } from "../components/Prayer";
 import { FocusCard } from "./Focus";
 import { RadarCard } from "./Radar";
 import { TodayPlan } from "./Today";
@@ -54,6 +55,7 @@ export function HomePage() {
         </Card>
       )}
 
+      <PrayerStrip />
       <TodayPlan />
       {!companion && <XpCard />}
       <FocusCard />

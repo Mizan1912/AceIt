@@ -9,6 +9,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "../db/client";
 import type { ReminderPrefs } from "../db/schema";
 import { preferencesOf } from "./ai-tutor";
+import { prayerReminder, prayerWindowAt } from "./prayer";
 import { buildToday, type TodayDto } from "./today";
 
 const TZ = "Asia/Kolkata";
@@ -25,7 +26,7 @@ export const DEFAULT_REMINDERS: Required<ReminderPrefs> = {
 export interface Reminder {
   /** Same id all day: the app shows each one once. */
   id: string;
-  category: "study" | "revision" | "exam";
+  category: "study" | "revision" | "exam" | "prayer";
   title: string;
   body: string;
   link: string;
@@ -101,7 +102,13 @@ export function remindersFor(
 export function reminderRoutes(app: FastifyInstance, db: Db) {
   app.get("/api/reminders", async () => {
     const [today, prefs] = await Promise.all([buildToday(db), preferencesOf(db)]);
-    const r = remindersFor(today, prefs.reminders, new Date());
+    const now = new Date();
+    const r = remindersFor(today, prefs.reminders, now);
+    // Study nudges wait until a prayer window is over (they come back on the next check).
+    const inPrayer = prayerWindowAt(prefs.prayer, now);
+    if (inPrayer) r.reminders = r.reminders.filter((x) => x.category === "exam");
+    const pr = prayerReminder(prefs.prayer, now);
+    if (pr) r.reminders.unshift(pr);
     return {
       settings: { ...DEFAULT_REMINDERS, ...prefs.reminders },
       notificationsOn: !!prefs.notificationsOn,

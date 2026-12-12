@@ -20,6 +20,7 @@
     "@studyos/scoring": "workspace:*",
     "@studyos/shared": "workspace:*",
     "@tesseract.js-data/eng": "^1.0.0",
+    "adhan": "^4.4.6",
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",

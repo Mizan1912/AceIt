@@ -19,13 +19,7 @@ import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { extname } from "node:path";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import {
-  acqQuestions,
-  acqSources,
-  examPapers,
-  questions,
-  type AnswerOrigin,
-} from "../db/schema";
+import { acqQuestions, acqSources, examPapers, questions, type AnswerOrigin } from "../db/schema";
 import { HttpError, notFound, parse } from "../lib/http";
 import { requireProfile } from "../lib/user";
 import { chat } from "../lib/ai";

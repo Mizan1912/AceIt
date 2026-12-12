@@ -31,15 +31,17 @@ export function useReminderNotifier(enabled: boolean) {
     queryKey: ["reminders"],
     queryFn: api.reminders,
     enabled,
-    refetchInterval: 5 * 60_000,
+    refetchInterval: 2 * 60_000,
     refetchOnWindowFocus: true,
   });
   useEffect(() => {
     const d = rem.data;
-    if (!d?.notificationsOn || d.quiet || !canNotify() || Notification.permission !== "granted")
-      return;
+    if (!d?.notificationsOn || !canNotify() || Notification.permission !== "granted") return;
     const sent = sentIds();
-    const fresh = d.reminders.filter((r) => !sent.includes(r.id));
+    // Quiet hours hold study nudges, not the prayer times you asked for.
+    const fresh = d.reminders.filter(
+      (r) => !sent.includes(r.id) && (!d.quiet || r.category === "prayer"),
+    );
     if (!fresh.length) return;
     // Remember them first so a second tab does not repeat them.
     localStorage.setItem(SENT_KEY, JSON.stringify([...sent, ...fresh.map((r) => r.id)].slice(-60)));

@@ -325,8 +325,13 @@ export const api = {
         source: string;
       }[];
     }>("GET", "/api/reminders"),
+  prayer: () => req<PrayerDto>("GET", "/api/prayer"),
+  prayerPreview: (p: Partial<PrayerSettings>) => req<PrayerToday>("POST", "/api/prayer/preview", p),
   setPreferences: (
-    p: Partial<Omit<Preferences, "reminders">> & { reminders?: Partial<ReminderSettings> },
+    p: Partial<Omit<Preferences, "reminders" | "prayer">> & {
+      reminders?: Partial<ReminderSettings>;
+      prayer?: Partial<PrayerSettings>;
+    },
   ) => req<{ preferences: Preferences }>("PATCH", "/api/preferences", p),
   aiExplain: (questionId: string, chosen: string | null) =>
     req<AiText>("POST", "/api/ai/explain", { questionId, chosen }),
@@ -813,7 +818,43 @@ export interface Preferences {
   aiProviders: Record<string, { acceptedAt?: string | null; off?: boolean }>;
   notificationsOn: boolean;
   reminders: ReminderSettings;
+  prayer?: Partial<PrayerSettings>;
 }
+export interface PrayerSettings {
+  on: boolean;
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+  timeZone: string;
+  method: string;
+  madhab: "hanafi" | "shafi";
+  remindBefore: number;
+  remind: boolean;
+  window: number;
+}
+export interface PrayerTime {
+  name: "fajr" | "sunrise" | "dhuhr" | "asr" | "maghrib" | "isha";
+  label: string;
+  at: string;
+  time: string;
+  tomorrow?: boolean;
+}
+export type PrayerToday =
+  | { on: boolean; ready: false; settings: PrayerSettings }
+  | {
+      on: true;
+      ready: true;
+      date: string;
+      times: PrayerTime[];
+      next: PrayerTime | null;
+      inWindow: { name: string; label: string; time: string; endsAt: string } | null;
+      settings: PrayerSettings;
+      method: { name: string; asr: string; timeZone: string; place: string; source: string };
+    };
+export type PrayerDto = PrayerToday & {
+  cities: string[];
+  methods: { id: string; label: string }[];
+};
 export interface Flashcard {
   id: string;
   topicId: string | null;
