@@ -2,6 +2,7 @@ import { BackupCard } from "../components/BackupCard";
 import { RemindersCard } from "../components/Reminders";
 import { AppearanceCard } from "../components/AppearanceCard";
 import { AiProvidersCard } from "../components/AiProviders";
+import { AiUsageCard } from "../components/AiUsage";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -112,6 +113,7 @@ export function SetupPage() {
       </Card>
       {existing && <RemindersCard />}
       {existing && <AiProvidersCard />}
+      {existing && <AiUsageCard />}
       {existing && <AppearanceCard />}
       {existing && <BackupCard />}
     </div>

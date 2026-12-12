@@ -7,9 +7,17 @@ import {
   type VerificationStatus,
 } from "@studyos/shared";
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function Card({
+  children,
+  className = "",
+  id,
+}: {
+  children: ReactNode;
+  className?: string;
+  id?: string;
+}) {
   return (
-    <section className={`rounded-lg border border-line bg-surface p-5 ${className}`}>
+    <section id={id} className={`rounded-lg border border-line bg-surface p-5 ${className}`}>
       {children}
     </section>
   );

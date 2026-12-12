@@ -22,14 +22,14 @@ import type { Db } from "../db/client";
 import {
   acqQuestions,
   acqSources,
-  aiUsage,
   examPapers,
   questions,
   type AnswerOrigin,
 } from "../db/schema";
 import { HttpError, notFound, parse } from "../lib/http";
 import { requireProfile } from "../lib/user";
-import { chat, type UsageRecord } from "../lib/ai";
+import { chat } from "../lib/ai";
+import { allowedProviders, preferencesOf, usageLogger } from "./ai-tutor";
 import { extract, ocrImage } from "../acquire/extract";
 import { NEEDS_CHECK, readAnswerKey } from "../acquire/parse-questions";
 import { approveCandidate, passesGate, Pipeline } from "../acquire/pipeline";
@@ -243,10 +243,6 @@ export async function previewKey(db: Db, examId: string, paperId: string, text: 
   };
 }
 
-const logUsage = (db: Db) => async (r: UsageRecord) => {
-  await db.insert(aiUsage).values({ task: "answer_suggestion", ...r });
-};
-
 export function answerRoutes(app: FastifyInstance, db: Db) {
   app.get("/api/pyq/papers", async () => {
     const p = await requireProfile(db);
@@ -346,7 +342,13 @@ export function answerRoutes(app: FastifyInstance, db: Db) {
           content: `${q.stem}\n${q.options.map((o) => `${o.key}. ${o.text}`).join("\n")}`,
         },
       ],
-      { tier: "large", maxTokens: 300, cache: true, log: logUsage(db) },
+      {
+        tier: "large",
+        maxTokens: 300,
+        cache: true,
+        allowed: allowedProviders(await preferencesOf(db)),
+        log: usageLogger(db, "answer_suggestion"),
+      },
     );
     const m = r.text.match(/\{[\s\S]*\}/);
     let out: { key: string | null; why: string } = {

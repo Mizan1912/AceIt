@@ -151,6 +151,7 @@ export const api = {
         note: string;
       }
     >("POST", "/api/ai/tutor", b),
+  aiUsageSummary: () => req<AiUsageSummary>("GET", "/api/ai/usage/summary"),
   aiUsage: () =>
     req<{
       enabled: boolean;
@@ -990,6 +991,31 @@ export interface ChapterPyqs {
     session: string | null;
     declared: boolean;
   }[];
+}
+interface AiCounts {
+  today: number;
+  month: number;
+  tokensToday: number;
+  tokensMonth: number;
+  limitHitsToday: number;
+  limitHitsMonth: number;
+  failedToday: number;
+  failedMonth: number;
+}
+export interface AiUsageSummary {
+  total: AiCounts;
+  providers: (AiCounts & {
+    id: string;
+    label: string;
+    configured: boolean;
+    allowed: boolean;
+    dailyLimit: number | null;
+    leftToday: number | null;
+    resting: { until: string; reason: string } | null;
+  })[];
+  tasks: { task: string; label: string; today: number; month: number }[];
+  last: { at: string; status: string; task: string; provider: string } | null;
+  note: string;
 }
 export interface PyqPaper {
   id: string;

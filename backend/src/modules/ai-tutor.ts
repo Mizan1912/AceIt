@@ -282,6 +282,110 @@ export function aiTutorRoutes(app: FastifyInstance, db: Db) {
     results: await Promise.all(configuredProviders().map((p) => checkProvider(p))),
   }));
 
+  /**
+   * Where AI was used, per provider and feature, today and this month: requests,
+   * an estimate of tokens (characters / 4: providers do not all report tokens),
+   * free-limit hits, failures and what is left of today's free limit. Only sizes
+   * and outcomes are stored, never the prompt or the reply.
+   */
+  app.get("/api/ai/usage/summary", async () => {
+    const now = new Date();
+    const dayStart = new Date(now);
+    dayStart.setHours(0, 0, 0, 0);
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const utcDayStart = new Date(now.toISOString().slice(0, 10) + "T00:00:00Z");
+    const rows = await db
+      .select({
+        provider: aiUsage.provider,
+        task: aiUsage.task,
+        status: aiUsage.status,
+        today: sql<number>`count(*) filter (where ${aiUsage.at} >= ${dayStart.toISOString()}::timestamptz)::int`,
+        utcToday: sql<number>`count(*) filter (where ${aiUsage.at} >= ${utcDayStart.toISOString()}::timestamptz)::int`,
+        month: sql<number>`count(*)::int`,
+        charsToday: sql<number>`coalesce(sum(${aiUsage.promptChars} + ${aiUsage.replyChars}) filter (where ${aiUsage.at} >= ${dayStart.toISOString()}::timestamptz), 0)::int`,
+        charsMonth: sql<number>`coalesce(sum(${aiUsage.promptChars} + ${aiUsage.replyChars}), 0)::int`,
+      })
+      .from(aiUsage)
+      .where(gte(aiUsage.at, monthStart))
+      .groupBy(aiUsage.provider, aiUsage.task, aiUsage.status);
+    const [last] = await db.select().from(aiUsage).orderBy(desc(aiUsage.at)).limit(1);
+    const prefs = await preferencesOf(db);
+    const sum = (
+      rs: typeof rows,
+      k: "today" | "month" | "utcToday" | "charsToday" | "charsMonth",
+    ) => rs.reduce((n, r) => n + Number(r[k]), 0);
+    const counts = (rs: typeof rows) => ({
+      today: sum(rs, "today"),
+      month: sum(rs, "month"),
+      tokensToday: Math.round(sum(rs, "charsToday") / 4),
+      tokensMonth: Math.round(sum(rs, "charsMonth") / 4),
+      limitHitsToday: sum(
+        rs.filter((r) => r.status === "ai_limit"),
+        "today",
+      ),
+      limitHitsMonth: sum(
+        rs.filter((r) => r.status === "ai_limit"),
+        "month",
+      ),
+      failedToday: sum(
+        rs.filter((r) => r.status !== "ok" && r.status !== "ai_limit"),
+        "today",
+      ),
+      failedMonth: sum(
+        rs.filter((r) => r.status !== "ok" && r.status !== "ai_limit"),
+        "month",
+      ),
+    });
+    const TASKS: Record<string, string> = {
+      classify: "Sorting questions into topics",
+      explain: "Explain a question",
+      docs: "Ask my PDF",
+      answer_suggestion: "Suggest an answer (past papers)",
+    };
+    const providers = providerList()
+      .filter((p) => p.configured || rows.some((r) => r.provider === p.id))
+      .map((p) => {
+        const mine = rows.filter((r) => r.provider === p.id);
+        const usedUtc = sum(mine, "utcToday");
+        return {
+          id: p.id,
+          label: p.label,
+          configured: p.configured,
+          allowed:
+            p.local || (!!prefs.aiProviders?.[p.id]?.acceptedAt && !prefs.aiProviders?.[p.id]?.off),
+          dailyLimit: p.limits.rpd,
+          leftToday: p.limits.rpd === null ? null : Math.max(0, p.limits.rpd - usedUtc),
+          resting: p.configured ? limitedNow(p) : null,
+          ...counts(mine),
+        };
+      });
+    const tasks = [...new Set(rows.map((r) => r.task))]
+      .map((t) => {
+        const mine = rows.filter((r) => r.task === t);
+        return {
+          task: t,
+          label: TASKS[t] ?? (t.startsWith("tutor") ? "AI tutor" : t),
+          today: sum(mine, "today"),
+          month: sum(mine, "month"),
+        };
+      })
+      .sort((a, b) => b.month - a.month);
+    return {
+      total: counts(rows),
+      providers,
+      tasks,
+      last: last
+        ? {
+            at: last.at.toISOString(),
+            status: last.status,
+            task: TASKS[last.task] ?? last.task,
+            provider: last.provider,
+          }
+        : null,
+      note: "Tokens are estimated from text length. Only sizes and outcomes are kept, never what was sent or answered. Free limits reset each day (UTC).",
+    };
+  });
+
   /** Today's AI use, so the learner can see limits coming (PRD 11.2, AI-13). */
   app.get("/api/ai/usage", async () => {
     const since = new Date();

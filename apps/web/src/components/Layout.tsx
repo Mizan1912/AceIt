@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useReminderNotifier } from "./Reminders";
+import { AiUsageBadge } from "./AiUsage";
 import { ErrorNote, Loading } from "./ui";
 
 const NAV = [
@@ -67,6 +68,11 @@ export function Layout() {
             <Link to="/" className="text-lg font-semibold text-brand">
               StudyOS
             </Link>
+            {profile.data?.profile && (
+              <span className="md:ml-auto">
+                <AiUsageBadge />
+              </span>
+            )}
             <button
               className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line px-3 text-sm md:hidden"
               aria-expanded={menu}
