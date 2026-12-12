@@ -120,6 +120,16 @@ export function TodayPlan() {
             <p className="text-sm text-muted">
               {t.coverage.started} of {t.coverage.total} syllabus topics started
             </p>
+            <p className="text-sm text-muted">
+              Revision queue:{" "}
+              {t.revision.open === 0
+                ? "empty"
+                : `${t.revision.due} due today of ${t.revision.open} open${
+                    t.revision.due === 0 && t.revision.nextDueAt
+                      ? `, next on ${new Date(t.revision.nextDueAt).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}`
+                      : ""
+                  }`}
+            </p>
           </div>
           {t.practiceSet && (
             <button

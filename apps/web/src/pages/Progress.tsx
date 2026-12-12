@@ -152,6 +152,39 @@ export function ProgressPage() {
         </Card>
       </div>
 
+      <Card className="mb-4">
+        <h2 className="mb-2 font-semibold">Weak topics</h2>
+        {d.weakTopics.length === 0 ? (
+          <p className="text-sm text-muted">
+            None yet. A topic shows here once you have answered 3 or more of its questions and got
+            under 60% right.
+          </p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {d.weakTopics.map((t) => (
+              <li key={t.id}>
+                <Link
+                  to="/topic/$id"
+                  params={{ id: t.id }}
+                  className="flex min-h-11 items-center justify-between gap-3 py-2 hover:bg-canvas"
+                >
+                  <span>
+                    <span className="text-brand">{t.name}</span>
+                    <span className="text-xs text-muted"> · {t.subject}</span>
+                  </span>
+                  <span className="shrink-0 text-sm tabular-nums text-bad">
+                    {pctText(t.correct, t.attempted)}{" "}
+                    <span className="text-muted">
+                      ({t.correct}/{t.attempted})
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
       <div className="overflow-x-auto rounded-lg border border-line bg-surface">
         <table className="w-full min-w-[36rem] text-left text-sm">
           <thead>

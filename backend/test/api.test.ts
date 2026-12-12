@@ -291,6 +291,7 @@ describe("StudyOS API", () => {
     );
     expect(answered).toBeGreaterThan(0);
     expect(json.weeks).toHaveLength(8);
+    expect(Array.isArray(json.weakTopics)).toBe(true);
     expect(json.weeks[7].attempted).toBe(answered);
     expect(json.mocks.length).toBeGreaterThanOrEqual(1);
     expect(json.mocks[0].maxScore).toBeGreaterThan(0);

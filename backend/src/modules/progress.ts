@@ -32,6 +32,14 @@ export interface ProgressDto {
   weeks: { weekStart: string; attempted: number; correct: number }[];
   /** Weekly accuracy per subject, same weeks as above. */
   subjectWeeks: { subjectId: string; weekStart: string; attempted: number; correct: number }[];
+  /** Topics with at least 3 answers and under 60% right, weakest first. */
+  weakTopics: {
+    id: string;
+    name: string;
+    subject: string;
+    attempted: number;
+    correct: number;
+  }[];
   mocks: {
     id: string;
     title: string;
@@ -52,7 +60,7 @@ export function progressRoutes(app: FastifyInstance, db: Db) {
   app.get("/api/progress", async (): Promise<ProgressDto> => {
     const p = await requireProfile(db);
     const version = await pickSyllabus(db, p.examId);
-    if (!version) return { subjects: [], weeks: [], subjectWeeks: [], mocks: [] };
+    if (!version) return { subjects: [], weeks: [], subjectWeeks: [], weakTopics: [], mocks: [] };
 
     // One row per chapter with counts; answers count the latest submitted ones per question.
     const chapterRows = await rows<{
@@ -200,9 +208,34 @@ export function progressRoutes(app: FastifyInstance, db: Db) {
           order by submitted_at`,
     );
 
+    const weakTopics = await rows<{
+      id: string;
+      name: string;
+      subject: string;
+      attempted: number;
+      correct: number;
+    }>(
+      db,
+      sql`select t.id, t.name, regexp_replace(s.name, ' [(].*$', '') as subject,
+            count(*)::int as attempted,
+            count(*) filter (where a.selected = aq.answer_key)::int as correct
+          from answer_attempts a
+          join attempt_questions aq on aq.attempt_id = a.attempt_id and aq.question_id = a.question_id
+          join questions q on q.id = a.question_id
+          join topics t on t.id = q.topic_id
+          join chapters c on c.id = t.chapter_id
+          join subjects s on s.id = c.subject_id
+          where a.user_id = ${p.id} and a.selected is not null
+          group by t.id, t.name, s.name
+          having count(*) >= 3 and count(*) filter (where a.selected = aq.answer_key)::float / count(*) < 0.6
+          order by count(*) filter (where a.selected = aq.answer_key)::float / count(*), count(*) desc
+          limit 10`,
+    );
+
     return {
       subjects,
       weeks,
+      weakTopics,
       subjectWeeks: weekly
         .filter((r) => weekStarts.includes(r.week))
         .map((r) => ({

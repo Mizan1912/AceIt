@@ -386,6 +386,7 @@ export interface ProgressDto {
   subjects: (ProgressChapter & { chapters: ProgressChapter[] })[];
   weeks: { weekStart: string; attempted: number; correct: number }[];
   subjectWeeks: { subjectId: string; weekStart: string; attempted: number; correct: number }[];
+  weakTopics: { id: string; name: string; subject: string; attempted: number; correct: number }[];
   mocks: {
     id: string;
     title: string;
