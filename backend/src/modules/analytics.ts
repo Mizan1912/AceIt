@@ -145,10 +145,14 @@ export function computeAnalytics(
   const verifiedPapers = input.papers.filter(
     (p) => p.verificationStatus === "verified" || (view !== "verified" && p.declared),
   );
-  // The range spans verified papers and any year a question claims, so years we lack show as missing.
+  // The range spans counted papers and any year a past-year question of this view claims, so years
+  // we lack show as missing. (A practice page dated "2027" is not an exam year.)
   const years = [
     ...verifiedPapers.map((p) => p.year),
-    ...input.questions.map((q) => q.year).filter((y): y is number => y !== null),
+    ...input.questions
+      .filter((q) => classes.includes(q.provenanceClass))
+      .map((q) => q.year)
+      .filter((y): y is number => y !== null),
   ];
   const yearFrom = filters.yearFrom ?? (years.length ? Math.min(...years) : null);
   const yearTo = filters.yearTo ?? (years.length ? Math.max(...years) : null);

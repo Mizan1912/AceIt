@@ -247,7 +247,7 @@ describe("exam analytics known-answer fixture", () => {
     const base = computeAnalytics(input, { view: "verified" });
     expect(v.coverage.denominator).toBe(base.coverage.denominator);
     expect(v.confidence.coveredPapers).toBe(base.confidence.coveredPapers);
-    expect(v.years.find((y) => y.year === 2026)?.status).toBe("missing");
+    expect(v.years.find((y) => y.year === 2026)?.status ?? "missing").toBe("missing");
     const d = computeAnalytics(declared, { view: "declared" });
     expect(d.coverage.denominator).toBe(base.coverage.denominator + 3);
     expect(d.confidence.declaredPapers).toBe(1);

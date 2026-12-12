@@ -169,7 +169,9 @@ function Overview({ a }: { a: IntelAnalytics }) {
           <dd className="tabular-nums">{k.coveredPapers}</dd>
           <dt className="text-muted">Covered years</dt>
           <dd className="tabular-nums">{k.coveredYears}</dd>
-          <dt className="text-muted">Verified questions</dt>
+          <dt className="text-muted">
+            {a.filters.view === "verified" ? "Verified questions" : "Counted questions"}
+          </dt>
           <dd className="tabular-nums">{k.eligibleQuestions}</dd>
           <dt className="text-muted">Reviewed mappings</dt>
           <dd className="tabular-nums">{pct(k.reviewedMappingShare)}</dd>
@@ -187,7 +189,9 @@ function Overview({ a }: { a: IntelAnalytics }) {
         Counting:{" "}
         {a.filters.view === "verified"
           ? "verified actual past-year questions only"
-          : `comparison view (${a.filters.classes.join(", ")}), labelled`}
+          : a.filters.view === "declared"
+            ? "verified past papers plus papers you declared (your declaration, labelled)"
+            : `comparison view (${a.filters.classes.join(", ")}), labelled`}
         ; years {a.filters.yearFrom ?? "–"}–{a.filters.yearTo ?? "–"}
         {a.filters.subjectId ? `; subject ${a.filters.subjectId}` : ""}; one main topic per question
         (secondary tags never add to counts). Calculated {new Date(a.calculatedAt).toLocaleString()}{" "}
@@ -369,7 +373,12 @@ function UploadRow({ u, examName }: { u: UploadedPaper; examName: string }) {
       <p className="font-medium">{u.title ?? "Untitled file"}</p>
       <p className="text-xs text-muted">
         {u.questionsFound} questions read · {u.inBank} in your question bank · {u.waitingReview}{" "}
-        waiting in review{u.waitingReview > 0 ? " (only questions in the bank are counted)" : ""}
+        waiting in review
+        {u.waitingReview > 0
+          ? u.declared
+            ? " (they are not in practice yet, but still count in exam statistics)"
+            : " (not in practice yet)"
+          : ""}
       </p>
       {u.declared ? (
         <div className="mt-1">
