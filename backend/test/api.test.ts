@@ -296,6 +296,28 @@ describe("StudyOS API", () => {
     expect(json.mocks[0].maxScore).toBeGreaterThan(0);
   });
 
+  it("downloads an offline pack with answers and saves offline answers as a practice set", async () => {
+    const pack = await call("GET", "/api/offline/pack?count=20");
+    expect(pack.status).toBe(200);
+    expect(pack.json.questions).toHaveLength(20);
+    expect(pack.json.questions[0].answerKey).toMatch(/^[A-F]$/);
+    const qs = pack.json.questions.slice(0, 3);
+    const start = await call("POST", "/api/attempts/practice", {
+      questionIds: qs.map((q: { id: string }) => q.id),
+      title: "Offline practice",
+    });
+    expect(start.status).toBe(201);
+    expect(start.json.questions.map((q: { id: string }) => q.id)).toEqual(
+      qs.map((q: { id: string }) => q.id),
+    );
+    for (const q of qs)
+      await call("PUT", `/api/attempts/${start.json.id}/answers/${q.id}`, {
+        selected: q.answerKey,
+      });
+    const done = await call("POST", `/api/attempts/${start.json.id}/submit`);
+    expect(done.json.result.correct).toBe(3);
+  });
+
   it("starts one practice set over several topics", async () => {
     const { json: today } = await call("GET", "/api/today");
     const start = await call("POST", "/api/attempts/practice", {

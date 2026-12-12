@@ -215,36 +215,59 @@ export function attemptRoutes(app: FastifyInstance, db: Db) {
           topicId: z.string().optional(),
           /** Several topics in one set, such as today's plan. */
           topicIds: z.array(z.string()).min(1).max(10).optional(),
+          /** Exact questions, in order: used to save answers given offline. */
+          questionIds: z.array(z.string()).min(1).max(60).optional(),
           count: z.number().int().min(1).max(60).default(10),
           title: z.string().max(80).optional(),
         })
-        .refine((b) => b.topicId || b.topicIds, "Give topicId or topicIds."),
+        .refine(
+          (b) => b.topicId || b.topicIds || b.questionIds,
+          "Give topicId, topicIds or questionIds.",
+        ),
       req.body,
     );
-    const ids = body.topicIds ?? [body.topicId!];
+    const exact = body.questionIds
+      ? await db
+          .select({ id: questions.id, answerKey: questions.answerKey, topicId: questions.topicId })
+          .from(questions)
+          .where(
+            and(
+              usable,
+              inArray(questions.id, body.questionIds),
+              eq(questions.examId, profile.examId),
+            ),
+          )
+      : null;
+    const ids = exact
+      ? [...new Set(exact.map((q) => q.topicId))]
+      : (body.topicIds ?? [body.topicId!]);
     const found = await db.select().from(topics).where(inArray(topics.id, ids));
     if (found.length === 0) throw notFound("Topic");
     const topic = found.length === 1 ? found[0]! : null;
-    const pool = await db
-      .select({ id: questions.id, answerKey: questions.answerKey, topicId: questions.topicId })
-      .from(questions)
-      .where(
-        and(
-          usable,
-          inArray(
-            questions.topicId,
-            found.map((t) => t.id),
+    const pool =
+      exact ??
+      (await db
+        .select({ id: questions.id, answerKey: questions.answerKey, topicId: questions.topicId })
+        .from(questions)
+        .where(
+          and(
+            usable,
+            inArray(
+              questions.topicId,
+              found.map((t) => t.id),
+            ),
+            eq(questions.examId, profile.examId),
           ),
-          eq(questions.examId, profile.examId),
-        ),
-      );
+        ));
     if (pool.length === 0)
       throw new HttpError(
         400,
         "no_questions",
         topic ? "This topic has no practice questions yet." : "These topics have no questions yet.",
       );
-    const picked = topicBalanced(pool, body.count);
+    const picked = exact
+      ? body.questionIds!.map((id) => exact.find((q) => q.id === id)).filter((q) => q !== undefined)
+      : topicBalanced(pool, body.count);
 
     const id = await db.transaction(async (tx) => {
       const [a] = await tx

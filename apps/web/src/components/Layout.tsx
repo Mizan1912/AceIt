@@ -13,6 +13,7 @@ const NAV = [
   { to: "/progress", label: "Progress" },
   { to: "/history", label: "History" },
   { to: "/content", label: "Content" },
+  { to: "/offline", label: "Offline" },
 ] as const;
 
 export function Layout() {
@@ -75,9 +76,27 @@ export function Layout() {
         </header>
       )}
       <main className={`mx-auto px-4 py-6 ${focus ? "max-w-6xl" : "max-w-5xl"}`}>
-        {profile.isLoading && <Loading />}
-        {profile.error && <ErrorNote error={profile.error} />}
-        {profile.data && (needsSetup && pathname !== "/setup" ? null : <Outlet />)}
+        {pathname === "/offline" ? (
+          // Offline practice must work when StudyOS cannot be reached.
+          <Outlet />
+        ) : (
+          <>
+            {profile.isLoading && <Loading />}
+            {profile.error && (
+              <>
+                <ErrorNote error={profile.error} />
+                <p className="mt-3 text-sm">
+                  No connection to StudyOS?{" "}
+                  <Link to="/offline" className="text-brand underline">
+                    Practise offline
+                  </Link>{" "}
+                  with questions saved on this device.
+                </p>
+              </>
+            )}
+            {profile.data && (needsSetup && pathname !== "/setup" ? null : <Outlet />)}
+          </>
+        )}
       </main>
     </div>
   );

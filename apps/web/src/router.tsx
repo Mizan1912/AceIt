@@ -7,6 +7,7 @@ import { ExamPage } from "./pages/Exam";
 import { HistoryPage } from "./pages/History";
 import { HomePage } from "./pages/Home";
 import { MistakesPage } from "./pages/Mistakes";
+import { OfflinePage } from "./pages/Offline";
 import { ProgressPage } from "./pages/Progress";
 import { SetupPage } from "./pages/Setup";
 import { SyllabusPage } from "./pages/Syllabus";
@@ -37,6 +38,7 @@ const routeTree = root.addChildren([
   attemptRoute,
   r("/mistakes", MistakesPage),
   r("/progress", ProgressPage),
+  r("/offline", OfflinePage),
   r("/history", HistoryPage),
   r("/content", ContentPage),
 ]);

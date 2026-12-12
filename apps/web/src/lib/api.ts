@@ -73,6 +73,8 @@ export const api = {
   attempt: (id: string) => req<AttemptDetailDto>("GET", `/api/attempts/${id}`),
   today: () => req<TodayDto>("GET", "/api/today"),
   progress: () => req<ProgressDto>("GET", "/api/progress"),
+  startPracticeQuestions: (questionIds: string[], title: string) =>
+    req<AttemptDetailDto>("POST", "/api/attempts/practice", { questionIds, title }),
   startPracticeSet: (topicIds: string[], count: number, title: string) =>
     req<AttemptDetailDto>("POST", "/api/attempts/practice", { topicIds, count, title }),
   startPractice: (topicId: string, count: number) =>

@@ -7,6 +7,7 @@ import { attemptRoutes } from "./modules/attempts";
 import { bankRoutes } from "./modules/bank";
 import { todayRoutes } from "./modules/today";
 import { progressRoutes } from "./modules/progress";
+import { offlineRoutes } from "./modules/offline";
 import { dashboardRoutes } from "./modules/dashboard";
 import { examRoutes } from "./modules/exams";
 import { mistakeRoutes } from "./modules/mistakes";
@@ -41,5 +42,6 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   bankRoutes(app, db);
   todayRoutes(app, db);
   progressRoutes(app, db);
+  offlineRoutes(app, db);
   return app;
 }
