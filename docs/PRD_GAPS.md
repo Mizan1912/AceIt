@@ -14,7 +14,7 @@ Items are in PRD priority order: MUST first, then SHOULD, then COULD.
 | 6 | Confidence on exam reminders | NOT-10 | MUST | Partly | Exam-day reminders do not say how sure the date is | Nothing |
 | 7 | Exam data details | EXAM-10 | MUST | Partly | Publication date and maintainer are not always filled | Nothing |
 | 8 | Prayer (namaz) times | NOT-05 | COULD (asked by you) | Missing | No prayer times at all | Your city and calculation method, chosen in Setup |
-| 9 | Plan around prayer times | NOT-07 | SHOULD | Missing | Study blocks and reminders can clash with prayer | Nothing (after #8) |
+| 9 | Show how prayer times are calculated; keep study reminders out of prayer windows | NOT-07, NOT-06 | SHOULD / MUST | Missing | Comes with #8: method, time zone shown; location only if you turn it on | Nothing (after #8) |
 | 10 | Hours left and too-much-plan warning | PLAN-11, PLAN-03 | SHOULD | Missing | No "hours left vs hours needed" or warning that the plan won't fit | Nothing (after #1) |
 | 11 | Time split per day | PLAN-06 | SHOULD | Partly | The plan gives weeks, not minutes per subject per day | Nothing |
 | 12 | Application and admit-card milestones | DASH-04, NOT-02 | SHOULD | Partly | No list of deadlines (form, admit card, result) | Nothing |
