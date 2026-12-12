@@ -410,7 +410,7 @@ export async function checkProvider(
   q.minute.push(Date.now());
   q.day.n++;
   try {
-    const r = await send(p, model, [{ role: "user", content: "Reply with OK." }], 16);
+    const r = await send(p, model, [{ role: "user", content: "Reply with OK." }], 300);
     return { id: p.id, ok: true, status: "working", model: r.model, ms: Date.now() - started };
   } catch (e) {
     return { id: p.id, ok: false, status: (e as Error).message, model, ms: Date.now() - started };
