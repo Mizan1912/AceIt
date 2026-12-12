@@ -12,6 +12,7 @@ import { HttpError, parse } from "../lib/http";
 import { currentProfile } from "../lib/user";
 import { coverage } from "../acquire/coverage";
 import { examTopics } from "../acquire/exam-topics";
+import { importFile, importLink } from "../acquire/import";
 import { approveCandidate, rejectCandidate, runAcquisition } from "../acquire/pipeline";
 import { TopicMapper } from "../acquire/topics";
 import { loadProfile } from "../acquire/profile";
@@ -94,6 +95,44 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
       runs,
       coverage: await coverage(db, examId),
     };
+  });
+
+  // Files arrive as raw bytes (no multipart dependency); name and title travel in the query.
+  app.addContentTypeParser(
+    "application/octet-stream",
+    { parseAs: "buffer", bodyLimit: 50 * 1024 * 1024 },
+    (_req, body, done) => done(null, body),
+  );
+
+  app.post("/api/content/import/file", { bodyLimit: 50 * 1024 * 1024 }, async (req) => {
+    const q = parse(
+      z.object({ filename: z.string().min(1).max(255), title: z.string().max(300).optional() }),
+      req.query,
+    );
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || !body.length)
+      throw new HttpError(400, "empty", "The file is empty.");
+    try {
+      return await importFile(db, await examIdOf(db), {
+        body,
+        filename: q.filename,
+        title: q.title,
+      });
+    } catch (e) {
+      throw new HttpError(400, "import_failed", (e as Error).message);
+    }
+  });
+
+  app.post("/api/content/import/link", async (req) => {
+    const b = parse(
+      z.object({ url: z.string().min(4).max(2000), title: z.string().max(300).optional() }),
+      req.body,
+    );
+    try {
+      return await importLink(db, await examIdOf(db), b.url, b.title);
+    } catch (e) {
+      throw new HttpError(400, "import_failed", (e as Error).message);
+    }
   });
 
   app.post("/api/content/run", async (req) => {

@@ -18,12 +18,19 @@ import {
   btnPrimary,
   btnSecondary,
 } from "../components/ui";
-import { api, type Candidate, type ContentOverview, type TopicOption } from "../lib/api";
+import {
+  api,
+  type Candidate,
+  type ContentOverview,
+  type ImportResult,
+  type TopicOption,
+} from "../lib/api";
 import { when } from "../lib/format";
 
 const TABS = [
   { id: "overview", label: "Coverage" },
   { id: "review", label: "Review queue" },
+  { id: "add", label: "Add your own" },
   { id: "sources", label: "Sources" },
   { id: "radar", label: "Exam Radar" },
   { id: "log", label: "Activity" },
@@ -113,6 +120,7 @@ export function ContentPage() {
 
       {tab === "overview" && <Overview o={o} />}
       {tab === "review" && <Review />}
+      {tab === "add" && <AddOwn onReview={() => setTab("review")} />}
       {tab === "sources" && <Sources />}
       {tab === "radar" && <Radar />}
       {tab === "log" && <Log />}
@@ -268,6 +276,167 @@ function Overview({ o }: { o: ContentOverview }) {
         </Card>
       )}
     </>
+  );
+}
+
+type ImportRow = {
+  key: string;
+  label: string;
+  status: "working" | "done" | "failed";
+  result?: ImportResult;
+  error?: string;
+};
+
+/** Add papers the person already has: drop PDFs, or paste links. */
+function AddOwn({ onReview }: { onReview: () => void }) {
+  const qc = useQueryClient();
+  const [rows, setRows] = useState<ImportRow[]>([]);
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const busy = rows.some((r) => r.status === "working");
+
+  const track = async (label: string, job: () => Promise<ImportResult>) => {
+    const key = `${Date.now()}-${Math.random()}`;
+    setRows((r) => [{ key, label, status: "working" }, ...r]);
+    const set = (patch: Partial<ImportRow>) =>
+      setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+    try {
+      set({ status: "done", result: await job() });
+    } catch (e) {
+      set({ status: "failed", error: (e as Error).message });
+    }
+    qc.invalidateQueries({ queryKey: ["content"] });
+  };
+
+  const addFiles = async (files: FileList | File[]) => {
+    // One at a time: each file is read and parsed on this computer.
+    for (const f of Array.from(files)) await track(f.name, () => api.content.importFile(f));
+  };
+
+  const addLink = async () => {
+    const u = url.trim();
+    if (!u) return;
+    setUrl("");
+    setTitle("");
+    await track(u, () => api.content.importLink(u, title.trim()));
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <h2 className="font-medium">Add files</h2>
+        <p className="mt-1 text-sm text-muted">
+          Past papers, model papers or question sets you already have: PDF (scans too), saved web
+          pages (.html) or text. The questions are read out and labelled as added by you.
+        </p>
+        <label
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files);
+          }}
+          className={`mt-3 flex cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed px-4 py-8 text-sm ${
+            dragging ? "border-brand bg-blue-50 text-brand" : "border-line text-muted"
+          }`}
+        >
+          <span className="font-medium text-ink">Drop files here, or click to choose</span>
+          <span className="mt-1 text-xs">PDF, HTML or TXT, up to 50 MB each</span>
+          <input
+            type="file"
+            multiple
+            accept=".pdf,.html,.htm,.txt"
+            className="sr-only"
+            onChange={(e) => {
+              if (e.target.files?.length) void addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </Card>
+
+      <Card>
+        <h2 className="font-medium">Add a link</h2>
+        <p className="mt-1 text-sm text-muted">
+          A page or PDF on the web. It is opened now; links on it are queued for the next “Find more
+          content” run. Pages behind a login can't be read: download those yourself and add the file
+          instead.
+        </p>
+        <form
+          className="mt-3 flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addLink();
+          }}
+        >
+          <label className="min-w-64 flex-1 text-sm">
+            <span className="block text-xs text-muted">Web address</span>
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://…"
+              type="url"
+              required
+              className="mt-1 w-full rounded-md border border-line px-2 py-1"
+            />
+          </label>
+          <label className="min-w-48 text-sm">
+            <span className="block text-xs text-muted">Title (optional)</span>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. IMU CET 2024 paper"
+              className="mt-1 w-full rounded-md border border-line px-2 py-1"
+            />
+          </label>
+          <button className={btnPrimary} type="submit" disabled={!url.trim()}>
+            Add link
+          </button>
+        </form>
+      </Card>
+
+      {rows.length > 0 && (
+        <Card>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-medium">Added this session</h2>
+            {!busy && rows.some((r) => (r.result?.toReview ?? 0) > 0) && (
+              <button className={btnSecondary} onClick={onReview}>
+                Open review queue
+              </button>
+            )}
+          </div>
+          <ul className="mt-2 divide-y divide-line text-sm">
+            {rows.map((r) => (
+              <li key={r.key} className="py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="break-all font-medium">{r.result?.title ?? r.label}</span>
+                  {r.status === "working" && <Pill tone="info">Reading…</Pill>}
+                  {r.status === "failed" && <Pill tone="bad">Not added</Pill>}
+                  {r.status === "done" && (
+                    <Pill tone={r.result!.found ? "ok" : "warn"}>
+                      {r.result!.found} question{r.result!.found === 1 ? "" : "s"} found
+                    </Pill>
+                  )}
+                </div>
+                {r.result && r.result.found > 0 && (
+                  <p className="mt-1 text-muted">
+                    {r.result.added} added to practice, {r.result.toReview} waiting for review
+                    {r.result.duplicates ? `, ${r.result.duplicates} already known` : ""}.
+                  </p>
+                )}
+                {r.result?.note && <p className="mt-1 text-warn">{r.result.note}</p>}
+                {r.error && <p className="mt-1 text-bad">{r.error}</p>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
   );
 }
 

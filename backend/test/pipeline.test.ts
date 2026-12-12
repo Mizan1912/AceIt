@@ -205,3 +205,21 @@ describe("acquisition pipeline", () => {
     expect(queued?.state).toBe("discovered");
   });
 });
+
+describe("adding your own material", () => {
+  it("reads an uploaded PDF, labels it as added by you, and is safe to add twice", async () => {
+    const { importFile } = await import("../src/acquire/import");
+    const r = await importFile(db, "imu-cet", { body: pdf, filename: "my paper.pdf" });
+    expect(r.title).toBe("my paper");
+    expect(r.found).toBe(3);
+    // The same questions were already collected from the official site above.
+    expect(r.duplicates).toBe(3);
+    const [src] = await db.select().from(acqSources).where(eq(acqSources.domain, "local-file"));
+    expect(src).toMatchObject({ sourceType: "user_submitted", publisher: "You", state: "parsed" });
+    const again = await importFile(db, "imu-cet", { body: pdf, filename: "my paper.pdf" });
+    expect(again.found).toBe(3);
+    await expect(
+      importFile(db, "imu-cet", { body: Buffer.from("x"), filename: "photo.jpg" }),
+    ).rejects.toThrow(/Only/);
+  });
+});

@@ -23,12 +23,12 @@ import { createDb } from "../db/client";
 import { acqEvents, acqQuestions, acqSources } from "../db/schema";
 import { isMain } from "../lib/is-main";
 import { coverage } from "./coverage";
-import { closeOcr, extract } from "./extract";
+import { closeOcr } from "./extract";
+import { importFile, importLink } from "./import";
 import { Pipeline, reparseAll, runAcquisition } from "./pipeline";
 import { profilePath } from "./profile";
 import { runRadar } from "./radar";
 import { search, searchProviders } from "./search";
-import { canonicalUrl, sha256 } from "./dedupe";
 
 function args(argv: string[]) {
   const out: Record<string, string | boolean> = {};
@@ -101,59 +101,14 @@ async function importOne(
   title?: string,
 ) {
   if (!target) throw new Error("Give a file path or URL to import.");
-  const p = new Pipeline(db, { examId: exam, autoApprove: true });
-  await p.init();
-  await p.startRun("import");
-  if (/^https?:/i.test(target)) {
-    await p.addSource(target, { title, relevance: 100, depth: 0 });
-    const [src] = await db
-      .select()
-      .from(acqSources)
-      .where(and(eq(acqSources.examId, exam), eq(acqSources.canonicalUrl, canonicalUrl(target))));
-    if (!src) throw new Error("That address is not allowed for this exam (blocked domain?).");
-    await p.processSource(src);
-  } else {
-    const file = resolve(target);
-    const body = readFileSync(file);
-    const ex = await extract(body, file.endsWith(".pdf") ? "application/pdf" : "text/html", file);
-    const url = `file://${sha256(body).slice(0, 16)}/${basename(file)}`;
-    const [src] = await db
-      .insert(acqSources)
-      .values({
-        examId: exam,
-        canonicalUrl: url,
-        domain: "local-file",
-        publisher: "You",
-        sourceType: "user_submitted",
-        accessType: "user-submitted",
-        title: title ?? basename(file),
-        state: "extracted",
-        fetchedAt: new Date(),
-        snapshotPath: file,
-        extractionMethod: ex.method,
-        pageCount: ex.pages.length,
-        textChars: ex.pages.join("").length,
-        relevance: 100,
-      })
-      .onConflictDoUpdate({
-        target: [acqSources.examId, acqSources.canonicalUrl],
-        set: { fetchedAt: new Date() },
-      })
-      .returning();
-    const n = await p.parseSource(src!.id, ex.pages, {
-      sourceType: "user_submitted",
-      title: title ?? basename(file),
-      url,
-      year: null,
-      session: null,
-    });
-    await db
-      .update(acqSources)
-      .set({ questionsFound: n, state: n ? "parsed" : "extracted" })
-      .where(eq(acqSources.id, src!.id));
-  }
-  await p.finishRun("finished");
-  console.log("Import finished:", p.stats);
+  const r = /^https?:/i.test(target)
+    ? await importLink(db, exam, target, title)
+    : await importFile(db, exam, {
+        body: readFileSync(resolve(target)),
+        filename: basename(target),
+        title,
+      });
+  console.log("Import finished:", r);
 }
 
 async function printStatus(db: ReturnType<typeof createDb>["db"], exam: string) {

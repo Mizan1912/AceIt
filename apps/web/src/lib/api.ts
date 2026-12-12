@@ -28,11 +28,16 @@ export class ApiError extends Error {
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
+  // A File/Blob goes as raw bytes; everything else as JSON.
+  const raw = body instanceof Blob;
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers:
+        body === undefined
+          ? undefined
+          : { "content-type": raw ? "application/octet-stream" : "application/json" },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(
@@ -110,6 +115,14 @@ export const api = {
         `/api/content/candidates/${id}/approve`,
         b,
       ),
+    importFile: (file: File) =>
+      req<ImportResult>(
+        "POST",
+        `/api/content/import/file?${new URLSearchParams({ filename: file.name })}`,
+        file,
+      ),
+    importLink: (url: string, title?: string) =>
+      req<ImportResult>("POST", "/api/content/import/link", { url, title: title || undefined }),
     approveReady: () => req<{ added: number }>("POST", "/api/content/candidates/approve-ready", {}),
     reject: (id: string) => req("POST", `/api/content/candidates/${id}/reject`, {}),
     changes: () => req<{ changes: RadarChange[] }>("GET", "/api/content/changes"),
@@ -218,6 +231,15 @@ export interface Candidate {
     chapter: string;
     subject: string;
   }[];
+}
+
+export interface ImportResult {
+  title: string;
+  found: number;
+  added: number;
+  duplicates: number;
+  toReview: number;
+  note: string | null;
 }
 
 export interface TopicOption {
