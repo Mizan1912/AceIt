@@ -8,3 +8,4 @@ storage/
 screenshots/
 .playwright-mcp/
 *.tmp.cjs
+studyos-wifi-qr.png
