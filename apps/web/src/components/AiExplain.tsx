@@ -14,7 +14,7 @@ export function AiTag() {
 export const useAiStatus = () =>
   useQuery({ queryKey: ["ai-status"], queryFn: api.aiStatus, staleTime: 60_000 });
 
-/** "Explain with AI" for one question. Renders nothing while AI is off. */
+/** "Explain with AI" for one question. Renders nothing until an AI provider is set up. */
 export function AiExplain({ questionId, chosen }: { questionId: string; chosen?: string | null }) {
   const status = useAiStatus();
   const explain = useMutation({ mutationFn: () => api.aiExplain(questionId, chosen ?? null) });

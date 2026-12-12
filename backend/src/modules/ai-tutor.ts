@@ -23,7 +23,16 @@ import {
   users,
   type UserPreferences,
 } from "../db/schema";
-import { aiConfig, chat, type ChatMessage, type UsageRecord } from "../lib/ai";
+import {
+  chat,
+  checkProvider,
+  configuredProviders,
+  limitedNow,
+  providerList,
+  usageNow,
+  type ChatMessage,
+  type UsageRecord,
+} from "../lib/ai";
 import { notFound, parse } from "../lib/http";
 import { currentProfile } from "../lib/user";
 
@@ -63,6 +72,20 @@ export async function preferencesOf(db: Db): Promise<UserPreferences> {
   if (!p) return {};
   const [u] = await db.select({ p: users.preferences }).from(users).where(eq(users.id, p.id));
   return u?.p ?? {};
+}
+
+/** Cloud providers the learner accepted the note for and did not switch off (PRD 11.3). */
+export function allowedProviders(prefs: UserPreferences): string[] {
+  return Object.entries(prefs.aiProviders ?? {})
+    .filter(([, v]) => v.acceptedAt && !v.off)
+    .map(([k]) => k);
+}
+
+/** Configured cloud providers whose data note the learner has not accepted yet. */
+export function pendingNotices(prefs: UserPreferences) {
+  return configuredProviders()
+    .filter((p) => !p.local && !prefs.aiProviders?.[p.id]?.acceptedAt)
+    .map((p) => ({ id: p.id, label: p.label, dataNote: p.dataNote }));
 }
 
 interface Grounding {
@@ -217,7 +240,12 @@ export function aiTutorRoutes(app: FastifyInstance, db: Db) {
       "if asked and it is not in EXAM DATA, say StudyOS does not have it and point to the official website. " +
       "If you think an answer key is wrong, say so plainly.";
     const msgs: ChatMessage[] = [{ role: "system", content: system }, ...b.messages.slice(-12)];
-    const r = await chat(msgs, { maxTokens: 900, log: usageLogger(db, `tutor:${b.mode}`) });
+    const r = await chat(msgs, {
+      maxTokens: 900,
+      tier: "large",
+      allowed: allowedProviders(prefs),
+      log: usageLogger(db, `tutor:${b.mode}`),
+    });
     return {
       ...r,
       label: "AI" as const,
@@ -226,6 +254,33 @@ export function aiTutorRoutes(app: FastifyInstance, db: Db) {
       note: "Sentences marked [exam data] come from StudyOS; the rest is the AI's general knowledge.",
     };
   });
+
+  /** Every provider in routing order: set up or not, accepted, switched off, resting (PRD 11.2). */
+  app.get("/api/ai/providers", async () => {
+    const prefs = await preferencesOf(db);
+    return {
+      providers: providerList().map((p) => ({
+        id: p.id,
+        label: p.label,
+        configured: p.configured,
+        local: p.local,
+        keyEnv: p.keyEnv,
+        signup: p.signup,
+        models: p.models,
+        limits: p.limits,
+        dataNote: p.dataNote,
+        accepted: p.local || !!prefs.aiProviders?.[p.id]?.acceptedAt,
+        off: !!prefs.aiProviders?.[p.id]?.off,
+        limited: p.configured ? limitedNow(p) : null,
+        used: usageNow(p.id),
+      })),
+    };
+  });
+
+  /** One tiny request per configured provider; status only, no learner data sent. */
+  app.post("/api/ai/providers/check", async () => ({
+    results: await Promise.all(configuredProviders().map((p) => checkProvider(p))),
+  }));
 
   /** Today's AI use, so the learner can see limits coming (PRD 11.2, AI-13). */
   app.get("/api/ai/usage", async () => {
@@ -237,11 +292,11 @@ export function aiTutorRoutes(app: FastifyInstance, db: Db) {
       .where(gte(aiUsage.at, since))
       .groupBy(aiUsage.status);
     const [last] = await db.select().from(aiUsage).orderBy(desc(aiUsage.at)).limit(1);
-    const cfg = aiConfig();
+    const cfg = configuredProviders()[0];
     return {
       enabled: !!cfg,
       provider: cfg?.label ?? null,
-      model: cfg?.model ?? null,
+      model: cfg?.models.large ?? null,
       today: {
         requests: rows.reduce((n, r) => n + r.n, 0),
         ok: rows.find((r) => r.status === "ok")?.n ?? 0,

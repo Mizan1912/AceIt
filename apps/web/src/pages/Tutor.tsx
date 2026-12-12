@@ -105,8 +105,9 @@ export function TutorPage() {
             <AiTag /> The AI tutor is off
           </p>
           <p className="mb-3 text-sm text-muted">
-            It turns on when a free AI key is added to the .env file (see README). Everything else
-            works without it:
+            The AI tutor needs at least one free AI key (Groq, OpenRouter or Gemini) in the .env
+            file on this PC. Setup → AI providers shows which are set up. Until then, these work
+            without AI:
           </p>
           <div className="flex flex-wrap gap-2">
             <Link to="/syllabus" className={btnSecondary}>
@@ -138,18 +139,42 @@ export function TutorPage() {
           <p className="mb-1 flex items-center gap-2 font-medium">
             <AiTag /> Before your first question
           </p>
-          <p className="mb-3 text-sm text-muted">
+          <p className="mb-2 text-sm text-muted">
             Your messages, the chosen topic, the exam pattern and your score on that topic are sent
-            to {ai.data.provider}. Your name and your PDFs are not. Free AI services may keep what
-            you send to improve their products. AI answers can be wrong.
+            to the AI provider that answers. Your name and your PDFs are not. AI answers can be
+            wrong. StudyOS tries the providers in this order and moves on when one hits its free
+            limit:
           </p>
-          <button
-            className={btnPrimary}
-            disabled={prefs.isPending}
-            onClick={() => prefs.mutate({ aiNoticeSeenAt: new Date().toISOString() })}
-          >
-            I understand
-          </button>
+          <ul className="mb-3 space-y-1 text-sm">
+            {ai.data.pendingNotices.map((n) => (
+              <li key={n.id}>
+                <span className="font-medium">{n.label}:</span>{" "}
+                <span className="text-muted">{n.dataNote}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              className={btnPrimary}
+              disabled={prefs.isPending}
+              onClick={() => {
+                const now = new Date().toISOString();
+                prefs.mutate({
+                  aiProviders: Object.fromEntries(
+                    ai.data.pendingNotices.map((n) => [n.id, { acceptedAt: now }]),
+                  ),
+                });
+              }}
+            >
+              Allow {ai.data.pendingNotices.length === 1 ? "it" : "all of them"}
+            </button>
+            <Link
+              to="/setup"
+              className="inline-flex min-h-11 items-center text-sm text-brand underline"
+            >
+              Choose one by one in Setup
+            </Link>
+          </div>
         </Card>
       )}
 

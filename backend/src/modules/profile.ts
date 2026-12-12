@@ -24,6 +24,12 @@ export const prefsBody = z
     aiLanguage: z.enum(["en", "hinglish"]).optional(),
     aiDocsConsentAt: iso,
     aiNoticeSeenAt: iso,
+    aiProviders: z
+      .partialRecord(
+        z.enum(["groq", "openrouter", "gemini"]),
+        z.object({ acceptedAt: iso, off: z.boolean().optional() }).strict(),
+      )
+      .optional(),
     notificationsOn: z.boolean().optional(),
     reminders: z
       .object({
@@ -81,6 +87,21 @@ export function profileRoutes(app: FastifyInstance, db: Db) {
       ...cur,
       ...body,
       ...(body.reminders ? { reminders: { ...cur.reminders, ...body.reminders } } : {}),
+      ...(body.aiProviders
+        ? {
+            aiProviders: Object.fromEntries(
+              [
+                ...new Set([
+                  ...Object.keys(cur.aiProviders ?? {}),
+                  ...Object.keys(body.aiProviders),
+                ]),
+              ].map((k) => [
+                k,
+                { ...cur.aiProviders?.[k], ...(body.aiProviders as Record<string, object>)[k] },
+              ]),
+            ),
+          }
+        : {}),
     } as UserPreferences;
     await db.update(users).set({ preferences: next }).where(eq(users.id, p.id));
     return { preferences: next };

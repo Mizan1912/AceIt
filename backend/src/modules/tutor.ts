@@ -1,5 +1,5 @@
 /**
- * Study help: an optional AI tutor that explains a question, and "Ask my PDF":
+ * Study help: AI explanations of a question, and "Ask my PDF":
  * add a PDF, search it, and (when AI is on) get an answer drawn only from the
  * matching pages, with page numbers. Search works without AI.
  */
@@ -11,7 +11,7 @@ import { questions, studyDocs } from "../db/schema";
 import { extract } from "../acquire/extract";
 import { aiConfig, chat } from "../lib/ai";
 import { HttpError, notFound, parse } from "../lib/http";
-import { preferencesOf, usageLogger } from "./ai-tutor";
+import { allowedProviders, pendingNotices, preferencesOf, usageLogger } from "./ai-tutor";
 
 const STOP = new Set(
   "the a an and or of to in on for with is are was were be by as at from that this which what how why when who does do did can it its into than then there their about between".split(
@@ -86,9 +86,12 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
   app.get("/api/ai/status", async () => {
     const c = aiConfig();
     const p = await preferencesOf(db);
+    const pending = pendingNotices(p);
     const consent = {
       docsConsent: !!p.aiDocsConsentAt,
-      noticeSeen: !!p.aiNoticeSeenAt,
+      noticeSeen: pending.length === 0,
+      pendingNotices: pending,
+      allowed: allowedProviders(p),
       language: p.aiLanguage ?? "en",
     };
     return c
@@ -118,7 +121,11 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
             ", then give one tip to remember it.",
         },
       ],
-      { log: usageLogger(db, "explain") },
+      {
+        tier: "small",
+        allowed: allowedProviders(await preferencesOf(db)),
+        log: usageLogger(db, "explain"),
+      },
     );
     return { ...r, label: "AI" as const };
   });
@@ -196,7 +203,12 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
             content: `Passages from "${doc.title}":\n\n${context}\n\nQuestion: ${question}`,
           },
         ],
-        { maxTokens: 400, log: usageLogger(db, "docs") },
+        {
+          maxTokens: 400,
+          tier: "large",
+          allowed: allowedProviders(prefs),
+          log: usageLogger(db, "docs"),
+        },
       );
       return { passages: found, answer: { ...r, label: "AI" as const } };
     } catch (e) {
