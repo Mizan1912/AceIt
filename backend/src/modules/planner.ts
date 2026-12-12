@@ -5,8 +5,11 @@
  * falling behind spreads what is left over the weeks remaining. Plain rules.
  */
 import type { FastifyInstance } from "fastify";
-import { sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "../db/client";
+import { planHistory, planOverrides, topics as topicsTable } from "../db/schema";
+import { notFound, parse } from "../lib/http";
 import { requireProfile } from "../lib/user";
 import { pickSyllabus } from "./exams";
 
@@ -20,6 +23,15 @@ export interface PlanTopic {
   state: PlanTopicState;
   attempted: number;
   accuracy: number | null;
+  /** Why it is in this week (PRD PLAN-08). */
+  reason?: string;
+  /** The learner put it in this week. */
+  pinned?: boolean;
+}
+export interface PlanOverride {
+  topicId: string;
+  week: string | null;
+  skipped: boolean;
 }
 export interface PlanWeek {
   start: string; // Monday, YYYY-MM-DD
@@ -53,11 +65,21 @@ const addDays = (d: string, n: number) =>
  * take turns in proportion to their weight (questions in the paper), so every
  * week mixes subjects the way the exam does.
  */
+export const reasonFor = (t: PlanTopic): string =>
+  t.state === "weak"
+    ? `Weak: ${t.accuracy}% right in ${t.attempted} answers, so it comes early`
+    : t.state === "started"
+      ? `Started (${t.attempted} answered), not yet at 8 answers with 75%`
+      : t.state === "done"
+        ? "Done"
+        : "Not started yet; placed so each week mixes subjects like the paper";
+
 export function planWeeks(
   topics: PlanTopic[],
   weights: Record<string, number>,
   today: string,
   examDate: string,
+  overrides: PlanOverride[] = [],
 ): PlanWeek[] {
   const first = mondayOf(today);
   const last = mondayOf(examDate);
@@ -68,9 +90,26 @@ export function planWeeks(
   const revise = count >= 8 ? 2 : count >= 3 ? 1 : 0;
   const learnWeeks = count - revise;
 
+  const weekStarts = Array.from({ length: count }, (_, i) => addDays(first, i * 7));
+  const learnStarts = weekStarts.slice(0, Math.max(1, learnWeeks));
+  const skipped = new Set(overrides.filter((o) => o.skipped).map((o) => o.topicId));
+  // A topic moved to a past week (or a revision week) goes into the nearest learning week.
+  const pinWeek = new Map<string, number>();
+  for (const o of overrides)
+    if (!o.skipped && o.week) {
+      const i = learnStarts.findIndex((s) => s === mondayOf(o.week!));
+      pinWeek.set(o.topicId, i >= 0 ? i : o.week < first ? 0 : learnStarts.length - 1);
+    }
+  const pinned: PlanTopic[][] = learnStarts.map(() => []);
+  for (const t of topics)
+    if (t.state !== "done" && pinWeek.has(t.id))
+      pinned[pinWeek.get(t.id)!]!.push({ ...t, pinned: true, reason: "You moved it to this week" });
+
   const rank: Record<PlanTopicState, number> = { weak: 0, started: 1, new: 2, done: 3 };
   const queues = new Map<string, PlanTopic[]>();
-  for (const t of topics.filter((t) => t.state !== "done"))
+  for (const t of topics.filter(
+    (t) => t.state !== "done" && !skipped.has(t.id) && !pinWeek.has(t.id),
+  ))
     queues.set(t.subject, [...(queues.get(t.subject) ?? []), t]);
   for (const q of queues.values()) q.sort((a, b) => rank[a.state] - rank[b.state]);
 
@@ -87,17 +126,23 @@ export function planWeeks(
       )
         best = s;
     if (best === null) break;
-    order.push(queues.get(best)!.shift()!);
+    const t = queues.get(best)!.shift()!;
+    order.push({ ...t, reason: reasonFor(t) });
     taken.set(best, (taken.get(best) ?? 0) + 1);
   }
 
-  const perWeek = Math.ceil(order.length / learnWeeks);
-  return Array.from({ length: count }, (_, i) => ({
-    start: addDays(first, i * 7),
-    kind: i < learnWeeks ? ("learn" as const) : ("revise" as const),
-    current: i === 0,
-    topics: i < learnWeeks ? order.slice(i * perWeek, (i + 1) * perWeek) : [],
-  }));
+  // Fill each learning week up to an even share, counting what the learner pinned there.
+  const total = order.length + pinned.reduce((n, p) => n + p.length, 0);
+  const perWeek = Math.ceil(total / learnStarts.length);
+  let next = 0;
+  return weekStarts.map((start, i) => {
+    if (i >= learnStarts.length)
+      return { start, kind: "revise" as const, current: i === 0, topics: [] };
+    const room = Math.max(0, perWeek - pinned[i]!.length);
+    const auto = i === learnStarts.length - 1 ? order.slice(next) : order.slice(next, next + room);
+    next += auto.length;
+    return { start, kind: "learn" as const, current: i === 0, topics: [...pinned[i]!, ...auto] };
+  });
 }
 
 export function plannerRoutes(app: FastifyInstance, db: Db) {
@@ -107,7 +152,16 @@ export function plannerRoutes(app: FastifyInstance, db: Db) {
     const examDate = p.examDate ?? (p.targetYear ? `${p.targetYear}-06-01` : null);
     const version = await pickSyllabus(db, p.examId);
     if (!version || !examDate || examDate < today)
-      return { examDate, examDateEstimated: !p.examDate, weeks: [], done: 0, total: 0, perWeek: 0 };
+      return {
+        examDate,
+        examDateEstimated: !p.examDate,
+        weeks: [],
+        skipped: [],
+        history: [],
+        done: 0,
+        total: 0,
+        perWeek: 0,
+      };
 
     const r = (await db.execute(sql`
       select t.id, t.name, s.id as subject_id, regexp_replace(s.name, ' [(].*$', '') as subject, tp.status,
@@ -160,14 +214,142 @@ export function plannerRoutes(app: FastifyInstance, db: Db) {
       attempted: t.attempted,
       accuracy: t.attempted ? Math.round((t.correct / t.attempted) * 100) : null,
     }));
-    const weeks = planWeeks(topics, weights, today, examDate);
+    const overrides = await db.select().from(planOverrides).where(eq(planOverrides.userId, p.id));
+    const weeks = planWeeks(topics, weights, today, examDate, overrides);
+
+    // Keep a record of what the app picked for this week, each time the picks change (PLAN-12).
+    const cur = weeks[0];
+    if (cur?.kind === "learn") {
+      const ids = cur.topics.map((t) => t.id);
+      const [last] = await db
+        .select({ ids: planHistory.topicIds, at: planHistory.at })
+        .from(planHistory)
+        .where(
+          and(
+            eq(planHistory.userId, p.id),
+            inArray(planHistory.kind, ["week", "week-base"]),
+            eq(planHistory.week, cur.start),
+          ),
+        )
+        .orderBy(desc(planHistory.at))
+        .limit(1);
+      if (!last || (last.ids ?? []).join("|") !== ids.join("|")) {
+        const names = cur.topics.map((t) => t.name);
+        // A change that follows the learner's own edit is theirs, already in the history:
+        // keep the new picks as the baseline without a second line.
+        const [edit] = last
+          ? await db
+              .select({ id: planHistory.id })
+              .from(planHistory)
+              .where(
+                and(
+                  eq(planHistory.userId, p.id),
+                  inArray(planHistory.kind, ["moved", "skipped", "restored"]),
+                  gt(planHistory.at, last.at),
+                ),
+              )
+              .limit(1)
+          : [];
+        await db.insert(planHistory).values({
+          userId: p.id,
+          kind: edit ? "week-base" : "week",
+          week: cur.start,
+          topicIds: ids,
+          detail: last
+            ? `This week's topics changed: ${names.join(", ") || "none"}`
+            : `This week's topics: ${names.join(", ") || "none"}`,
+        });
+      }
+    }
+    const history = await db
+      .select()
+      .from(planHistory)
+      .where(and(eq(planHistory.userId, p.id), ne(planHistory.kind, "week-base")))
+      .orderBy(desc(planHistory.at))
+      .limit(30);
+    const skippedIds = new Set(overrides.filter((o) => o.skipped).map((o) => o.topicId));
     return {
       examDate,
       examDateEstimated: !p.examDate,
       weeks,
+      skipped: topics.filter((t) => skippedIds.has(t.id)),
+      history: history.map((h) => ({
+        id: h.id,
+        at: h.at.toISOString(),
+        kind: h.kind,
+        week: h.week,
+        detail: h.detail,
+      })),
       done: topics.filter((t) => t.state === "done").length,
       total: topics.length,
       perWeek: weeks[0]?.topics.length ?? 0,
     };
+  });
+
+  const topicName = async (id: string) => {
+    const [t] = await db
+      .select({ name: topicsTable.name })
+      .from(topicsTable)
+      .where(eq(topicsTable.id, id));
+    if (!t) throw notFound("Topic");
+    return t.name;
+  };
+  const upsert = (userId: string, topicId: string, week: string | null, skipped: boolean) =>
+    db
+      .insert(planOverrides)
+      .values({ userId, topicId, week, skipped })
+      .onConflictDoUpdate({
+        target: [planOverrides.userId, planOverrides.topicId],
+        set: { week, skipped, updatedAt: new Date() },
+      });
+
+  /** Move a topic to another week (PLAN-05). */
+  app.post("/api/planner/move", async (req) => {
+    const p = await requireProfile(db);
+    const b = parse(
+      z.object({ topicId: z.string().min(1), week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+      req.body,
+    );
+    const name = await topicName(b.topicId);
+    await upsert(p.id, b.topicId, b.week, false);
+    await db.insert(planHistory).values({
+      userId: p.id,
+      kind: "moved",
+      week: b.week,
+      topicId: b.topicId,
+      detail: `You moved ${name} to the week of ${b.week}`,
+    });
+    return { ok: true };
+  });
+
+  app.post("/api/planner/skip", async (req) => {
+    const p = await requireProfile(db);
+    const b = parse(z.object({ topicId: z.string().min(1) }), req.body);
+    const name = await topicName(b.topicId);
+    await upsert(p.id, b.topicId, null, true);
+    await db.insert(planHistory).values({
+      userId: p.id,
+      kind: "skipped",
+      topicId: b.topicId,
+      detail: `You took ${name} out of the plan`,
+    });
+    return { ok: true };
+  });
+
+  /** Undo a move or skip: the app places the topic again. */
+  app.post("/api/planner/restore", async (req) => {
+    const p = await requireProfile(db);
+    const b = parse(z.object({ topicId: z.string().min(1) }), req.body);
+    const name = await topicName(b.topicId);
+    await db
+      .delete(planOverrides)
+      .where(and(eq(planOverrides.userId, p.id), eq(planOverrides.topicId, b.topicId)));
+    await db.insert(planHistory).values({
+      userId: p.id,
+      kind: "restored",
+      topicId: b.topicId,
+      detail: `${name} is back in the plan, placed by StudyOS`,
+    });
+    return { ok: true };
   });
 }

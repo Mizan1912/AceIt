@@ -574,3 +574,41 @@ export const savedLinks = pgTable(
   },
   (t) => [index("saved_links_user").on(t.userId, t.createdAt)],
 );
+
+/** The learner's own changes to the generated plan (PRD PLAN-05): a topic moved to a week, or skipped. */
+export const planOverrides = pgTable(
+  "plan_overrides",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => topics.id),
+    /** Monday of the week the learner put it in; null when skipped. */
+    week: date("week", { mode: "string" }),
+    skipped: boolean("skipped").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.topicId] })],
+);
+
+/** How the plan changed and why (PRD PLAN-12): the learner's edits and the weekly picks the app made. */
+export const planHistory = pgTable(
+  "plan_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    /** moved, skipped, restored (by the learner) or week (the app's picks for a week). */
+    kind: text("kind").notNull(),
+    week: date("week", { mode: "string" }),
+    topicId: text("topic_id"),
+    detail: text("detail").notNull(),
+    /** For kind "week": the topic ids picked, to notice when they change. */
+    topicIds: text("topic_ids").array(),
+  },
+  (t) => [index("plan_history_user").on(t.userId, t.at)],
+);

@@ -843,3 +843,58 @@ describe("library", () => {
     expect((await call("GET", "/api/links")).json.links).toHaveLength(1);
   });
 });
+
+describe("plan edits", () => {
+  it("keeps moved topics in their week and leaves skipped ones out", () => {
+    const t = (id: string, state: PlanTopic["state"]): PlanTopic => ({
+      id,
+      name: id,
+      subject: "P",
+      state,
+      attempted: 0,
+      accuracy: null,
+    });
+    const topics = ["a", "b", "c", "d", "e", "f"].map((id) => t(id, "new"));
+    const weeks = planWeeks(topics, {}, "2027-01-06", "2027-01-27", [
+      { topicId: "f", week: "2027-01-11", skipped: false },
+      { topicId: "a", week: null, skipped: true },
+    ]);
+    const all = weeks.flatMap((w) => w.topics.map((x) => x.id));
+    expect(all).not.toContain("a");
+    expect(new Set(all).size).toBe(5);
+    const w2 = weeks.find((w) => w.start === "2027-01-11")!;
+    expect(w2.topics.find((x) => x.id === "f")).toMatchObject({ pinned: true });
+    expect(weeks[0]!.topics[0]!.reason).toMatch(/Not started/);
+    // A pin to a week already past lands in the current week.
+    const past = planWeeks(topics, {}, "2027-01-06", "2027-01-27", [
+      { topicId: "f", week: "2026-12-07", skipped: false },
+    ]);
+    expect(past[0]!.topics.map((x) => x.id)).toContain("f");
+  });
+
+  it("moves, skips and restores topics through the API and keeps the history", async () => {
+    const before = (await call("GET", "/api/planner")).json;
+    const topic = before.weeks[0].topics[0];
+    const target = before.weeks.find(
+      (w: { kind: string }, i: number) => i > 0 && w.kind === "learn",
+    );
+    expect(
+      (await call("POST", "/api/planner/move", { topicId: topic.id, week: target.start })).status,
+    ).toBe(200);
+    let p = (await call("GET", "/api/planner")).json;
+    const moved = p.weeks.find((w: { start: string }) => w.start === target.start);
+    expect(
+      moved.topics.some((x: { id: string; pinned?: boolean }) => x.id === topic.id && x.pinned),
+    ).toBe(true);
+    await call("POST", "/api/planner/skip", { topicId: topic.id });
+    p = (await call("GET", "/api/planner")).json;
+    expect(p.skipped.map((x: { id: string }) => x.id)).toContain(topic.id);
+    await call("POST", "/api/planner/restore", { topicId: topic.id });
+    p = (await call("GET", "/api/planner")).json;
+    expect(p.skipped).toHaveLength(0);
+    expect(p.history.map((h: { kind: string }) => h.kind)).toEqual(
+      expect.arrayContaining(["moved", "skipped", "restored", "week"]),
+    );
+    expect((await call("POST", "/api/planner/skip", { topicId: "nope" })).status).toBe(404);
+  });
+});

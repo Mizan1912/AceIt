@@ -78,6 +78,9 @@ export const api = {
   logFocus: (b: { minutes: number; startedAt: string; topicId?: string | null }) =>
     req<{ id: string }>("POST", "/api/focus", b),
   planner: () => req<PlannerDto>("GET", "/api/planner"),
+  planMove: (topicId: string, week: string) => req("POST", "/api/planner/move", { topicId, week }),
+  planSkip: (topicId: string) => req("POST", "/api/planner/skip", { topicId }),
+  planRestore: (topicId: string) => req("POST", "/api/planner/restore", { topicId }),
   restoreBackup: (backup: unknown) =>
     req<{ ok: true; counts: Record<string, number> }>("POST", "/api/backup/restore", backup),
   aiStatus: () =>
@@ -614,13 +617,18 @@ export interface PlannerDto {
     start: string;
     kind: "learn" | "revise";
     current: boolean;
-    topics: {
-      id: string;
-      name: string;
-      subject: string;
-      state: PlanTopicState;
-      attempted: number;
-      accuracy: number | null;
-    }[];
+    topics: PlanTopicDto[];
   }[];
+  skipped: PlanTopicDto[];
+  history: { id: string; at: string; kind: string; week: string | null; detail: string }[];
+}
+export interface PlanTopicDto {
+  id: string;
+  name: string;
+  subject: string;
+  state: PlanTopicState;
+  attempted: number;
+  accuracy: number | null;
+  reason?: string;
+  pinned?: boolean;
 }
