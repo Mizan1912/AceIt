@@ -20,29 +20,31 @@ import {
 } from "../components/ui";
 import { api } from "../lib/api";
 
-const FILTERS: { id: MistakeStatus | "active" | "all"; label: string }[] = [
-  { id: "active", label: "To review" },
+type View = MistakeStatus | "active" | "all" | "due";
+const FILTERS: { id: View; label: string }[] = [
+  { id: "due", label: "Due today" },
+  { id: "active", label: "All open" },
   { id: "resolved", label: "Resolved" },
   { id: "all", label: "All" },
 ];
 
 export function MistakesPage() {
-  const [filter, setFilter] = useState<MistakeStatus | "active" | "all">("active");
+  const [filter, setFilter] = useState<View>("due");
   const list = useQuery({ queryKey: ["mistakes", filter], queryFn: () => api.mistakes(filter) });
   if (list.error) return <ErrorNote error={list.error} />;
   return (
     <>
       <PageTitle
         title="Mistake notebook"
-        sub="Wrong answers and lucky guesses are saved here. Retry a question; get it right to resolve it."
+        sub="Wrong answers and lucky guesses come back for revision 1, 3 and 7 days later. Get one right on each of those days and it is cleared."
       />
-      <div className="mb-4 flex gap-2" role="group" aria-label="Filter">
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`rounded-md border px-3 py-1.5 text-sm ${filter === f.id ? "border-brand bg-blue-50 text-brand" : "border-line bg-surface"}`}
+            className={`min-h-11 rounded-md border px-3 text-sm ${filter === f.id ? "border-brand bg-blue-50 text-brand" : "border-line bg-surface"}`}
           >
             {f.label}
           </button>
@@ -51,8 +53,18 @@ export function MistakesPage() {
       {!list.data ? (
         <Loading />
       ) : list.data.mistakes.length === 0 ? (
-        <Empty title={filter === "active" ? "Nothing to review" : "No mistakes here"}>
-          Mistakes appear after you finish a practice set or mock.{" "}
+        <Empty
+          title={
+            filter === "due"
+              ? "Nothing due today"
+              : filter === "active"
+                ? "Nothing to review"
+                : "No mistakes here"
+          }
+        >
+          {filter === "due"
+            ? "Mistakes come back on their revision day; see “All open” for the rest. "
+            : "Mistakes appear after you finish a practice set or mock. "}
           <Link to="/syllabus" className="text-brand underline">
             Practise a topic
           </Link>
@@ -66,6 +78,18 @@ export function MistakesPage() {
       )}
     </>
   );
+}
+
+const dayName = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+
+/** What the retry did to the revision schedule, in words. */
+function scheduleNote(r: { correct: boolean; counted: boolean; mistake: MistakeDto }) {
+  if (!r.correct) return "It comes back tomorrow.";
+  if (r.mistake.status === "resolved") return "Right on all three revision days: cleared.";
+  if (!r.counted)
+    return `Not due until ${dayName(r.mistake.dueAt)}; answering early does not count.`;
+  return `Next revision on ${dayName(r.mistake.dueAt)}.`;
 }
 
 function MistakeCard({ m }: { m: MistakeDto }) {
@@ -98,6 +122,12 @@ function MistakeCard({ m }: { m: MistakeDto }) {
           </span>
           <ProvenanceBadge cls={m.question.provenanceClass} />
           {m.timesWrong > 0 && <span className="text-muted">wrong {m.timesWrong}×</span>}
+          {m.status !== "resolved" && (
+            <span className={m.due ? "font-medium text-warn" : "text-muted"}>
+              Revision {Math.min(m.reviewStep + 1, 3)} of 3 ·{" "}
+              {m.due ? "due today" : `next on ${dayName(m.dueAt)}`}
+            </span>
+          )}
         </div>
         <p className="font-medium">{m.question.stem}</p>
         <ul className="mt-3 space-y-2">
@@ -136,10 +166,9 @@ function MistakeCard({ m }: { m: MistakeDto }) {
             role="status"
           >
             <strong>
-              {result.correct
-                ? "Correct. Marked resolved."
-                : `Not yet. The answer is ${result.answerKey}.`}
-            </strong>
+              {result.correct ? "Correct." : `Not yet. The answer is ${result.answerKey}.`}
+            </strong>{" "}
+            {scheduleNote(result)}
             {result.explanation && <p className="mt-1">{result.explanation}</p>}
           </div>
         )}

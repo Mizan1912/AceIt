@@ -32,6 +32,8 @@ export interface TodayDto {
   dailyTarget: number;
   coverage: { started: number; total: number };
   items: TodayItem[];
+  /** Mistakes waiting for a later revision day, and when the next one is due. */
+  revision: { due: number; open: number; nextDueAt: string | null };
   /** One set covering the weak and new topics of the plan. */
   practiceSet: { topicIds: string[]; count: number } | null;
 }
@@ -123,14 +125,21 @@ export function todayRoutes(app: FastifyInstance, db: Db) {
 
     const items: TodayItem[] = [];
 
-    // 1. Revise: questions got wrong before.
+    // 1. Revise: mistakes due today on the 1-3-7 day schedule.
     const openMistakes = topicRows.reduce((n, t) => n + t.open_mistakes, 0);
-    if (openMistakes > 0) {
-      const n = Math.min(openMistakes, 15);
+    const [due] = await rows<{ n: number; next: string | null }>(
+      db,
+      sql`select count(*) filter (where due_at <= now())::int as n,
+                 min(due_at) filter (where due_at > now())::text as next
+          from student_mistakes where user_id = ${p.id} and status in ('open', 'recurring')`,
+    );
+    const dueNow = due?.n ?? 0;
+    if (dueNow > 0) {
+      const n = Math.min(dueNow, 20);
       items.push({
         kind: "revise",
-        title: `Retry ${n} question${n === 1 ? "" : "s"} you got wrong`,
-        detail: `${openMistakes} in your mistake notebook. Getting them right twice clears them.`,
+        title: `Revise ${n} mistake${n === 1 ? "" : "s"} due today`,
+        detail: `Questions you got wrong come back after 1, 3 and 7 days; right three times clears them. ${openMistakes} in your notebook.`,
         link: { to: "/mistakes" },
         questions: n,
       });
@@ -224,6 +233,7 @@ export function todayRoutes(app: FastifyInstance, db: Db) {
         total: topicRows.length,
       },
       items,
+      revision: { due: dueNow, open: openMistakes, nextDueAt: due?.next ?? null },
       practiceSet,
     };
   });

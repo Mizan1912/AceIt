@@ -89,18 +89,20 @@ export const api = {
     },
   ) => req<AnswerFeedbackDto>("PUT", `/api/attempts/${attemptId}/answers/${questionId}`, b),
   submit: (id: string) => req<AttemptDetailDto>("POST", `/api/attempts/${id}/submit`),
-  mistakes: (status: MistakeStatus | "active" | "all" = "active") =>
+  mistakes: (status: MistakeStatus | "active" | "all" | "due" = "active") =>
     req<{ mistakes: MistakeDto[] }>("GET", `/api/mistakes?status=${status}`),
   patchMistake: (
     id: string,
     b: { cause?: MistakeCause | null; note?: string | null; status?: MistakeStatus },
   ) => req<{ mistake: MistakeDto }>("PATCH", `/api/mistakes/${id}`, b),
   retryMistake: (id: string, selected: string) =>
-    req<{ correct: boolean; answerKey: string; explanation: string | null; mistake: MistakeDto }>(
-      "POST",
-      `/api/mistakes/${id}/retry`,
-      { selected },
-    ),
+    req<{
+      correct: boolean;
+      counted: boolean;
+      answerKey: string;
+      explanation: string | null;
+      mistake: MistakeDto;
+    }>("POST", `/api/mistakes/${id}/retry`, { selected }),
   bank: {
     list: (f: BankFilters, offset = 0) =>
       req<BankList>(

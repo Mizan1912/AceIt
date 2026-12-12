@@ -19,6 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import type {
   AcqCandidateState,
   AcqContentKind,
@@ -317,6 +318,12 @@ export const mistakes = pgTable(
     status: text("status").$type<MistakeStatus>().notNull().default("open"),
     timesWrong: integer("times_wrong").notNull().default(1),
     reviewCount: integer("review_count").notNull().default(0),
+    /** Spaced revision: how many due reviews were answered right in a row (0-3). */
+    reviewStep: integer("review_step").notNull().default(0),
+    /** When the mistake should come back for revision. */
+    dueAt: timestamp("due_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '1 day'`),
     note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

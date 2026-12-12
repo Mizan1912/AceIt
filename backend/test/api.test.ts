@@ -171,10 +171,12 @@ describe("StudyOS API", () => {
     expect(m.json.mistakes.length).toBeGreaterThanOrEqual(r.wrong);
   });
 
-  it("lets a mistake be reviewed: wrong retry keeps it recurring, right retry resolves it", async () => {
+  it("revises a mistake on days 1, 3 and 7: wrong restarts, three right answers resolve it", async () => {
     const list = await call("GET", "/api/mistakes");
     const mk = list.json.mistakes[0];
     expect(mk).toBeDefined();
+    expect(mk.due).toBe(false);
+    expect(mk.reviewStep).toBe(0);
     const patch = await call("PATCH", `/api/mistakes/${mk.id}`, {
       cause: "calculation_error",
       note: "slipped on a sign",
@@ -184,14 +186,37 @@ describe("StudyOS API", () => {
     const wrongKey = mk.question.options.find(
       (o: { key: string }) => o.key !== mk.question.answerKey,
     ).key;
+    const right = { selected: mk.question.answerKey };
     const bad = await call("POST", `/api/mistakes/${mk.id}/retry`, { selected: wrongKey });
     expect(bad.json.correct).toBe(false);
     expect(bad.json.mistake.status).toBe("recurring");
-    const good = await call("POST", `/api/mistakes/${mk.id}/retry`, {
-      selected: mk.question.answerKey,
-    });
-    expect(good.json.correct).toBe(true);
-    expect(good.json.mistake.status).toBe("resolved");
+
+    // Right before it is due: no change to the schedule.
+    const early = await call("POST", `/api/mistakes/${mk.id}/retry`, right);
+    expect(early.json.correct).toBe(true);
+    expect(early.json.counted).toBe(false);
+    expect(early.json.mistake.status).toBe("recurring");
+
+    const makeDue = () =>
+      db.execute(
+        sql`update student_mistakes set due_at = now() - interval '1 minute' where id = ${mk.id}`,
+      );
+    await makeDue();
+    expect(
+      (await call("GET", "/api/mistakes?status=due")).json.mistakes.map(
+        (m: { id: string }) => m.id,
+      ),
+    ).toContain(mk.id);
+    const day1 = await call("POST", `/api/mistakes/${mk.id}/retry`, right);
+    expect(day1.json.mistake.reviewStep).toBe(1);
+    const gap = (Date.parse(day1.json.mistake.dueAt) - Date.now()) / 86_400_000;
+    expect(Math.round(gap)).toBe(3);
+    await makeDue();
+    const day3 = await call("POST", `/api/mistakes/${mk.id}/retry`, right);
+    expect(day3.json.mistake.reviewStep).toBe(2);
+    await makeDue();
+    const day7 = await call("POST", `/api/mistakes/${mk.id}/retry`, right);
+    expect(day7.json.mistake.status).toBe("resolved");
   });
 
   it("rejects an expired timed attempt by auto-submitting it", async () => {

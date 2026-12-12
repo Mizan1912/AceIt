@@ -217,6 +217,11 @@ export interface MistakeDto {
   status: MistakeStatus;
   timesWrong: number;
   reviewCount: number;
+  /** Spaced revision step: 0 = first review due 1 day after the mistake, then 3, then 7 days. */
+  reviewStep: number;
+  dueAt: string;
+  /** True when it is due for revision now. */
+  due: boolean;
   note: string | null;
   createdAt: string;
   updatedAt: string;
