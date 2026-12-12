@@ -65,11 +65,14 @@ export const OCR_NOISE_WARNING =
 const OCR_NOISE = /[|{}™€£©®¢~\\_`§¥]/;
 
 /** In OCR'd documents, flag questions whose text has typical misread characters. */
+const unbalanced = (s: string) =>
+  (s.match(/\(/g) ?? []).length !== (s.match(/\)/g) ?? []).length ||
+  (s.match(/\[/g) ?? []).length !== (s.match(/\]/g) ?? []).length;
 export function flagOcrNoise(questions: ParsedQuestion[]) {
   for (const q of questions)
     if (
       !q.warnings.includes(MATHS_OCR_WARNING) &&
-      (OCR_NOISE.test(q.stem) || q.options.some((o) => OCR_NOISE.test(o.text)))
+      [q.stem, ...q.options.map((o) => o.text)].some((t) => OCR_NOISE.test(t) || unbalanced(t))
     )
       q.warnings.push(OCR_NOISE_WARNING);
 }
@@ -154,6 +157,10 @@ function rangeOf(s: string): [number, number] | null {
 const UNREADABLE = /[\uFFFD\u25A1\u25AF\uE000-\uF8FF]/;
 /** A question code printed under the number on mock-test pages ("EB1002", OCR'd as "192" or "£B1006"). */
 const CODE_LINE = /^(?:[A-Z£€]{1,3}\d{3,5}|[A-Z]{2,3} \d{3,5}|\d{3,5})$/;
+/** The same code read into the middle of a line by OCR: "underlined EB1o05 word". */
+const CODE_INLINE = /\s[A-Z£€][A-Z£€l][0-9a-zA-Z]{3,4}(?=\s|$)/g;
+const stripInlineCodes = (s: string) =>
+  s.replace(CODE_INLINE, (m) => ((m.match(/\d/g) ?? []).length >= 2 ? "" : m));
 const CODE_PREFIX = /^(?:[A-Z£€]{1,3}\d{3,5}|[A-Z]{2,3} \d{3,5}|\d{3,5})\s+(?=[a-z])/;
 
 /** One option per line ("a. text", "(b) text", "C) text"), continuation lines joined. */
@@ -212,7 +219,11 @@ function bareLetterOptions(lines: string[]): { options: ParsedOption[]; start: n
         opts.push({ key: want, text: lost[1]!.trim() });
       else opts[opts.length - 1]!.text += " " + lines[j];
     }
-    if (opts.length >= 3) return { options: opts, start: i };
+    if (opts.length >= 3) {
+      // Box borders read as a stray "|", "]", "!" or "J" before the option text.
+      for (const o of opts) o.text = o.text.replace(/^(?:[|\][!}{()]|J(?=\s+\S))\s*/, "").trim();
+      return { options: opts, start: i };
+    }
   }
   return null;
 }
@@ -463,7 +474,7 @@ export function parseQuestions(
       cur.optBuf.push(l.text);
       continue;
     }
-    if (cur.mode === "stem") cur.buf.push(l.text.replace(CODE_PREFIX, ""));
+    if (cur.mode === "stem") cur.buf.push(stripInlineCodes(l.text.replace(CODE_PREFIX, "")));
     else if (cur.mode === "options") cur.optBuf.push(l.text);
     else if (cur.mode === "after" && cur.explanation) cur.explanation += " " + l.text;
   }
