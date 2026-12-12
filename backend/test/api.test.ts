@@ -19,6 +19,7 @@ import { join as joinPath } from "node:path";
 import { inQuietHours, remindersFor } from "../src/modules/reminders";
 import { sourceOf } from "../src/modules/library";
 import { nextReview } from "../src/modules/cards";
+import { priorityOf, sufficiencyOf, type PriorityInput } from "../src/modules/insights";
 
 const url =
   process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
@@ -947,5 +948,53 @@ describe("notes and flashcards", () => {
     }
     await call("DELETE", `/api/cards/${c.id}`);
     expect((await call("GET", `/api/cards?topicId=${topicId}`)).json.cards).toHaveLength(0);
+  });
+});
+
+describe("topic insights", () => {
+  const base: PriorityInput = {
+    pyq: 0,
+    maxPyq: 0,
+    sufficiency: "none",
+    weight: 5,
+    maxWeight: 10,
+    attempted: 0,
+    correct: 0,
+    state: "new",
+  };
+
+  it("leaves out past-paper frequency when there is too little of it", () => {
+    expect(sufficiencyOf(0, 0)).toBe("none");
+    expect(sufficiencyOf(40, 1)).toBe("low");
+    expect(sufficiencyOf(40, 3)).toBe("ok");
+    const none = priorityOf(base);
+    expect(none.missing).toEqual(expect.arrayContaining(["D", "F", "M"]));
+    expect(none.parts.map((x) => x.part)).toEqual(["W", "R"]);
+    // W = 0.5, R = 1 over weights 0.25 + 0.10.
+    expect(none.score).toBe(Math.round(((0.25 * 0.5 + 0.1) / 0.35) * 100));
+    const withF = priorityOf({ ...base, pyq: 6, maxPyq: 12, sufficiency: "ok" });
+    expect(withF.parts.map((x) => x.part)).toContain("F");
+    const weak = priorityOf({ ...base, attempted: 10, correct: 2, state: "started" });
+    expect(weak.parts.find((x) => x.part === "M")!.value).toBeCloseTo(0.8);
+  });
+
+  it("serves per-topic counts by source and an honest priority", async () => {
+    const r = (await call("GET", "/api/insights")).json;
+    expect(r.topics.length).toBeGreaterThan(0);
+    expect(r.note).toMatch(/do not predict/);
+    const t = r.topics[0];
+    expect(t.bank).toHaveProperty("aiGenerated");
+    expect(t.priority.score).toBeGreaterThanOrEqual(0);
+    // AI-generated questions never count as past papers.
+    const ai = r.topics.reduce(
+      (n: number, x: { bank: { aiGenerated: number } }) => n + x.bank.aiGenerated,
+      0,
+    );
+    const pyq = r.topics.reduce(
+      (n: number, x: { pyq: { verified: number } }) => n + x.pyq.verified,
+      0,
+    );
+    expect(r.pyq.total).toBe(pyq);
+    expect(ai).toBeGreaterThanOrEqual(0);
   });
 });

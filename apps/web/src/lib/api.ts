@@ -153,6 +153,7 @@ export const api = {
   reviewCard: (id: string, knew: boolean) =>
     req<{ card: Flashcard }>("POST", `/api/cards/${id}/review`, { knew }),
   deleteCard: (id: string) => req("DELETE", `/api/cards/${id}`),
+  insights: () => req<InsightsDto>("GET", "/api/insights"),
   reminders: () =>
     req<{
       settings: ReminderSettings;
@@ -604,6 +605,26 @@ export interface Flashcard {
   dueAt: string;
   reviews: number;
   lapses: number;
+}
+export interface InsightsDto {
+  pyq: { total: number; years: number[]; sufficiency: "none" | "low" | "ok" };
+  weights: { F: number; W: number; D: number; M: number; R: number };
+  note: string;
+  topics: {
+    id: string;
+    name: string;
+    subject: string;
+    state: "new" | "started" | "done";
+    attempted: number;
+    accuracy: number | null;
+    pyq: { verified: number; years: number[] };
+    bank: { thirdParty: number; officialSample: number; aiGenerated: number; userCreated: number };
+    priority: {
+      score: number;
+      parts: { part: string; value: number; label: string }[];
+      missing: string[];
+    };
+  }[];
 }
 export interface SavedLink {
   id: string;

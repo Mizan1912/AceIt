@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { Card, ErrorNote, Loading, PageTitle } from "../components/ui";
 import { api, type ProgressDto } from "../lib/api";
+import { InsightsCard } from "../components/Insights";
 
 const pctText = (c: number, n: number) => (n ? `${Math.round((c / n) * 100)}%` : "—");
 const shortDate = (iso: string) =>
@@ -151,6 +152,8 @@ export function ProgressPage() {
           )}
         </Card>
       </div>
+
+      <InsightsCard />
 
       <Card className="mb-4">
         <h2 className="mb-2 font-semibold">Weak topics</h2>
