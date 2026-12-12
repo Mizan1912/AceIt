@@ -23,12 +23,103 @@ export interface ParsedQuestion {
   number: string;
   page: number | null;
   section: string | null;
+  /** Subject(s) this question belongs to from the paper's printed question codes ("PY1018" → physics). */
+  subjects?: string[];
+  /** True when `subjects` came from neighbouring questions, not this question's own code. */
+  subjectsInferred?: boolean;
+  /** Subject from this question's own printed code, if it had one. */
+  printedSubject?: string | null;
   stem: string;
   options: ParsedOption[];
   answerKey: string | null;
   answerEvidence: string | null;
   explanation: string | null;
   warnings: string[];
+}
+
+/**
+ * Mock-test papers print a question code next to each question ("EB1005", "GA1017",
+ * "MA1008", "PY1018", "CM1011"); OCR reads them as "EB1o05", "GAle17" and so on and
+ * leaves them inside the text. The two-letter prefix names the section's subject.
+ */
+const CODE_SUBJECT: Record<string, string> = {
+  EB: "english",
+  ES: "english",
+  FB: "english",
+  GA: "general-aptitude",
+  PA: "general-aptitude",
+  HA: "mathematics",
+  MA: "mathematics",
+  WA: "mathematics",
+  PY: "physics",
+  FY: "physics",
+  PV: "physics",
+  CM: "chemistry",
+};
+const CODE_TOKEN = /(^|\s)([EFGHMPWC][A-Za-z][A-Za-z0-9@]{1,5})(?=[\s.,?:;)]|$)/g;
+function codeSubject(token: string): string | null {
+  const sub = CODE_SUBJECT[token.slice(0, 2).toUpperCase()];
+  if (!sub) return null;
+  const rest = token.slice(2);
+  // A code has digits (OCR may read some as l, I, o, O, z): at least two, or one plus a misread.
+  const digits = (rest.match(/\d/g) ?? []).length;
+  const misread = (rest.match(/[lIoOzZ@]/g) ?? []).length;
+  if (digits < 1 || digits + misread < 2 || rest.length < 2) return null;
+  return sub;
+}
+/** Subject from the first question code in a text, and the text without codes. */
+export function stripSubjectCodes(text: string): { text: string; subject: string | null } {
+  let subject: string | null = null;
+  const out = text.replace(CODE_TOKEN, (m, lead: string, tok: string) => {
+    const s = codeSubject(tok);
+    if (!s) return m;
+    subject ??= s;
+    return lead;
+  });
+  return {
+    text: out
+      .replace(/ {2,}/g, " ")
+      .replace(/ +([?.,])/g, "$1")
+      .trim(),
+    subject,
+  };
+}
+/**
+ * Give every question of a coded paper its subject. Sections are contiguous, so a
+ * question without a readable code takes the subject of the coded questions around
+ * it; at a section boundary both neighbours stay possible.
+ */
+export function applySubjectCodes(questions: ParsedQuestion[], known: (string | null)[] = []) {
+  const found: (string | null)[] = questions.map((q, i) => {
+    const a = stripSubjectCodes(q.stem);
+    q.stem = a.text.replace(/ ?\n ?/g, "\n");
+    let sub = a.subject;
+    for (const o of q.options) {
+      const b = stripSubjectCodes(o.text);
+      o.text = b.text;
+      sub ??= b.subject;
+    }
+    return sub ?? known[i] ?? null;
+  });
+  for (let i = 0; i < questions.length; i++) questions[i]!.printedSubject = found[i] ?? null;
+  if (found.filter(Boolean).length < 8) return;
+  for (let i = 0; i < questions.length; i++) {
+    if (found[i]) {
+      questions[i]!.subjects = [found[i]!];
+      continue;
+    }
+    let p = i - 1;
+    while (p >= 0 && !found[p]) p--;
+    let n = i + 1;
+    while (n < questions.length && !found[n]) n++;
+    const prev = p >= 0 ? found[p]! : null;
+    const next = n < questions.length ? found[n]! : null;
+    const subs = [...new Set([prev, next].filter((x): x is string => !!x))];
+    if (subs.length) {
+      questions[i]!.subjects = subs;
+      questions[i]!.subjectsInferred = true;
+    }
+  }
 }
 
 export const MATHS_WARNING = "Maths symbols are not readable in this copy; check the source.";
@@ -640,5 +731,6 @@ export function parseQuestions(
     else if (cur.mode === "after" && cur.explanation) cur.explanation += " " + l.text;
   }
   finish();
+  applySubjectCodes(questions);
   return { questions, answerKeyEntries, sections };
 }

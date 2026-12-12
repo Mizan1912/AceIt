@@ -701,3 +701,80 @@ IMU-CET`;
     expect(qualityIssues("Which planet is closest to the Sun?", opts)).toEqual([]);
   });
 });
+
+describe("subject codes on mock-test papers", () => {
+  it("reads the printed codes, strips them, and fills uncoded questions from their neighbours", async () => {
+    const { applySubjectCodes, stripSubjectCodes } = await import("../src/acquire/parse-questions");
+    expect(stripSubjectCodes("What is the full form of 'CBI' ? GAle17")).toEqual({
+      text: "What is the full form of 'CBI'?",
+      subject: "general-aptitude",
+    });
+    expect(stripSubjectCodes("The IUPAC name for CH3-CH(OH)-CH2-CHO is:").subject).toBeNull();
+    const mk = (n: number, stem: string) => ({
+      number: String(n),
+      page: null,
+      section: null,
+      stem,
+      options: [{ key: "A", text: "x" }],
+      answerKey: null,
+      answerEvidence: null,
+      explanation: null,
+      warnings: [],
+    });
+    const codes = [
+      "EB1o05",
+      "",
+      "EB1008",
+      "",
+      "GAle17",
+      "",
+      "GALE31",
+      "MA1008",
+      "",
+      "MA1012",
+      "PY1018",
+      "",
+      "PY1022",
+      "CM1011",
+    ];
+    const qs = codes.map((c, i) =>
+      mk(i + 1, `Question ${i + 1} text ${c}`.trim()),
+    ) as import("../src/acquire/parse-questions").ParsedQuestion[];
+    applySubjectCodes(qs);
+    expect(qs[1]!.subjects).toEqual(["english"]);
+    expect(qs[3]!.subjects).toEqual(["english", "general-aptitude"]);
+    expect(qs[8]!.subjects).toEqual(["mathematics"]);
+    expect(qs[11]!.subjects).toEqual(["physics"]);
+    expect(qs[0]!.stem).toBe("Question 1 text");
+  });
+
+  it("puts statement/assumption and GK shapes in the right topic, and lets General Aptitude hold GK", async () => {
+    const { TopicMapper } = await import("../src/acquire/topics");
+    const ref = (id: string, subjectId: string, name: string) => ({
+      id,
+      subjectId,
+      name,
+      chapterName: name,
+      summary: name,
+    });
+    const m = new TopicMapper([
+      ref("apt-statements", "general-aptitude", "Statements, assumptions and conclusions"),
+      ref("apt-series", "general-aptitude", "Series completion"),
+      ref("gk-history-polity", "general-knowledge", "Indian history and polity basics"),
+      ref("math-continuity", "mathematics", "Continuity and differentiability"),
+    ] as never);
+    expect(
+      m.map(
+        "Statement: The concession in rail fares ... Assumption I: ... Only assumption I is implicit",
+        "general-aptitude",
+      ).topicId,
+    ).toBe("apt-statements");
+    expect(m.map("What is the full form of CBI?", "general-aptitude")).toMatchObject({
+      topicId: "gk-history-polity",
+      subjectId: "general-knowledge",
+    });
+    expect(m.map("What is the full form of CBI?", "mathematics").topicId).not.toBe(
+      "gk-history-polity",
+    );
+  });
+});

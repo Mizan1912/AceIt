@@ -478,6 +478,8 @@ export const acqQuestions = pgTable(
     page: integer("page"),
     questionNumber: text("question_number"),
     sectionHeading: text("section_heading"),
+    /** Subject named by the question's own printed code ("PY1018" → physics), when the paper has codes. */
+    printedSubject: text("printed_subject"),
     stem: text("stem").notNull(),
     options: jsonb("options").$type<QuestionOption[]>().notNull(),
     answerKey: text("answer_key"),

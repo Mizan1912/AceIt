@@ -102,6 +102,9 @@ subjects:
           - id: apt-syllogisms
             name: Syllogisms
             summary: Drawing valid conclusions from statements.
+          - id: apt-statements
+            name: Statements, assumptions and conclusions
+            summary: Which assumption is implicit, which conclusion follows, strong and weak arguments, courses of action.
           - id: apt-clocks-calendars
             name: Clocks and calendars
             summary: Angles between clock hands, day of the week problems.

@@ -6,6 +6,7 @@
  *            each run continues where the last one stopped.
  *   radar    [--exam imu-cet]       Check official pages for new notices.
  *   reparse  [--exam imu-cet]       Re-run the parser over saved snapshots.
+ *   remap-all [--exam imu-cet]      Re-place every collected question in a topic (subject codes, rules).
  *   classify [--exam imu-cet] [--limit 150]  Ask the AI to place questions in "Not sorted yet";
  *                                   proposals go to Content → Topic mapping for review.
  *   rebuild  [--exam imu-cet]       Retire the collected bank and rebuild it from every stored source
@@ -77,6 +78,11 @@ async function main() {
       const p = new Pipeline(db, { examId: exam });
       await p.init();
       console.log(`Matched ${await p.remapPending()} waiting question(s) to topics again.`);
+    } else if (cmd === "remap-all") {
+      const { Pipeline } = await import("./pipeline");
+      const p = new Pipeline(db, { examId: exam });
+      await p.init();
+      console.log(JSON.stringify(await p.remapAll(), null, 1));
     } else if (cmd === "classify") {
       const { classifyQuestion, loadTaxonomy } = await import("../modules/classify");
       const { questions } = await import("../db/schema");

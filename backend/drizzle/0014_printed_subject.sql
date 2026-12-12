@@ -1,0 +1,1 @@
+ALTER TABLE "acq_questions" ADD COLUMN "printed_subject" text;

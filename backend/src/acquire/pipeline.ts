@@ -21,7 +21,9 @@ import {
   attemptQuestions,
   questionProvenance,
   questions,
+  questionTopicMappings,
 } from "../db/schema";
+import { loadTaxonomy } from "../modules/classify";
 import {
   contentKindFor,
   offTarget,
@@ -44,6 +46,8 @@ import { closeOcr, extract, type Extracted } from "./extract";
 import { PoliteFetcher, renderWithBrowser, type FetchOutcome } from "./http";
 import {
   NEEDS_CHECK,
+  applySubjectCodes,
+  type ParsedQuestion,
   qualityIssues,
   flagOcrNoise,
   parseQuestions,
@@ -125,6 +129,21 @@ const SUBJECT_ALIASES: Record<string, string[]> = {
   "general-knowledge": ["GK", "General Knowledge", "General Awareness"],
   english: ["English", "English Language"],
 };
+
+/** Subjects to match a question in: its paper section, else its printed code (plus a word-based guess when the code was only inferred from neighbours), else the document's subject. */
+function subjectsFor(
+  mapper: TopicMapper,
+  text: string,
+  section: string | null,
+  q: { subjects?: string[]; subjectsInferred?: boolean },
+  docSubject: string | null,
+): string | string[] | null {
+  if (section) return section;
+  if (!q.subjects?.length) return docSubject;
+  if (!q.subjectsInferred) return q.subjects;
+  const guess = mapper.guessSubject(text);
+  return guess && !q.subjects.includes(guess) ? [...q.subjects, guess] : q.subjects;
+}
 
 async function loadTopics(
   db: Db,
@@ -639,10 +658,8 @@ export class Pipeline {
     let n = 0;
     for (const q of parsed.questions) {
       const fp = fingerprint(q.stem, q.options);
-      const map = this.mapper.map(
-        `${q.stem} ${q.options.map((o) => o.text).join(" ")}`,
-        q.section ?? docSubject,
-      );
+      const text = `${q.stem} ${q.options.map((o) => o.text).join(" ")}`;
+      const map = this.mapper.map(text, subjectsFor(this.mapper, text, q.section, q, docSubject));
       const sh = shingles(`${q.stem} ${q.options.map((o) => o.text).join(" ")}`);
       // Already stored from this very source (a re-parse): correct it in place.
       const [same] = await this.db
@@ -685,6 +702,7 @@ export class Pipeline {
           page: q.page,
           questionNumber: q.number,
           sectionHeading: q.section,
+          printedSubject: q.printedSubject ?? null,
           stem: q.stem,
           options: q.options,
           answerKey: q.answerKey,
@@ -898,6 +916,7 @@ export class Pipeline {
         page: q.page,
         fingerprint: fp,
         parseWarnings: q.warnings,
+        printedSubject: q.printedSubject ?? null,
         provenanceClass: cls,
         questionId,
         state,
@@ -986,6 +1005,148 @@ export class Pipeline {
       changed++;
     }
     return changed;
+  }
+
+  /**
+   * Re-place every collected question in a topic with the current rules: the
+   * paper's printed subject codes and section headings first, then words and
+   * question-shape rules. Codes are taken out of the text. A topic a person chose
+   * (in review, or by accepting a mapping) is never changed. Returns what moved.
+   */
+  async remapAll() {
+    const rows = await this.db
+      .select({
+        id: acqQuestions.id,
+        sourceId: acqQuestions.sourceId,
+        number: acqQuestions.questionNumber,
+        stem: acqQuestions.stem,
+        options: acqQuestions.options,
+        section: acqQuestions.sectionHeading,
+        printed: acqQuestions.printedSubject,
+        topicId: acqQuestions.topicId,
+        state: acqQuestions.state,
+        reviewedAt: acqQuestions.reviewedAt,
+        questionId: acqQuestions.questionId,
+        title: acqSources.title,
+        url: acqSources.canonicalUrl,
+      })
+      .from(acqQuestions)
+      .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
+      .where(and(eq(acqQuestions.examId, this.examId), ne(acqQuestions.state, "rejected")));
+    const personal = new Set(
+      (
+        await this.db
+          .select({ q: questionTopicMappings.questionId })
+          .from(questionTopicMappings)
+          .where(
+            and(
+              eq(questionTopicMappings.status, "accepted"),
+              inArray(questionTopicMappings.method, ["reviewer", "ai"]),
+            ),
+          )
+      ).map((r) => r.q),
+    );
+    const bySource = new Map<string, typeof rows>();
+    for (const r of rows) bySource.set(r.sourceId, [...(bySource.get(r.sourceId) ?? []), r]);
+    const num = (s: string | null) => Number((s ?? "").replace(/\D/g, "")) || 0;
+    const tax = await loadTaxonomy(this.db, this.examId);
+    const node = new Map(tax.nodes.map((n) => [n.topicId, n]));
+    let moved = 0;
+    let cleaned = 0;
+    const examples: string[] = [];
+    for (const list of bySource.values()) {
+      list.sort(
+        (a, b) => (a.section ?? "").localeCompare(b.section ?? "") || num(a.number) - num(b.number),
+      );
+      const parsed = list.map((r) => ({
+        number: r.number ?? "",
+        page: null,
+        section: r.section,
+        stem: r.stem,
+        options: r.options.map((o) => ({ ...o })),
+        answerKey: null,
+        answerEvidence: null,
+        explanation: null,
+        warnings: [],
+      })) as ParsedQuestion[];
+      applySubjectCodes(
+        parsed,
+        list.map((r) => r.printed),
+      );
+      const docSubject = this.subjectFromTitle(`${list[0]!.title ?? ""} ${list[0]!.url}`);
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i]!;
+        const p = parsed[i]!;
+        const section =
+          r.section && this.subjectWords.some((s) => s.id === r.section) ? r.section : null;
+        const text = `${p.stem} ${p.options.map((o) => o.text).join(" ")}`;
+        const map = this.mapper.map(text, subjectsFor(this.mapper, text, section, p, docSubject));
+        const keep = !!r.reviewedAt || (r.questionId !== null && personal.has(r.questionId));
+        const printedChanged = (p.printedSubject ?? null) !== r.printed;
+        const textChanged =
+          printedChanged ||
+          p.stem !== r.stem ||
+          p.options.some((o, k) => o.text !== r.options[k]?.text);
+        let topicId = keep ? r.topicId : map.topicId;
+        if (!keep && !topicId && r.state === "approved")
+          topicId = await ensureUnsortedTopic(this.db, this.examId, map.subjectId);
+        const topicChanged = !keep && topicId !== r.topicId;
+        if (!textChanged && !topicChanged) continue;
+        await this.db
+          .update(acqQuestions)
+          .set({
+            stem: p.stem,
+            options: p.options,
+            printedSubject: p.printedSubject ?? null,
+            ...(topicChanged ? { topicId, subjectId: map.subjectId, topicScore: map.score } : {}),
+          })
+          .where(eq(acqQuestions.id, r.id));
+        if (r.questionId) {
+          await this.db
+            .update(questions)
+            .set({
+              stem: p.stem,
+              options: p.options,
+              ...(topicChanged && topicId ? { topicId } : {}),
+            })
+            .where(eq(questions.id, r.questionId));
+          const n = topicId ? node.get(topicId) : undefined;
+          if (topicChanged && n) {
+            await this.db
+              .update(questionTopicMappings)
+              .set({ status: "superseded" })
+              .where(
+                and(
+                  eq(questionTopicMappings.questionId, r.questionId),
+                  eq(questionTopicMappings.status, "accepted"),
+                ),
+              );
+            await this.db.insert(questionTopicMappings).values({
+              questionId: r.questionId,
+              syllabusVersionId: tax.syllabusVersionId,
+              subjectId: n.subjectId,
+              chapterId: n.chapterId,
+              primaryTopicId: topicId!,
+              method: "keyword",
+              status: "accepted",
+              confidence: map.score / 100,
+              reviewer: "content review",
+              reason: "Re-placed using the paper's subject codes/sections and question-shape rules",
+              decidedAt: new Date(),
+            });
+          }
+        }
+        if (textChanged) cleaned++;
+        if (topicChanged) {
+          moved++;
+          if (examples.length < 12)
+            examples.push(
+              `${(r.title ?? "").slice(0, 20)} Q${r.number}: ${r.topicId ?? "none"} → ${topicId ?? "none"}`,
+            );
+        }
+      }
+    }
+    return { checked: rows.length, moved, cleaned, examples };
   }
 
   /** Fetch and process discovered sources, most relevant first. */
