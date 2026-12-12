@@ -14,6 +14,7 @@ import { tutorRoutes } from "./modules/tutor";
 import { aiTutorRoutes } from "./modules/ai-tutor";
 import { reminderRoutes } from "./modules/reminders";
 import { libraryRoutes } from "./modules/library";
+import { cardRoutes } from "./modules/cards";
 import { focusRoutes } from "./modules/focus";
 import { plannerRoutes } from "./modules/planner";
 import { backupRoutes } from "./modules/backup";
@@ -58,6 +59,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   aiTutorRoutes(app, db);
   reminderRoutes(app, db);
   libraryRoutes(app, db);
+  cardRoutes(app, db);
   focusRoutes(app, db);
   plannerRoutes(app, db);
   backupRoutes(app, db);

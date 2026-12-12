@@ -64,6 +64,13 @@
       "when": 1797067905980,
       "tag": "0008_plan_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797068169016,
+      "tag": "0009_notes_cards",
+      "breakpoints": true
     }
   ]
 }

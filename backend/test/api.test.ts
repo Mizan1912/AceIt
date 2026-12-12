@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { inQuietHours, remindersFor } from "../src/modules/reminders";
 import { sourceOf } from "../src/modules/library";
+import { nextReview } from "../src/modules/cards";
 
 const url =
   process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
@@ -896,5 +897,55 @@ describe("plan edits", () => {
       expect.arrayContaining(["moved", "skipped", "restored", "week"]),
     );
     expect((await call("POST", "/api/planner/skip", { topicId: "nope" })).status).toBe(404);
+  });
+});
+
+describe("notes and flashcards", () => {
+  it("schedules cards on Leitner boxes", () => {
+    const now = new Date("2027-01-01T00:00:00Z");
+    expect(nextReview(1, true, now)).toEqual({ box: 2, dueAt: new Date("2027-01-04T00:00:00Z") });
+    expect(nextReview(5, true, now).box).toBe(5);
+    expect(nextReview(4, false, now)).toEqual({ box: 1, dueAt: new Date("2027-01-02T00:00:00Z") });
+  });
+
+  it("saves topic notes and confidence, and runs cards through review", async () => {
+    const t = (await db.execute(sql`select id from topics limit 1`)) as unknown as
+      { rows: { id: string }[] } | { id: string }[];
+    const topicId = ("rows" in t ? t.rows : t)[0]!.id;
+    await call("PUT", `/api/topics/${topicId}/notes`, { notes: "V = IR", confidence: 2 });
+    await call("PUT", `/api/topics/${topicId}/notes`, { confidence: 4 });
+    expect((await call("GET", `/api/topics/${topicId}/notes`)).json).toMatchObject({
+      notes: "V = IR",
+      confidence: 4,
+    });
+    expect((await call("PUT", `/api/topics/${topicId}/notes`, { confidence: 9 })).status).toBe(400);
+
+    const c = (
+      await call("POST", "/api/cards", { front: "Unit of charge?", back: "Coulomb", topicId })
+    ).json.card;
+    expect(c).toMatchObject({ box: 1, origin: "mine" });
+    expect((await call("GET", "/api/cards")).json.due.map((x: { id: string }) => x.id)).toContain(
+      c.id,
+    );
+    const r = (await call("POST", `/api/cards/${c.id}/review`, { knew: true })).json.card;
+    expect(r.box).toBe(2);
+    expect(
+      (await call("GET", "/api/cards")).json.due.map((x: { id: string }) => x.id),
+    ).not.toContain(c.id);
+    const miss = (await call("POST", `/api/cards/${c.id}/review`, { knew: false })).json.card;
+    expect(miss).toMatchObject({ box: 1, lapses: 1, reviews: 2 });
+    expect((await call("GET", "/api/cards/summary")).json.total).toBeGreaterThanOrEqual(1);
+
+    const m = (await db.execute(sql`select id from student_mistakes limit 1`)) as unknown as
+      { rows: { id: string }[] } | { id: string }[];
+    const mid = ("rows" in m ? m.rows : m)[0]?.id;
+    if (mid) {
+      const before = (await call("GET", "/api/cards")).json.cards.length;
+      const d = (await call("GET", `/api/cards/draft?mistakeId=${mid}`)).json;
+      expect(d.front.length).toBeGreaterThan(0);
+      expect((await call("GET", "/api/cards")).json.cards.length).toBe(before); // drafts are not saved
+    }
+    await call("DELETE", `/api/cards/${c.id}`);
+    expect((await call("GET", `/api/cards?topicId=${topicId}`)).json.cards).toHaveLength(0);
   });
 });

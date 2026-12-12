@@ -17,6 +17,7 @@ import { PlanPage } from "./pages/Plan";
 import { TopicPage } from "./pages/Topic";
 import { TutorPage } from "./pages/Tutor";
 import { LibraryPage } from "./pages/Library";
+import { CardsPage } from "./pages/Cards";
 
 const root = createRootRoute({ component: Layout });
 const r = <P extends string>(path: P, component: () => React.ReactNode) =>
@@ -51,6 +52,7 @@ const routeTree = root.addChildren([
   r("/plan", PlanPage),
   r("/tutor", TutorPage),
   r("/library", LibraryPage),
+  r("/cards", CardsPage),
 ]);
 
 export const router = createRouter({ routeTree });

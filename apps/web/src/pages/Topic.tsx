@@ -158,8 +158,85 @@ export function TopicPage() {
           </p>
         )}
       </Card>
+      <TopicNotes topicId={id} />
       <TopicLinks topicId={id} />
     </>
+  );
+}
+
+const SURE = ["", "Lost", "Shaky", "Okay", "Good", "Sure"];
+
+/** The learner's notes and self-rated confidence; saved when they leave the box (PRD SYL-06, SYL-08). */
+function TopicNotes({ topicId }: { topicId: string }) {
+  const qc = useQueryClient();
+  const notes = useQuery({
+    queryKey: ["topic-notes", topicId],
+    queryFn: () => api.topicNotes(topicId),
+  });
+  const [text, setText] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (b: { notes?: string; confidence?: number | null }) =>
+      api.saveTopicNotes(topicId, b),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["topic-notes", topicId] }),
+  });
+  if (!notes.data) return null;
+  const value = text ?? notes.data.notes;
+  return (
+    <Card className="mt-4">
+      <h2 className="font-semibold">My notes</h2>
+      <p className="mt-1 text-xs text-muted">
+        Yours only. They never change the official syllabus.
+      </p>
+      <fieldset className="mt-3 min-w-0">
+        <legend className="text-sm font-medium">How sure do you feel about this topic?</legend>
+        <div className="mt-1 grid grid-cols-5 gap-1">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={notes.data.confidence === n}
+              onClick={() => save.mutate({ confidence: notes.data.confidence === n ? null : n })}
+              className={`min-h-11 rounded-md border text-sm ${notes.data.confidence === n ? "border-brand bg-blue-50 font-medium text-brand" : "border-line hover:border-brand"}`}
+            >
+              {SURE[n]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <label htmlFor="topic-notes" className="mt-3 block text-sm font-medium">
+        Notes
+      </label>
+      <textarea
+        id="topic-notes"
+        rows={4}
+        value={value}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => {
+          if (text !== null && text !== notes.data.notes) save.mutate({ notes: text });
+        }}
+        placeholder="Formulas, tricks, what to remember"
+        className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+      />
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span role="status">
+          {save.isPending
+            ? "Saving…"
+            : save.error
+              ? "Could not save. Try again."
+              : text !== null && text !== notes.data.notes
+                ? "Saves when you leave the box"
+                : notes.data.updatedAt
+                  ? "Saved"
+                  : ""}
+        </span>
+        <a
+          href={`/cards?topic=${encodeURIComponent(topicId)}`}
+          className="inline-flex min-h-11 items-center text-brand underline"
+        >
+          Make a flashcard
+        </a>
+      </div>
+    </Card>
   );
 }
 

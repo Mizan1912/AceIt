@@ -13,7 +13,7 @@ import { pickSyllabus } from "./exams";
 const TZ = "Asia/Kolkata";
 
 export interface TodayItem {
-  kind: "revise" | "weak" | "new" | "mock";
+  kind: "revise" | "cards" | "weak" | "new" | "mock";
   title: string;
   detail: string;
   /** Where the button goes. */
@@ -147,6 +147,20 @@ export async function buildToday(db: Db): Promise<TodayDto> {
       questions: n,
     });
   }
+
+  // 1b. Flashcards due for recall.
+  const [cards] = await rows<{ n: number }>(
+    db,
+    sql`select count(*)::int as n from flashcards where user_id = ${p.id} and due_at <= now()`,
+  );
+  if ((cards?.n ?? 0) > 0)
+    items.push({
+      kind: "cards",
+      title: `Recall ${cards!.n} flashcard${cards!.n === 1 ? "" : "s"}`,
+      detail: "Answer each one in your head before you look. Takes a few minutes.",
+      link: { to: "/cards" },
+      questions: 0,
+    });
 
   // 2. Weak topics: practised enough to tell, and under 60% right.
   const weak = topicRows

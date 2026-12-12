@@ -23,6 +23,8 @@ export const USER_TABLES = [
   "saved_links",
   "plan_overrides",
   "plan_history",
+  "topic_notes",
+  "flashcards",
 ] as const;
 
 export const BACKUP_FORMAT = "studyos-backup";

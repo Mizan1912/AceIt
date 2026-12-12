@@ -199,6 +199,14 @@ function MistakeCard({ m }: { m: MistakeDto }) {
         {result && !result.correct && (
           <AiExplain questionId={m.question.id} chosen={m.lastSelected} />
         )}
+        {result && (
+          <a
+            href={`/cards?mistake=${m.id}`}
+            className="mt-2 inline-flex min-h-11 items-center text-sm text-brand underline"
+          >
+            Make a flashcard from this
+          </a>
+        )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor={`cause-${m.id}`} className="block text-xs font-medium text-muted">

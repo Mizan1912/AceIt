@@ -6,12 +6,14 @@ import { api, type TodayItem } from "../lib/api";
 
 const KIND_LABEL: Record<TodayItem["kind"], string> = {
   revise: "Revise",
+  cards: "Flashcards",
   weak: "Weak topic",
   new: "New topic",
   mock: "Mock test",
 };
 const KIND_TONE: Record<TodayItem["kind"], string> = {
   revise: "bg-amber-50 text-warn",
+  cards: "bg-purple-50 text-purple-700",
   weak: "bg-red-50 text-bad",
   new: "bg-blue-50 text-brand",
   mock: "bg-green-50 text-ok",

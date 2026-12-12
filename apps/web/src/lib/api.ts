@@ -126,6 +126,33 @@ export const api = {
     tags?: string[];
   }) => req<{ link: SavedLink }>("POST", "/api/links", b),
   deleteLink: (id: string) => req("DELETE", `/api/links/${id}`),
+  topicNotes: (id: string) =>
+    req<{ notes: string; confidence: number | null; updatedAt: string | null }>(
+      "GET",
+      `/api/topics/${id}/notes`,
+    ),
+  saveTopicNotes: (id: string, b: { notes?: string; confidence?: number | null }) =>
+    req("PUT", `/api/topics/${id}/notes`, b),
+  cards: (topicId?: string) =>
+    req<{ cards: Flashcard[]; due: Flashcard[] }>(
+      "GET",
+      `/api/cards${topicId ? `?topicId=${encodeURIComponent(topicId)}` : ""}`,
+    ),
+  cardsSummary: () => req<{ total: number; due: number }>("GET", "/api/cards/summary"),
+  cardDraft: (mistakeId: string) =>
+    req<{ topicId: string; questionId: string; front: string; back: string }>(
+      "GET",
+      `/api/cards/draft?mistakeId=${mistakeId}`,
+    ),
+  addCard: (b: {
+    front: string;
+    back: string;
+    topicId?: string | null;
+    questionId?: string | null;
+  }) => req<{ card: Flashcard }>("POST", "/api/cards", b),
+  reviewCard: (id: string, knew: boolean) =>
+    req<{ card: Flashcard }>("POST", `/api/cards/${id}/review`, { knew }),
+  deleteCard: (id: string) => req("DELETE", `/api/cards/${id}`),
   reminders: () =>
     req<{
       settings: ReminderSettings;
@@ -455,7 +482,7 @@ export interface BankList {
 
 // ---- Today (mirror backend/src/modules/today.ts) ----
 export interface TodayItem {
-  kind: "revise" | "weak" | "new" | "mock";
+  kind: "revise" | "cards" | "weak" | "new" | "mock";
   title: string;
   detail: string;
   link: { to: string; params?: Record<string, string> };
@@ -566,6 +593,17 @@ export interface Preferences {
   aiNoticeSeenAt: string | null;
   notificationsOn: boolean;
   reminders: ReminderSettings;
+}
+export interface Flashcard {
+  id: string;
+  topicId: string | null;
+  front: string;
+  back: string;
+  origin: "mine" | "mistake";
+  box: number;
+  dueAt: string;
+  reviews: number;
+  lapses: number;
 }
 export interface SavedLink {
   id: string;

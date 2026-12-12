@@ -9,24 +9,42 @@ const NAV = [
   { to: "/", label: "Today" },
   { to: "/exam", label: "My exam" },
   { to: "/syllabus", label: "Syllabus" },
+  { to: "/plan", label: "Plan" },
   { to: "/bank", label: "Question bank" },
   { to: "/mistakes", label: "Mistakes" },
-  { to: "/plan", label: "Plan" },
+  { to: "/cards", label: "Flashcards" },
   { to: "/progress", label: "Progress" },
+  { to: "/tutor", label: "AI tutor" },
+] as const;
+/** Used less often: under "More" on wide screens, listed after the rest in the phone menu. */
+const MORE = [
+  { to: "/library", label: "Library" },
+  { to: "/docs", label: "Ask my PDF" },
   { to: "/history", label: "History" },
   { to: "/content", label: "Content" },
-  { to: "/tutor", label: "AI tutor" },
-  { to: "/docs", label: "Ask my PDF" },
-  { to: "/library", label: "Library" },
   { to: "/offline", label: "Offline" },
 ] as const;
+const linkClass =
+  "flex min-h-11 items-center rounded-md px-3 text-sm text-muted hover:bg-canvas md:min-h-0 md:py-1.5";
+const activeClass = { className: "bg-blue-50 !text-brand font-medium" };
 
 export function Layout() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
-  useEffect(() => setMenu(false), [pathname]);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    setMenu(false);
+    setMore(false);
+  }, [pathname]);
+  useEffect(() => {
+    if (!more) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setMore(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [more]);
+  const inMore = MORE.some((m) => pathname.startsWith(m.to));
   const needsSetup = profile.data && (!profile.data.profile || !profile.data.profile.examId);
   // Adding an exam is part of setting up, so it works before a profile exists.
   const setupPath = pathname === "/setup" || pathname === "/exams/new";
@@ -65,12 +83,51 @@ export function Layout() {
                   key={n.to}
                   to={n.to}
                   activeOptions={{ exact: n.to === "/" }}
-                  className="flex min-h-11 items-center rounded-md px-3 text-sm text-muted hover:bg-canvas md:min-h-0 md:py-1.5"
-                  activeProps={{ className: "bg-blue-50 !text-brand font-medium" }}
+                  className={linkClass}
+                  activeProps={activeClass}
                 >
                   {n.label}
                 </Link>
               ))}
+              {/* Phone menu: everything in one list. */}
+              {MORE.map((n) => (
+                <Link
+                  key={n.to}
+                  to={n.to}
+                  className={`${linkClass} md:hidden`}
+                  activeProps={activeClass}
+                >
+                  {n.label}
+                </Link>
+              ))}
+              <div className="relative hidden md:block">
+                <button
+                  type="button"
+                  aria-expanded={more}
+                  aria-controls="more-nav"
+                  onClick={() => setMore((m) => !m)}
+                  className={`${linkClass} ${inMore ? "bg-blue-50 font-medium !text-brand" : ""}`}
+                >
+                  More ▾
+                </button>
+                {more && (
+                  <div
+                    id="more-nav"
+                    className="absolute right-0 z-20 mt-1 flex w-44 flex-col rounded-md border border-line bg-surface p-1 shadow-md"
+                  >
+                    {MORE.map((n) => (
+                      <Link
+                        key={n.to}
+                        to={n.to}
+                        className="flex min-h-11 items-center rounded-md px-3 text-sm text-muted hover:bg-canvas"
+                        activeProps={activeClass}
+                      >
+                        {n.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
             </nav>
             {profile.data?.profile && (
               <Link

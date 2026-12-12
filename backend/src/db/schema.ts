@@ -612,3 +612,45 @@ export const planHistory = pgTable(
   },
   (t) => [index("plan_history_user").on(t.userId, t.at)],
 );
+
+/** The learner's own notes and how sure they feel about a topic (PRD SYL-06, SYL-08). Never changes exam data. */
+export const topicNotes = pgTable(
+  "topic_notes",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => topics.id),
+    notes: text("notes").notNull().default(""),
+    /** Self-rated, 1 (lost) to 5 (sure); null until rated. */
+    confidence: integer("confidence"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.topicId] })],
+);
+
+/** Flashcards for active recall (PRD REV-05, REV-07), reviewed on a Leitner schedule. */
+export const flashcards = pgTable(
+  "flashcards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: text("topic_id").references(() => topics.id),
+    front: text("front").notNull(),
+    back: text("back").notNull(),
+    /** mine, or mistake (made from a mistake, checked by the learner before saving). */
+    origin: text("origin").notNull().default("mine"),
+    questionId: text("question_id"),
+    /** Leitner box 1-5: 1, 3, 7, 14 and 30 days. */
+    box: integer("box").notNull().default(1),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull().defaultNow(),
+    reviews: integer("reviews").notNull().default(0),
+    lapses: integer("lapses").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("flashcards_due").on(t.userId, t.dueAt)],
+);
