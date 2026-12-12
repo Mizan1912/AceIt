@@ -490,3 +490,19 @@ export const studyDocs = pgTable("study_docs", {
   warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Finished focus-timer blocks (minutes studied), optionally on a topic. */
+export const focusSessions = pgTable(
+  "focus_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: text("topic_id").references(() => topics.id),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    minutes: integer("minutes").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("focus_user").on(t.userId, t.startedAt)],
+);

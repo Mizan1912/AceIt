@@ -11,6 +11,7 @@ import { classifyLink } from "../src/modules/radar";
 import { outlineFromText, parseOutline } from "../src/modules/newexam";
 import { search as searchPdf } from "../src/modules/tutor";
 import { aiConfig } from "../src/lib/ai";
+import { planWeeks, stateOf, type PlanTopic } from "../src/modules/planner";
 import { createServer } from "node:http";
 import { mkdtempSync, existsSync as fileExists } from "node:fs";
 import { tmpdir } from "node:os";
@@ -544,7 +545,82 @@ describe("study help (optional AI)", () => {
   });
 });
 
+describe("focus, planner and backup", () => {
+  it("logs focus minutes and counts them for today", async () => {
+    const r = await call("POST", "/api/focus", {
+      minutes: 25,
+      startedAt: new Date().toISOString(),
+    });
+    expect(r.status).toBe(200);
+    expect(
+      (await call("POST", "/api/focus", { minutes: 0, startedAt: new Date().toISOString() }))
+        .status,
+    ).toBe(400);
+    const f = (await call("GET", "/api/focus")).json;
+    expect(f.todayMinutes).toBe(25);
+    expect(f.days).toHaveLength(7);
+  });
+
+  it("plans every unfinished topic into a week before exam day", async () => {
+    const r = (await call("GET", "/api/planner")).json;
+    const planned = r.weeks.flatMap((w: { topics: { id: string }[] }) => w.topics.map((t) => t.id));
+    expect(new Set(planned).size).toBe(planned.length);
+    expect(planned.length).toBe(r.total - r.done);
+    expect(r.weeks[0].current).toBe(true);
+  });
+
+  it("backs up all learner data and restores it exactly", async () => {
+    const backup = (await call("GET", "/api/backup")).json;
+    expect(backup.format).toBe("studyos-backup");
+    expect(backup.tables.focus_sessions.length).toBeGreaterThan(0);
+    await db.execute(sql`delete from focus_sessions`);
+    const restored = await call("POST", "/api/backup/restore", backup);
+    expect(restored.status).toBe(200);
+    expect((await call("GET", "/api/focus")).json.todayMinutes).toBe(25);
+    // Same rows in every table (row order in the file does not matter).
+    const sorted = (t: Record<string, unknown[]>) =>
+      Object.fromEntries(
+        Object.entries(t).map(([k, v]) => [k, v.map((r) => JSON.stringify(r)).sort()]),
+      );
+    expect(sorted((await call("GET", "/api/backup")).json.tables)).toEqual(sorted(backup.tables));
+    const bad = await call("POST", "/api/backup/restore", {
+      ...backup,
+      tables: { ...backup.tables, answer_attempts: [{ attempt_id: "nope" }] },
+    });
+    expect(bad.status).toBe(400);
+    expect((await call("GET", "/api/focus")).json.todayMinutes).toBe(25);
+  });
+});
+
 describe("planning helpers", () => {
+  it("spreads topics over learning weeks, weak first, keeping the last weeks for revision", () => {
+    const t = (id: string, subject: string, state: PlanTopic["state"]): PlanTopic => ({
+      id,
+      name: id,
+      subject,
+      state,
+      attempted: 0,
+      accuracy: null,
+    });
+    const topics = [
+      t("p1", "P", "new"),
+      t("p2", "P", "weak"),
+      t("p3", "P", "done"),
+      t("m1", "M", "new"),
+      t("m2", "M", "new"),
+      t("m3", "M", "started"),
+    ];
+    const weeks = planWeeks(topics, { P: 1, M: 2 }, "2027-01-06", "2027-03-03");
+    expect(weeks).toHaveLength(9);
+    expect(weeks[0]!.start).toBe("2027-01-04");
+    expect(weeks.slice(-2).every((w) => w.kind === "revise" && w.topics.length === 0)).toBe(true);
+    const order = weeks.flatMap((w) => w.topics.map((x) => x.id));
+    expect(order).not.toContain("p3");
+    expect(order.indexOf("p2")).toBeLessThan(order.indexOf("p1"));
+    expect(order.indexOf("m3")).toBeLessThan(order.indexOf("m1"));
+    expect(stateOf(10, 8, null)).toBe("done");
+    expect(stateOf(5, 2, null)).toBe("weak");
+  });
   it("sorts new official links into dates, notices, papers and syllabus", () => {
     expect(classifyLink("Admit card released", "https://x/admit")).toBe("date");
     expect(classifyLink("Previous year question papers", "https://x/p.pdf")).toBe("paper");

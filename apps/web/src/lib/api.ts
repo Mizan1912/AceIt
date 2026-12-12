@@ -74,6 +74,12 @@ export const api = {
   today: () => req<TodayDto>("GET", "/api/today"),
   progress: () => req<ProgressDto>("GET", "/api/progress"),
   radar: () => req<RadarDto>("GET", "/api/radar"),
+  focus: () => req<FocusDto>("GET", "/api/focus"),
+  logFocus: (b: { minutes: number; startedAt: string; topicId?: string | null }) =>
+    req<{ id: string }>("POST", "/api/focus", b),
+  planner: () => req<PlannerDto>("GET", "/api/planner"),
+  restoreBackup: (backup: unknown) =>
+    req<{ ok: true; counts: Record<string, number> }>("POST", "/api/backup/restore", backup),
   aiStatus: () =>
     req<{ enabled: boolean; provider?: string; model?: string }>("GET", "/api/ai/status"),
   aiExplain: (questionId: string, chosen: string | null) =>
@@ -498,4 +504,33 @@ export interface StudyDocDto {
   title: string;
   pageCount: number;
   createdAt: string;
+}
+
+// ---- Focus, planner (mirror backend/src/modules/focus.ts, planner.ts) ----
+export interface FocusDto {
+  todayMinutes: number;
+  totalMinutes: number;
+  days: { date: string; minutes: number }[];
+  recent: { id: string; minutes: number; startedAt: string; topicName: string | null }[];
+}
+export type PlanTopicState = "done" | "weak" | "started" | "new";
+export interface PlannerDto {
+  examDate: string | null;
+  examDateEstimated: boolean;
+  done: number;
+  total: number;
+  perWeek: number;
+  weeks: {
+    start: string;
+    kind: "learn" | "revise";
+    current: boolean;
+    topics: {
+      id: string;
+      name: string;
+      subject: string;
+      state: PlanTopicState;
+      attempted: number;
+      accuracy: number | null;
+    }[];
+  }[];
 }

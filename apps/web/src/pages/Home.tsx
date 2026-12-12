@@ -13,6 +13,7 @@ import {
 } from "../components/ui";
 import { api } from "../lib/api";
 import { marks, pct, when } from "../lib/format";
+import { FocusCard } from "./Focus";
 import { RadarCard } from "./Radar";
 import { TodayPlan } from "./Today";
 
@@ -49,6 +50,7 @@ export function HomePage() {
       )}
 
       <TodayPlan />
+      <FocusCard />
       <RadarCard />
 
       {fresh ? (

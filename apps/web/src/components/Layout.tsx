@@ -10,6 +10,7 @@ const NAV = [
   { to: "/syllabus", label: "Syllabus" },
   { to: "/bank", label: "Question bank" },
   { to: "/mistakes", label: "Mistakes" },
+  { to: "/plan", label: "Plan" },
   { to: "/progress", label: "Progress" },
   { to: "/history", label: "History" },
   { to: "/content", label: "Content" },

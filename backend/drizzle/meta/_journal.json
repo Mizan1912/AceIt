@@ -36,6 +36,13 @@
       "when": 1797064936363,
       "tag": "0004_study_docs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797065272202,
+      "tag": "0005_focus_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,9 @@ import { offlineRoutes } from "./modules/offline";
 import { radarRoutes } from "./modules/radar";
 import { newExamRoutes } from "./modules/newexam";
 import { tutorRoutes } from "./modules/tutor";
+import { focusRoutes } from "./modules/focus";
+import { plannerRoutes } from "./modules/planner";
+import { backupRoutes } from "./modules/backup";
 import { dashboardRoutes } from "./modules/dashboard";
 import { examRoutes } from "./modules/exams";
 import { mistakeRoutes } from "./modules/mistakes";
@@ -49,5 +52,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   radarRoutes(app, db);
   newExamRoutes(app, db);
   tutorRoutes(app, db);
+  focusRoutes(app, db);
+  plannerRoutes(app, db);
+  backupRoutes(app, db);
   return app;
 }
