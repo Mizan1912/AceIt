@@ -13,6 +13,7 @@ import {
 } from "../components/ui";
 import { api } from "../lib/api";
 import { marks, pct, when } from "../lib/format";
+import { TodayPlan } from "./Today";
 
 export function HomePage() {
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
@@ -25,7 +26,7 @@ export function HomePage() {
     <>
       <PageTitle
         title={`Hello, ${d.profile.displayName}`}
-        sub="Your preparation at a glance. Scores here come only from tests you took in this app."
+        sub="Your plan for today, then your progress. Scores come only from tests you took in this app."
       />
 
       {d.inProgress.length > 0 && (
@@ -45,6 +46,8 @@ export function HomePage() {
           </ul>
         </Card>
       )}
+
+      <TodayPlan />
 
       {fresh ? (
         <Card>

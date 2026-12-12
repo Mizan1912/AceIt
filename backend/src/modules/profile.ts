@@ -10,6 +10,11 @@ const profileBody = z.object({
   displayName: z.string().trim().min(1).max(80),
   examId: z.string().min(1),
   targetYear: z.number().int().min(2024).max(2100).nullable().optional(),
+  examDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
 });
 
 export function profileRoutes(app: FastifyInstance, db: Db) {
@@ -24,6 +29,8 @@ export function profileRoutes(app: FastifyInstance, db: Db) {
       displayName: body.displayName,
       examId: body.examId,
       targetYear: body.targetYear ?? null,
+      // Leaving the date out of a save keeps the one already set.
+      ...(body.examDate !== undefined ? { examDate: body.examDate } : {}),
     };
     if (existing) {
       await db.update(users).set(values).where(eq(users.id, existing.id));

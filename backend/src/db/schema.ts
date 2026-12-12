@@ -205,6 +205,8 @@ export const users = pgTable("users", {
   displayName: text("display_name").notNull(),
   examId: text("exam_id").references(() => exams.id),
   targetYear: integer("target_year"),
+  /** The learner's exam day, YYYY-MM-DD; drives the daily plan. */
+  examDate: date("exam_date", { mode: "string" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

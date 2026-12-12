@@ -62,7 +62,7 @@ export async function availableBySubject(db: Db, examId: string): Promise<Record
 }
 
 /** Pick the syllabus for the requested year, else the learner's target year, else the latest. */
-async function pickSyllabus(db: Db, examId: string, year?: number) {
+export async function pickSyllabus(db: Db, examId: string, year?: number) {
   const versions = await db
     .select()
     .from(syllabusVersions)

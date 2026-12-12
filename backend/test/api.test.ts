@@ -5,6 +5,8 @@ import { buildApp } from "../src/app";
 import { createDb } from "../src/db/client";
 import { runMigrations } from "../src/db/migrate";
 import { seedAll } from "../src/db/seed";
+import { topicBalanced } from "../src/modules/attempts";
+import { dailyTargetFor, streakOf } from "../src/modules/today";
 
 const url =
   process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
@@ -223,5 +225,73 @@ describe("StudyOS API", () => {
     await seedAll(db);
     const { json } = await call("GET", `/api/attempts/${mockId}`);
     expect(json.questions.length).toBeGreaterThan(0);
+  });
+
+  it("plans today: countdown, streak, new topics and one practice set up to the target", async () => {
+    const save = await call("PUT", "/api/profile", {
+      displayName: "Test Learner",
+      examId: "imu-cet",
+      targetYear: 2027,
+      examDate: "2027-05-30",
+    });
+    expect(save.json.profile.examDate).toBe("2027-05-30");
+    const { status, json } = await call("GET", "/api/today");
+    expect(status).toBe(200);
+    expect(json.examDateEstimated).toBe(false);
+    expect(json.daysLeft).toBeGreaterThan(0);
+    // Earlier tests answered questions today.
+    expect(json.practisedToday).toBe(true);
+    expect(json.streak).toBe(1);
+    expect(json.items.some((i: { kind: string }) => i.kind === "new")).toBe(true);
+    expect(json.practiceSet.topicIds.length).toBeGreaterThan(0);
+    expect(json.practiceSet.count).toBeLessThanOrEqual(json.dailyTarget);
+    // A save without the date keeps it.
+    const again = await call("PUT", "/api/profile", {
+      displayName: "Test Learner",
+      examId: "imu-cet",
+      targetYear: 2027,
+    });
+    expect(again.json.profile.examDate).toBe("2027-05-30");
+  });
+
+  it("starts one practice set over several topics", async () => {
+    const { json: today } = await call("GET", "/api/today");
+    const start = await call("POST", "/api/attempts/practice", {
+      topicIds: today.practiceSet.topicIds,
+      count: today.practiceSet.count,
+      title: "Today's practice",
+    });
+    expect(start.status).toBe(201);
+    expect(start.json.title).toBe("Today's practice");
+    expect(start.json.questions.length).toBe(today.practiceSet.count);
+    expect(start.json.questions[0].topicName).toBeTruthy();
+  });
+});
+
+describe("planning helpers", () => {
+  it("counts a streak back from today, or from yesterday before today's first answer", () => {
+    expect(streakOf(["2026-12-10", "2026-12-11", "2026-12-12"], "2026-12-12")).toBe(3);
+    expect(streakOf(["2026-12-10", "2026-12-11"], "2026-12-12")).toBe(2);
+    expect(streakOf(["2026-12-09", "2026-12-12"], "2026-12-12")).toBe(1);
+    expect(streakOf(["2026-12-09"], "2026-12-12")).toBe(0);
+    expect(streakOf(["2027-02-28", "2027-03-01"], "2027-03-01")).toBe(2);
+  });
+
+  it("asks for more questions a day as the exam nears", () => {
+    expect(dailyTargetFor(200)).toBe(30);
+    expect(dailyTargetFor(90)).toBe(40);
+    expect(dailyTargetFor(10)).toBe(60);
+  });
+
+  it("spreads mock picks across topics before taking a second from any topic", () => {
+    const pool = [
+      ...Array.from({ length: 10 }, (_, i) => ({ id: `a${i}`, topicId: "a" })),
+      { id: "b0", topicId: "b" },
+      { id: "c0", topicId: "c" },
+    ];
+    const picked = topicBalanced(pool, 3);
+    expect(new Set(picked.map((p) => p.topicId))).toEqual(new Set(["a", "b", "c"]));
+    expect(topicBalanced(pool, 50)).toHaveLength(12);
+    expect(new Set(topicBalanced(pool, 12).map((p) => p.id)).size).toBe(12);
   });
 });

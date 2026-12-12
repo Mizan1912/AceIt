@@ -15,6 +15,13 @@
       "when": 1797007075089,
       "tag": "0001_acquisition",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797062460929,
+      "tag": "0002_exam_date",
+      "breakpoints": true
     }
   ]
 }

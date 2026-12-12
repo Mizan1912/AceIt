@@ -33,6 +33,8 @@ export interface ProfileDto {
   displayName: string;
   examId: string | null;
   targetYear: number | null;
+  /** YYYY-MM-DD, when the learner has set it. */
+  examDate: string | null;
 }
 
 export interface ExamSummaryDto {
@@ -190,6 +192,7 @@ export interface AttemptDetailDto extends AttemptSummaryDto {
   /** Answer keys are included only once they may be shown: after submission, or per question in practice once answered. */
   questions: (QuestionDto & {
     sectionId: string;
+    topicName?: string;
     answerKey?: string;
     explanation?: string | null;
   })[];

@@ -136,12 +136,13 @@ export function ExamPage() {
                     <ErrorNote error={start.error} />
                   </div>
                 )}
+                <MockPreview pattern={pattern} />
                 <button
-                  className={btnPrimary}
+                  className={`${btnPrimary} min-h-11`}
                   disabled={start.isPending}
                   onClick={() => start.mutate(pattern.id)}
                 >
-                  {start.isPending ? "Preparing…" : "Take a mock test"}
+                  {start.isPending ? "Preparing…" : "Start the mock test"}
                 </button>
               </div>
             </>
@@ -202,5 +203,51 @@ export function ExamPage() {
         </ul>
       </Card>
     </>
+  );
+}
+
+/** What the mock will contain, said before it starts, including where the bank is short. */
+function MockPreview({
+  pattern,
+}: {
+  pattern: {
+    durationMinutes: number | null;
+    sections: { id: string; name: string; questionCount: number }[];
+    availableBySection: Record<string, number>;
+  };
+}) {
+  const rows = pattern.sections.map((s) => ({
+    ...s,
+    planned: Math.min(s.questionCount, pattern.availableBySection[s.id] ?? 0),
+  }));
+  const full = rows.reduce((n, s) => n + s.questionCount, 0);
+  const planned = rows.reduce((n, s) => n + s.planned, 0);
+  const short = rows.filter((s) => s.planned < s.questionCount);
+  const minutes =
+    planned === full
+      ? (pattern.durationMinutes ?? 0)
+      : Math.max(1, Math.ceil(((pattern.durationMinutes ?? 0) * planned) / Math.max(1, full)));
+  return (
+    <div
+      className={`mb-3 rounded-md border px-3 py-2 text-sm ${short.length ? "border-amber-200 bg-amber-50" : "border-line bg-canvas"}`}
+    >
+      <p className="font-medium">
+        {planned} questions · {Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)} h ` : ""}
+        {minutes % 60 ? `${minutes % 60} min` : ""}
+        {short.length === 0 ? " · full length" : ` (full paper: ${full})`}
+      </p>
+      {short.length > 0 && (
+        <p className="mt-1">
+          The question bank is short in{" "}
+          {short.map((s) => `${s.name} (${s.planned} of ${s.questionCount})`).join(", ")}, so those
+          sections have fewer questions and the time is cut to match. Add papers in Content to fill
+          them. No question repeats within a mock; picks are spread across topics.
+        </p>
+      )}
+      <p className="mt-1 text-xs text-muted">
+        Questions are spread across topics. One sitting, timer runs on the server; the test is
+        submitted when time is up.
+      </p>
+    </div>
   );
 }

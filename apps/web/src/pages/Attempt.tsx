@@ -413,6 +413,113 @@ function Runner({ a }: { a: AttemptDetailDto }) {
 /* Result and review                                                   */
 /* ------------------------------------------------------------------ */
 
+/** Accuracy and time per topic, weakest first, plus the slowest questions. */
+function TopicBreakdown({ a }: { a: AttemptDetailDto }) {
+  const answerOf = (id: string) => a.answers.find((x) => x.questionId === id);
+  const byTopic = new Map<
+    string,
+    { name: string; total: number; correct: number; wrong: number; ms: number; timed: number }
+  >();
+  for (const q of a.questions) {
+    const key = q.topicName ?? q.topicId;
+    const row = byTopic.get(key) ?? { name: key, total: 0, correct: 0, wrong: 0, ms: 0, timed: 0 };
+    const ans = answerOf(q.id);
+    row.total++;
+    if (ans?.selected) {
+      if (ans.selected === q.answerKey) row.correct++;
+      else row.wrong++;
+    }
+    if (ans && ans.timeSpentMs > 0) {
+      row.ms += ans.timeSpentMs;
+      row.timed++;
+    }
+    byTopic.set(key, row);
+  }
+  const rows = [...byTopic.values()].sort(
+    (x, y) => x.correct / x.total - y.correct / y.total || y.total - x.total,
+  );
+  const timed = a.answers.filter((x) => x.timeSpentMs > 0);
+  const totalMs = timed.reduce((n, x) => n + x.timeSpentMs, 0);
+  const slowest = [...timed].sort((x, y) => y.timeSpentMs - x.timeSpentMs).slice(0, 5);
+  const secs = (ms: number) => `${Math.round(ms / 1000)} s`;
+  if (rows.length < 2 && timed.length === 0) return null;
+
+  return (
+    <div className="mb-4 grid gap-4 lg:grid-cols-3">
+      {rows.length > 1 && (
+        <Card className="overflow-x-auto lg:col-span-2">
+          <h2 className="mb-2 font-semibold">By topic</h2>
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-line text-muted">
+                <th className="py-2 pr-4 font-medium">Topic</th>
+                <th className="py-2 pr-4 text-right font-medium">Right</th>
+                <th className="py-2 pr-4 text-right font-medium">Wrong</th>
+                <th className="py-2 pr-4 text-right font-medium">Accuracy</th>
+                <th className="py-2 text-right font-medium">Avg time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const tried = r.correct + r.wrong;
+                return (
+                  <tr key={r.name} className="border-b border-line last:border-0">
+                    <td className="py-2 pr-4">{r.name}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">
+                      {r.correct}/{r.total}
+                    </td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{r.wrong}</td>
+                    <td
+                      className={`py-2 pr-4 text-right tabular-nums ${tried && r.correct / tried < 0.5 ? "text-bad" : ""}`}
+                    >
+                      {tried ? pct(r.correct / tried) : "—"}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">
+                      {r.timed ? secs(r.ms / r.timed) : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+      {timed.length > 0 && (
+        <Card>
+          <h2 className="mb-2 font-semibold">Time</h2>
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="text-muted">Total</dt>
+              <dd className="text-lg font-semibold tabular-nums">
+                {Math.floor(totalMs / 60000)} min
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Per question</dt>
+              <dd className="text-lg font-semibold tabular-nums">{secs(totalMs / timed.length)}</dd>
+            </div>
+          </dl>
+          <h3 className="mt-4 text-sm font-medium">Slowest questions</h3>
+          <ol className="mt-1 space-y-1 text-sm">
+            {slowest.map((x) => {
+              const q = a.questions.find((y) => y.id === x.questionId);
+              const n = q ? a.questions.indexOf(q) + 1 : 0;
+              return (
+                <li key={x.questionId} className="flex justify-between gap-2">
+                  <span className="truncate">
+                    #{n} {q?.topicName}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-muted">{secs(x.timeSpentMs)}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 function Review({ a }: { a: AttemptDetailDto }) {
   const r = a.result!;
   const [filter, setFilter] = useState<"all" | "wrong" | "unanswered">("all");
@@ -504,6 +611,8 @@ function Review({ a }: { a: AttemptDetailDto }) {
           </table>
         </Card>
       )}
+
+      <TopicBreakdown a={a} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Show">
         {(["all", "wrong", "unanswered"] as const).map((f) => (

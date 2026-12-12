@@ -12,7 +12,13 @@ import { HttpError } from "./http";
 export async function currentProfile(db: Db): Promise<ProfileDto | null> {
   const [u] = await db.select().from(users).orderBy(asc(users.createdAt)).limit(1);
   return u
-    ? { id: u.id, displayName: u.displayName, examId: u.examId, targetYear: u.targetYear }
+    ? {
+        id: u.id,
+        displayName: u.displayName,
+        examId: u.examId,
+        targetYear: u.targetYear,
+        examDate: u.examDate ?? null,
+      }
     : null;
 }
 

@@ -55,8 +55,12 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 export const api = {
   profile: () => req<{ profile: ProfileDto | null }>("GET", "/api/profile"),
-  saveProfile: (b: { displayName: string; examId: string; targetYear: number | null }) =>
-    req<{ profile: ProfileDto }>("PUT", "/api/profile", b),
+  saveProfile: (b: {
+    displayName: string;
+    examId: string;
+    targetYear: number | null;
+    examDate?: string | null;
+  }) => req<{ profile: ProfileDto }>("PUT", "/api/profile", b),
   exams: () => req<{ exams: ExamSummaryDto[] }>("GET", "/api/exams"),
   exam: (id: string) => req<ExamDetailDto>("GET", `/api/exams/${id}`),
   syllabus: (examId: string, year?: number) =>
@@ -67,6 +71,9 @@ export const api = {
   dashboard: () => req<DashboardDto>("GET", "/api/dashboard"),
   attempts: () => req<{ attempts: AttemptSummaryDto[] }>("GET", "/api/attempts"),
   attempt: (id: string) => req<AttemptDetailDto>("GET", `/api/attempts/${id}`),
+  today: () => req<TodayDto>("GET", "/api/today"),
+  startPracticeSet: (topicIds: string[], count: number, title: string) =>
+    req<AttemptDetailDto>("POST", "/api/attempts/practice", { topicIds, count, title }),
   startPractice: (topicId: string, count: number) =>
     req<AttemptDetailDto>("POST", "/api/attempts/practice", { topicId, count }),
   startMock: (patternVersionId: string, maxPerSection?: number) =>
@@ -332,4 +339,26 @@ export interface BankList {
     "subjects" | "chapters" | "topics" | "labels" | "origins" | "verified" | "sources",
     BankFacet[]
   >;
+}
+
+// ---- Today (mirror backend/src/modules/today.ts) ----
+export interface TodayItem {
+  kind: "revise" | "weak" | "new" | "mock";
+  title: string;
+  detail: string;
+  link: { to: string; params?: Record<string, string> };
+  questions: number;
+}
+
+export interface TodayDto {
+  examDate: string | null;
+  examDateEstimated: boolean;
+  daysLeft: number | null;
+  streak: number;
+  practisedToday: boolean;
+  answeredToday: number;
+  dailyTarget: number;
+  coverage: { started: number; total: number };
+  items: TodayItem[];
+  practiceSet: { topicIds: string[]; count: number } | null;
 }

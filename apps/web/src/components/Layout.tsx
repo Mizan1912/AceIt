@@ -5,7 +5,7 @@ import { api } from "../lib/api";
 import { ErrorNote, Loading } from "./ui";
 
 const NAV = [
-  { to: "/", label: "Home" },
+  { to: "/", label: "Today" },
   { to: "/exam", label: "My exam" },
   { to: "/syllabus", label: "Syllabus" },
   { to: "/bank", label: "Question bank" },

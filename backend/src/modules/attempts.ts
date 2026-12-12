@@ -130,9 +130,10 @@ async function attemptDetail(db: Db, userId: string, id: string): Promise<Attemp
   if (await enforceDeadline(db, userId, a)) a = await loadAttempt(db, userId, id);
 
   const rows = await db
-    .select({ aq: attemptQuestions, q: questions })
+    .select({ aq: attemptQuestions, q: questions, topicName: topics.name })
     .from(attemptQuestions)
     .innerJoin(questions, eq(questions.id, attemptQuestions.questionId))
+    .innerJoin(topics, eq(topics.id, questions.topicId))
     .where(eq(attemptQuestions.attemptId, a.id))
     .orderBy(asc(attemptQuestions.position));
   const ans = await db.select().from(answers).where(eq(answers.attemptId, a.id));
@@ -155,11 +156,12 @@ async function attemptDetail(db: Db, userId: string, id: string): Promise<Attemp
     remainingMs:
       a.deadlineAt && !submitted ? Math.max(0, a.deadlineAt.getTime() - Date.now()) : null,
     sections,
-    questions: rows.map(({ aq, q }) => {
+    questions: rows.map(({ aq, q, topicName }) => {
       const reveal = submitted || (a.kind === "practice" && answered.has(q.id));
       return {
         ...questionDto(q),
         sectionId: aq.sectionId,
+        topicName,
         ...(reveal ? { answerKey: aq.answerKey, explanation: q.explanation } : {}),
       };
     }),
@@ -175,6 +177,26 @@ async function attemptDetail(db: Db, userId: string, id: string): Promise<Attemp
   };
 }
 
+/** Pick n questions spread over as many topics as possible, like a real paper. */
+export function topicBalanced<T extends { topicId: string }>(pool: T[], n: number): T[] {
+  const byTopic = new Map<string, T[]>();
+  for (const q of shuffle(pool)) {
+    const list = byTopic.get(q.topicId) ?? [];
+    list.push(q);
+    byTopic.set(q.topicId, list);
+  }
+  const lists = shuffle([...byTopic.values()]);
+  const out: T[] = [];
+  while (out.length < n && lists.some((l) => l.length)) {
+    for (const l of lists) {
+      if (out.length >= n) break;
+      const q = l.pop();
+      if (q) out.push(q);
+    }
+  }
+  return out;
+}
+
 const shuffle = <T>(xs: T[]): T[] => {
   const a = [...xs];
   for (let i = a.length - 1; i > 0; i--) {
@@ -188,18 +210,41 @@ export function attemptRoutes(app: FastifyInstance, db: Db) {
   app.post("/api/attempts/practice", async (req, reply) => {
     const profile = await requireProfile(db);
     const body = parse(
-      z.object({ topicId: z.string(), count: z.number().int().min(1).max(50).default(10) }),
+      z
+        .object({
+          topicId: z.string().optional(),
+          /** Several topics in one set, such as today's plan. */
+          topicIds: z.array(z.string()).min(1).max(10).optional(),
+          count: z.number().int().min(1).max(60).default(10),
+          title: z.string().max(80).optional(),
+        })
+        .refine((b) => b.topicId || b.topicIds, "Give topicId or topicIds."),
       req.body,
     );
-    const [topic] = await db.select().from(topics).where(eq(topics.id, body.topicId));
-    if (!topic) throw notFound("Topic");
+    const ids = body.topicIds ?? [body.topicId!];
+    const found = await db.select().from(topics).where(inArray(topics.id, ids));
+    if (found.length === 0) throw notFound("Topic");
+    const topic = found.length === 1 ? found[0]! : null;
     const pool = await db
-      .select({ id: questions.id, answerKey: questions.answerKey })
+      .select({ id: questions.id, answerKey: questions.answerKey, topicId: questions.topicId })
       .from(questions)
-      .where(and(usable, eq(questions.topicId, topic.id), eq(questions.examId, profile.examId)));
+      .where(
+        and(
+          usable,
+          inArray(
+            questions.topicId,
+            found.map((t) => t.id),
+          ),
+          eq(questions.examId, profile.examId),
+        ),
+      );
     if (pool.length === 0)
-      throw new HttpError(400, "no_questions", "This topic has no practice questions yet.");
-    const picked = shuffle(pool).slice(0, body.count);
+      throw new HttpError(
+        400,
+        "no_questions",
+        topic ? "This topic has no practice questions yet." : "These topics have no questions yet.",
+      );
+    const picked = topicBalanced(pool, body.count);
 
     const id = await db.transaction(async (tx) => {
       const [a] = await tx
@@ -208,31 +253,32 @@ export function attemptRoutes(app: FastifyInstance, db: Db) {
           userId: profile.id,
           kind: "practice",
           examId: profile.examId,
-          topicId: topic.id,
-          title: `Practice: ${topic.name}`,
-          config: { scoring: PRACTICE_SCORING(topic.id) },
+          topicId: topic?.id ?? null,
+          title: body.title ?? (topic ? `Practice: ${topic.name}` : "Practice set"),
+          config: { scoring: PRACTICE_SCORING(topic?.id ?? "mixed") },
         })
         .returning({ id: attempts.id });
-      await tx
-        .insert(attemptQuestions)
-        .values(
-          picked.map((q, i) => ({
-            attemptId: a!.id,
-            questionId: q.id,
-            position: i,
-            sectionId: "practice",
-            answerKey: q.answerKey,
-          })),
-        );
+      await tx.insert(attemptQuestions).values(
+        picked.map((q, i) => ({
+          attemptId: a!.id,
+          questionId: q.id,
+          position: i,
+          sectionId: "practice",
+          answerKey: q.answerKey,
+        })),
+      );
       return a!.id;
     });
 
-    const [progress] = await db
-      .select()
-      .from(topicProgress)
-      .where(and(eq(topicProgress.userId, profile.id), eq(topicProgress.topicId, topic.id)));
-    if (!progress || progress.status === "not_started" || progress.status === "learning") {
-      await setTopicStatus(db, profile.id, topic.id, "practising");
+    for (const t of found) {
+      if (!picked.some((q) => q.topicId === t.id)) continue;
+      const [progress] = await db
+        .select()
+        .from(topicProgress)
+        .where(and(eq(topicProgress.userId, profile.id), eq(topicProgress.topicId, t.id)));
+      if (!progress || progress.status === "not_started" || progress.status === "learning") {
+        await setTopicStatus(db, profile.id, t.id, "practising");
+      }
     }
     reply.code(201);
     return attemptDetail(db, profile.id, id);
@@ -283,7 +329,7 @@ export function attemptRoutes(app: FastifyInstance, db: Db) {
       if (s.plannedCount === 0) continue;
       const section = pattern.sections.find((x) => x.id === s.id)!;
       const pool = await db
-        .select({ id: questions.id, answerKey: questions.answerKey })
+        .select({ id: questions.id, answerKey: questions.answerKey, topicId: questions.topicId })
         .from(questions)
         .innerJoin(topics, eq(topics.id, questions.topicId))
         .innerJoin(chapters, eq(chapters.id, topics.chapterId))
@@ -294,7 +340,7 @@ export function attemptRoutes(app: FastifyInstance, db: Db) {
             eq(chapters.subjectId, section.subjectId),
           ),
         );
-      for (const q of shuffle(pool).slice(0, s.plannedCount)) {
+      for (const q of topicBalanced(pool, s.plannedCount)) {
         picks.push({ questionId: q.id, sectionId: s.id, answerKey: q.answerKey });
       }
     }
