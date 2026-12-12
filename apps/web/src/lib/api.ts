@@ -237,6 +237,22 @@ export const api = {
   deleteCustomTopic: (id: string) => req<{ ok: true }>("DELETE", `/api/custom-topics/${id}`),
   currentAffairs: () => req<CurrentAffairsDto>("GET", "/api/current-affairs"),
   refreshCurrentAffairs: () => req<{ started: true }>("POST", "/api/current-affairs/refresh", {}),
+  customCharacters: () => req<{ characters: CustomCharacterDto[] }>("GET", "/api/characters"),
+  addCustomCharacter: async (name: string, file: Blob) => {
+    const res = await fetch(`/api/characters?${new URLSearchParams({ name })}`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: file,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message ?? "Upload failed");
+    return json as CustomCharacterDto;
+  },
+  updateCustomCharacter: (
+    id: string,
+    b: { name?: string; scale?: number; offsetX?: number; offsetY?: number },
+  ) => req<CustomCharacterDto>("PATCH", `/api/characters/${id}`, b),
+  deleteCustomCharacter: (id: string) => req<{ ok: true }>("DELETE", `/api/characters/${id}`),
   patternDiff: () => req<PatternDiffDto>("GET", "/api/pyq/pattern-diff"),
   pyqPaper: (id: string) => req<PyqPaperDetail>("GET", `/api/pyq/papers/${encodeURIComponent(id)}`),
   keyPreview: (id: string, text: string) =>
@@ -1302,6 +1318,14 @@ export interface AchievementDto {
   progress: number;
   goal: number;
   unlocks?: string;
+}
+export interface CustomCharacterDto {
+  id: string;
+  name: string;
+  url: string;
+  scale: number;
+  offsetX: number;
+  offsetY: number;
 }
 export interface CurrentAffairsDto {
   items: {

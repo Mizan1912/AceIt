@@ -17,7 +17,7 @@ export function Card({
   id?: string;
 }) {
   return (
-    <section id={id} className={`rounded-lg border border-line bg-surface p-5 ${className}`}>
+    <section id={id} className={`card rounded-lg border border-line bg-surface p-5 ${className}`}>
       {children}
     </section>
   );
@@ -33,7 +33,7 @@ export function PageTitle({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="page-title mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-2xl font-semibold">{title}</h1>
         {sub && <p className="mt-1 text-sm text-muted">{sub}</p>}
@@ -44,7 +44,7 @@ export function PageTitle({
 }
 
 const btn =
-  "inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50";
+  "btn-fx inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50";
 export const btnPrimary = `${btn} bg-brand text-white hover:bg-brand-dark`;
 export const btnSecondary = `${btn} border border-line bg-surface hover:bg-canvas`;
 export const btnDanger = `${btn} bg-bad text-white hover:opacity-90`;

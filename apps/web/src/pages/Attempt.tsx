@@ -17,6 +17,11 @@ import {
 import { api } from "../lib/api";
 import { clock, marks, pct } from "../lib/format";
 import { attemptRoute } from "../router";
+import { BattleResult, BattleStage, Reaction, type BattleEvent } from "../components/Battle";
+import { battleOn, effectLevel } from "../lib/appearance";
+import { play } from "../lib/sound";
+
+const BOSS_PREFIX = "Boss test: ";
 
 type Q = AttemptDetailDto["questions"][number];
 
@@ -59,6 +64,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
       ),
   );
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [event, setEvent] = useState<BattleEvent>({ kind: "start", n: 0 });
   const [confirming, setConfirming] = useState(false);
   const [section, setSection] = useState(a.sections[0]?.id);
   const shownAt = useRef(Date.now());
@@ -136,7 +142,14 @@ function Runner({ a }: { a: AttemptDetailDto }) {
       try {
         const res = await api.saveAnswer(a.id, questionId, patch);
         setSaveError(null);
-        if (res.feedback) setFeedback((f) => new Map(f).set(questionId, res.feedback!));
+        if (res.feedback) {
+          setFeedback((f) => new Map(f).set(questionId, res.feedback!));
+          setEvent((e) => ({ kind: res.feedback!.correct ? "hit" : "hurt", n: e.n + 1 }));
+          play(res.feedback.correct ? "correct" : "wrong");
+        } else if (isMock && patch.selected) {
+          setEvent((e) => ({ kind: "hit", n: e.n + 1 }));
+          play("hit");
+        }
       } catch (e) {
         const err = e as { code?: string; message: string };
         if (err.code === "time_up") {
@@ -146,7 +159,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
         setSaveError(err.message);
       }
     },
-    [a.id, qc],
+    [a.id, qc, isMock],
   );
 
   const flushTime = useCallback(() => {
@@ -168,6 +181,14 @@ function Runner({ a }: { a: AttemptDetailDto }) {
   const answeredCount = [...answers.values()].filter((x) => x.selected).length;
   const markedCount = [...answers.values()].filter((x) => x.markedForReview).length;
   const unanswered = questions.length - answeredCount;
+  // Boss tests always fight; mocks fight only in Battle mode, so a mock stays still by default.
+  const isBoss = a.title.startsWith(BOSS_PREFIX);
+  const showBattle = (isBoss || (isMock && battleOn())) && effectLevel() !== "off";
+  const fbs = [...feedback.values()];
+  const rightCount = fbs.filter((f) => f.correct).length;
+  const wrongCount = fbs.length - rightCount;
+  const toBeat = Math.ceil(questions.length * 0.7);
+  const totalMs = (a.durationMinutes ?? 0) * 60_000;
   const sectionQs = a.sections.find((s) => s.id === section)?.questionIds ?? [];
 
   const choose = (key: string) => {
@@ -238,6 +259,27 @@ function Runner({ a }: { a: AttemptDetailDto }) {
           </div>
         )}
 
+        {showBattle &&
+          (isBoss ? (
+            <BattleStage
+              chapterKey={a.title.slice(BOSS_PREFIX.length)}
+              bossHp={Math.max(0, toBeat - rightCount)}
+              bossMax={toBeat}
+              youHp={Math.max(0, questions.length - toBeat + 1 - wrongCount)}
+              youMax={questions.length - toBeat + 1}
+              event={event}
+            />
+          ) : (
+            <BattleStage
+              chapterKey={a.title}
+              bossHp={unanswered}
+              bossMax={questions.length}
+              youHp={left !== null && totalMs ? Math.ceil(left / 60_000) : questions.length}
+              youMax={totalMs ? Math.ceil(totalMs / 60_000) : questions.length}
+              youLabel={left !== null && totalMs ? "Minutes left" : undefined}
+              event={event}
+            />
+          ))}
         <Card>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <ProvenanceBadge cls={q.provenanceClass} />
@@ -285,6 +327,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
               </strong>
               {fb.explanation && <p className="mt-1">{fb.explanation}</p>}
               {!fb.correct && <AiExplain questionId={q.id} chosen={cur?.selected} />}
+              {!isBoss && <Reaction correct={fb.correct} n={event.n} />}
               {cur?.selected && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
                   <span>How sure were you?</span>
@@ -593,9 +636,28 @@ function Review({ a }: { a: AttemptDetailDto }) {
   };
   const shown = a.questions.filter((q) => filter === "all" || outcome(q) === filter);
   const secName = (id: string) => a.sections.find((s) => s.id === id)?.name ?? id;
+  const isBoss = a.title.startsWith(BOSS_PREFIX);
+  const battled = (isBoss || (a.kind === "mock" && battleOn())) && effectLevel() !== "off";
+  const won = isBoss
+    ? r.correct >= Math.ceil(a.questions.length * 0.7)
+    : r.correct > 0 && r.correct >= r.wrong;
+  useEffect(() => {
+    if (battled) play(won ? "win" : "lose");
+  }, [battled, won]);
 
   return (
     <>
+      {battled && (
+        <BattleResult
+          won={won}
+          chapterKey={isBoss ? a.title.slice(BOSS_PREFIX.length) : a.title}
+          detail={
+            isBoss
+              ? `${r.correct} of ${a.questions.length} right; ${Math.ceil(a.questions.length * 0.7)} beats the boss.`
+              : `${r.correct} right, ${r.wrong} wrong. More right than wrong wins the battle.`
+          }
+        />
+      )}
       <PageTitle
         title={a.title}
         sub={`${a.kind === "mock" ? "Mock test" : "Practice set"} finished${a.isFullLength || a.kind === "practice" ? "" : " · scaled-down mock, not a full-length paper"}`}

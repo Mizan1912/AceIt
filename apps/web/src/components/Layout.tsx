@@ -5,6 +5,8 @@ import { api } from "../lib/api";
 import { useReminderNotifier } from "./Reminders";
 import { AiUsageBadge } from "./AiUsage";
 import { ErrorNote, Loading } from "./ui";
+import { SceneBackground, sceneFor } from "./Scene";
+import { battleOn } from "../lib/appearance";
 
 const NAV = [
   { to: "/", label: "Today" },
@@ -64,10 +66,12 @@ export function Layout() {
 
   return (
     <div className="min-h-screen">
+      {/* Mocks stay still unless Battle mode is on, so nothing moves near the questions. */}
+      <SceneBackground scene={sceneFor(pathname)} calm={focus && !battleOn()} />
       {!focus && (
-        <header className="border-b border-line bg-surface">
+        <header className="app-header sticky top-0 z-30 border-b border-line bg-surface">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 md:py-3">
-            <Link to="/" className="text-lg font-semibold text-brand">
+            <Link to="/" className="font-display text-lg font-semibold text-brand">
               StudyOS
             </Link>
             {profile.data?.profile && (

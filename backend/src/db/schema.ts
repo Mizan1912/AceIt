@@ -1082,3 +1082,18 @@ export const currentAffairs = pgTable(
   },
   (t) => [index("current_affairs_day").on(t.day)],
 );
+
+/** Your own character pictures (Setup → My characters). Files stay in storage/characters on this PC. */
+export const customCharacters = pgTable("custom_characters", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  file: text("file").notNull(),
+  /** Simple crop: zoom (1 = fit) and shift in % of the frame. */
+  scale: real("scale").notNull().default(1),
+  offsetX: real("offset_x").notNull().default(0),
+  offsetY: real("offset_y").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

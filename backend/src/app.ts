@@ -29,6 +29,7 @@ import { milestoneRoutes } from "./modules/milestones";
 import { gameRoutes } from "./modules/game";
 import { customTopicRoutes } from "./modules/custom-topics";
 import { currentAffairsRoutes } from "./modules/current-affairs";
+import { characterRoutes } from "./modules/characters";
 import { focusRoutes } from "./modules/focus";
 import { plannerRoutes } from "./modules/planner";
 import { backupRoutes } from "./modules/backup";
@@ -88,6 +89,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   gameRoutes(app, db);
   customTopicRoutes(app, db);
   currentAffairsRoutes(app, db);
+  characterRoutes(app, db);
   focusRoutes(app, db);
   plannerRoutes(app, db);
   backupRoutes(app, db);

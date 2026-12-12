@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource/mochiy-pop-one/latin-400.css";
+import "@fontsource-variable/nunito";
 import "./index.css";
 import { router } from "./router";
 import { applyTheme, watchSystemTheme } from "./lib/appearance";
