@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { PROVENANCE_INFO, type ProvenanceClass } from "@studyos/shared";
 import { Fragment, useState } from "react";
 import { Card, ErrorNote, Loading, PageTitle, btnSecondary, QuestionText } from "../components/ui";
@@ -8,6 +8,8 @@ import {
   type IntelAnalytics,
   type IntelFilters,
   type IntelTopic,
+  type SummaryChapter,
+  type Strength,
   type Share,
   type UploadedPaper,
   type VerifyMethod,
@@ -856,7 +858,191 @@ function Explorer({ subjects }: { subjects: { id: string; name: string }[] }) {
 }
 
 /** Exam intelligence (PRD v1.2 V1.2-7): evidence first, with its limits in plain view. */
-export function IntelPage() {
+const STRENGTH: Record<Strength, { text: string; cls: string }> = {
+  strong: { text: "Strong", cls: "bg-green-50 text-green-800 border-green-200" },
+  okay: { text: "Okay", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+  weak: { text: "Weak", cls: "bg-red-50 text-red-800 border-red-200" },
+  not_practised: { text: "Not practised", cls: "bg-canvas text-muted border-line" },
+};
+
+function StrengthTag({ c }: { c: SummaryChapter }) {
+  const s = STRENGTH[c.strength];
+  return (
+    <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${s.cls}`}>
+      {s.text}
+      {c.accuracy !== null && c.attempted >= 5 ? ` · ${c.accuracy}%` : ""}
+    </span>
+  );
+}
+
+function usePractise() {
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: (c: SummaryChapter) =>
+      api.startPracticeSet(c.topicIds, Math.min(15, c.practiceQuestions), `Practice: ${c.chapter}`),
+    onSuccess: (a) => navigate({ to: "/attempt/$id", params: { id: a.id } }),
+  });
+}
+
+function SimpleView() {
+  const q = useQuery({ queryKey: ["intel-summary"], queryFn: api.examSummary });
+  const practise = usePractise();
+  const [subject, setSubject] = useState<string | null>(null);
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorNote error={q.error} />;
+  const s = q.data!;
+  const subjects = [...new Set(s.chapters.map((c) => c.subject))];
+  const rows = s.chapters.filter((c) => !subject || c.subject === subject);
+  const max = Math.max(1, ...s.chapters.map((c) => c.pastQuestions));
+  const paperText = s.basis.papers
+    .map((p) => `${p.year}${p.session ? ` ${p.session.replace("Session ", "S")}` : ""}`)
+    .join(", ");
+  const practiseBtn = (c: SummaryChapter) =>
+    c.practiceQuestions > 0 ? (
+      <button
+        className={btnSecondary}
+        disabled={practise.isPending}
+        onClick={() => practise.mutate(c)}
+        aria-label={`Practise ${c.chapter}`}
+      >
+        Practise
+      </button>
+    ) : (
+      <span className="text-xs text-muted">No practice questions yet</span>
+    );
+  return (
+    <>
+      <p className="mb-4 text-sm text-muted">
+        {s.basis.questions > 0 ? (
+          <>
+            Based on <strong className="text-ink">{s.basis.questions} questions</strong> from{" "}
+            {s.basis.papers.length} past paper{s.basis.papers.length === 1 ? "" : "s"} ({paperText})
+            {s.basis.declared ? ", including papers you declared yourself" : ""}. {s.note}
+          </>
+        ) : (
+          <>
+            No past papers counted yet. Upload a past paper under Content and mark it as the actual
+            paper in <em>Details</em> below, and this page fills in.
+          </>
+        )}
+      </p>
+      {practise.error && <ErrorNote error={practise.error} />}
+      {s.studyFirst.length > 0 && (
+        <Card className="mb-4">
+          <h2 className="font-semibold">Study these first</h2>
+          <p className="mt-1 text-xs text-muted">
+            Asked often in past papers, and you are not strong in them yet.
+          </p>
+          <ol className="mt-3 divide-y divide-line">
+            {s.studyFirst.map((c, i) => (
+              <li key={c.chapterId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                <span className="w-5 text-sm text-muted">{i + 1}.</span>
+                <div className="min-w-[12rem] flex-1">
+                  {c.pastQuestions > 0 ? (
+                    <Link
+                      to="/intel/chapter/$id"
+                      params={{ id: c.chapterId }}
+                      className="font-medium text-brand hover:underline"
+                    >
+                      {c.chapter} ›
+                    </Link>
+                  ) : (
+                    <div className="font-medium">{c.chapter}</div>
+                  )}
+                  <div className="text-xs text-muted">
+                    {c.subject} · {c.pastQuestions} past questions, in {c.papers} of{" "}
+                    {s.basis.papers.length} papers
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between max-sm:pl-8">
+                  <StrengthTag c={c} />
+                  {practiseBtn(c)}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+      <Card className="mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Chapters by how often they were asked</h2>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Subject">
+            {[null, ...subjects].map((x) => (
+              <button
+                key={x ?? "all"}
+                aria-pressed={subject === x}
+                onClick={() => setSubject(x)}
+                className={`min-h-11 rounded-md border px-3 text-sm ${subject === x ? "border-brand bg-blue-50 text-brand" : "border-line"}`}
+              >
+                {x ?? "All"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="relative mt-3 overflow-x-auto">
+          <table className="w-full sm:min-w-[36rem] text-left text-sm">
+            <thead>
+              <tr className="border-b border-line text-xs text-muted">
+                <th className="py-2 pr-2 font-medium">Chapter</th>
+                <th className="px-2 font-medium">Past questions</th>
+                <th className="px-2 font-medium max-sm:hidden">In papers</th>
+                <th className="px-2 font-medium">Your strength</th>
+                <th className="px-2 text-right font-medium">
+                  <span className="sr-only">Practise</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr key={c.chapterId} className="border-b border-line last:border-0">
+                  <td className="py-2 pr-2">
+                    {c.pastQuestions > 0 ? (
+                      <Link
+                        to="/intel/chapter/$id"
+                        params={{ id: c.chapterId }}
+                        className="font-medium text-brand hover:underline"
+                      >
+                        {c.chapter} ›
+                      </Link>
+                    ) : (
+                      <div className="font-medium">{c.chapter}</div>
+                    )}
+                    <div className="text-xs text-muted">{c.subject}</div>
+                  </td>
+                  <td className="px-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-7 tabular-nums">{c.pastQuestions}</span>
+                      <span className="h-2 w-24 rounded bg-canvas max-sm:hidden">
+                        <span
+                          className="block h-2 rounded bg-brand"
+                          style={{ width: `${(c.pastQuestions / max) * 100}%` }}
+                        />
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-2 tabular-nums max-sm:hidden">
+                    {c.papers} of {s.basis.papers.length}
+                  </td>
+                  <td className="px-2">
+                    <StrengthTag c={c} />
+                  </td>
+                  <td className="px-2 py-2 text-right">{practiseBtn(c)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          Tap a chapter to read the past-paper questions it is counted from and practise them.
+          Strength comes from your practice answers in that chapter (at least 5 answered): Strong
+          75%+, Okay 50–74%, Weak below 50%.
+        </p>
+      </Card>
+    </>
+  );
+}
+
+function DetailView() {
   const [f, setF] = useState<IntelFilters>({});
   const q = useQuery({ queryKey: ["intel", f], queryFn: () => api.intel(f) });
   const subjects = [
@@ -866,10 +1052,6 @@ export function IntelPage() {
   ].map(([id, name]) => ({ id, name }));
   return (
     <div>
-      <PageTitle
-        title="Exam intelligence"
-        sub="What past papers show about each topic, how much content StudyOS has for it, and how strong that evidence is."
-      />
       <MyPapers />
       <Filters f={f} set={setF} subjects={subjects} />
       {q.isLoading && <Loading />}
@@ -885,6 +1067,26 @@ export function IntelPage() {
           <Explorer subjects={subjects} />
         </>
       )}
+    </div>
+  );
+}
+
+export function IntelPage() {
+  return (
+    <div>
+      <PageTitle
+        title="Exam intelligence"
+        sub="Which chapters past IMU-CET papers asked most, and how you are doing in each."
+      />
+      <SimpleView />
+      <details className="group mt-6">
+        <summary className="min-h-11 cursor-pointer rounded-md border border-line bg-surface px-4 py-3 text-sm font-medium">
+          Details: your papers, filters, topic-level data, sources and gaps
+        </summary>
+        <div className="mt-4">
+          <DetailView />
+        </div>
+      </details>
     </div>
   );
 }

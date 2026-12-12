@@ -207,6 +207,9 @@ export const api = {
       quests: { id: string; title: string; progress: number; goal: number }[];
     }>("GET", "/api/xp"),
   insights: () => req<InsightsDto>("GET", "/api/insights"),
+  examSummary: () => req<ExamSummary>("GET", "/api/intel/summary"),
+  chapterPyqs: (id: string) =>
+    req<ChapterPyqs>("GET", `/api/intel/chapters/${encodeURIComponent(id)}/pyqs`),
   dismissTopic: (topicId: string, undo = false) =>
     req<{ ok: true }>("POST", `/api/insights/${topicId}/dismiss`, { undo }),
   uploads: () => req<{ uploads: UploadedPaper[] }>("GET", "/api/papers/uploads"),
@@ -909,6 +912,44 @@ export interface PriorityTopic {
   blockedBy: string[];
   why: string[];
   evidence: { verifiedPyq: number; share: Share; volume: number };
+}
+export type Strength = "strong" | "okay" | "weak" | "not_practised";
+export interface SummaryChapter {
+  chapterId: string;
+  chapter: string;
+  subject: string;
+  pastQuestions: number;
+  papers: number;
+  practiceQuestions: number;
+  topicIds: string[];
+  attempted: number;
+  accuracy: number | null;
+  strength: Strength;
+}
+export interface ExamSummary {
+  basis: {
+    declared: boolean;
+    papers: { year: number; session: string | null; declared: boolean }[];
+    questions: number;
+  };
+  chapters: SummaryChapter[];
+  studyFirst: SummaryChapter[];
+  note: string;
+}
+export interface ChapterPyqs {
+  chapter: string;
+  subject: string;
+  count: number;
+  inPractice: number;
+  questions: {
+    id: string;
+    stem: string;
+    options: { key: string; text: string }[];
+    inPractice: boolean;
+    year: number | null;
+    session: string | null;
+    declared: boolean;
+  }[];
 }
 export interface InsightsDto {
   algorithmVersion: string;

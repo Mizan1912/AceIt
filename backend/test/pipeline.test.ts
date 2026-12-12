@@ -286,6 +286,18 @@ describe("declaring your own past paper", () => {
     const d = await analyticsFor(db, "imu-cet", { view: "declared" });
     expect(d.coverage.denominator).toBe(before.coverage.denominator + 2);
     expect(d.confidence.declaredPapers).toBe(1);
+    // The simple screen ranks chapters from the declared paper and lists its questions per chapter.
+    const { examSummary, chapterPyqs, strengthOf } = await import("../src/modules/exam-summary");
+    const s = await examSummary(db, "imu-cet", null);
+    expect(s.basis).toMatchObject({ declared: true, questions: before.coverage.denominator + 2 });
+    const top = s.chapters.find((c) => c.pastQuestions > 0)!;
+    expect(top.strength).toBe("not_practised");
+    const list = await chapterPyqs(db, "imu-cet", top.chapterId);
+    expect(list.count).toBe(top.pastQuestions);
+    expect(list.questions.every((q) => q.year === 2025)).toBe(true);
+    expect(strengthOf(10, 8)).toBe("strong");
+    expect(strengthOf(10, 4)).toBe("weak");
+    expect(strengthOf(3, 3)).toBe("not_practised");
 
     // Checked against the official answer key: the question becomes an actual PYQ, with an audit row.
     const r = await verifyQuestion(db, "imu-cet", "decl-q1", {

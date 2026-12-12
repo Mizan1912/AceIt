@@ -21,6 +21,7 @@ import { telegramRoutes } from "./modules/telegram";
 import { classifyRoutes } from "./modules/classify";
 import { analyticsRoutes } from "./modules/analytics";
 import { paperRoutes } from "./modules/papers";
+import { examSummaryRoutes } from "./modules/exam-summary";
 import { focusRoutes } from "./modules/focus";
 import { plannerRoutes } from "./modules/planner";
 import { backupRoutes } from "./modules/backup";
@@ -72,6 +73,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   classifyRoutes(app, db);
   analyticsRoutes(app, db);
   paperRoutes(app, db);
+  examSummaryRoutes(app, db);
   focusRoutes(app, db);
   plannerRoutes(app, db);
   backupRoutes(app, db);
