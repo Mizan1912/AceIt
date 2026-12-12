@@ -1,14 +1,16 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PROVENANCE_INFO, type ProvenanceClass } from "@studyos/shared";
 import { Fragment, useState } from "react";
-import { Card, ErrorNote, Loading, PageTitle, btnSecondary } from "../components/ui";
+import { Card, ErrorNote, Loading, PageTitle, btnSecondary, QuestionText } from "../components/ui";
 import {
   api,
   type IntelAnalytics,
   type IntelFilters,
   type IntelTopic,
   type Share,
+  type UploadedPaper,
+  type VerifyMethod,
 } from "../lib/api";
 
 const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v * 1000) / 10}%`);
@@ -55,6 +57,7 @@ function Filters({
             onChange={(e) => set({ ...f, view: e.target.value as IntelFilters["view"] })}
           >
             <option value="verified">Verified past-year only</option>
+            <option value="declared">Verified + papers you declared (labelled)</option>
             <option value="comparison">Comparison: + corroborated and memory-based</option>
           </select>
         </div>
@@ -123,13 +126,26 @@ function Overview({ a }: { a: IntelAnalytics }) {
   return (
     <>
       <div className={`mb-4 rounded-lg border p-4 ${CONF_TONE[k.label]}`}>
-        <p className="font-semibold">{CONF_TEXT[k.label]}</p>
+        <p className="font-semibold">
+          {CONF_TEXT[k.label]}
+          {k.declaredPapers > 0 && " · includes papers you declared"}
+        </p>
+        {k.declaredPapers > 0 && (
+          <p className="mt-1 text-sm font-medium">
+            {pct(k.declaredShare)} of the counted questions come from {k.declaredPapers} paper
+            {k.declaredPapers === 1 ? "" : "s"} you declared yourself. That is your statement, not
+            an independent check: switch to “Verified past-year only” to see verified evidence
+            alone.
+          </p>
+        )}
         <p className="mt-1 text-sm">
-          {k.label === "insufficient"
-            ? "There are no verified past-year papers in StudyOS yet, so nothing below says how often a topic was asked. Counts of collected questions are shown separately and are not exam frequency."
-            : k.label === "limited"
-              ? `Only ${k.eligibleQuestions} verified questions from ${k.coveredPapers} paper(s). Treat rankings as rough.`
-              : `${k.eligibleQuestions} verified questions from ${k.coveredPapers} papers.`}{" "}
+          {k.label === "insufficient" && a.filters.view === "verified"
+            ? "There are no verified past-year papers in StudyOS yet. If you uploaded real past papers, declare them below under “Your uploaded papers” and choose the “papers you declared” view.  Until then nothing here says how often a topic was asked. Counts of collected questions are shown separately and are not exam frequency."
+            : k.label === "insufficient"
+              ? "No counted past-year questions for these filters, so nothing below says how often a topic was asked."
+              : k.label === "limited"
+                ? `Only ${k.eligibleQuestions} counted questions from ${k.coveredPapers} paper(s). Treat rankings as rough.`
+                : `${k.eligibleQuestions} counted questions from ${k.coveredPapers} papers.`}{" "}
           Past patterns describe what was asked; they never predict a question.
         </p>
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm md:grid-cols-4">
@@ -237,6 +253,204 @@ function Provenance({ a }: { a: IntelAnalytics }) {
   );
 }
 
+const METHOD_TEXT: Record<VerifyMethod, string> = {
+  official_key: "Matches the official answer key",
+  second_source: "Matches a second independent source",
+  manual_check: "I checked it myself",
+};
+
+function VerifyQuestion({ id }: { id: string }) {
+  const qc = useQueryClient();
+  const [method, setMethod] = useState<VerifyMethod>("official_key");
+  const [note, setNote] = useState("");
+  const run = useMutation({
+    mutationFn: () => api.verifyQuestion(id, { method, note: note.trim() || undefined }),
+    onSuccess: () =>
+      qc
+        .invalidateQueries({ queryKey: ["intel"] })
+        .then(() => qc.invalidateQueries({ queryKey: ["intel-topic"] })),
+  });
+  return (
+    <details className="mt-1 text-xs">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center text-brand underline">
+        Verify this question
+      </summary>
+      <div className="mt-1 grid gap-2 md:grid-cols-[auto_1fr_auto]">
+        <label className="block">
+          <span className="sr-only">How you checked it</span>
+          <select
+            value={method}
+            onChange={(e) => setMethod(e.target.value as VerifyMethod)}
+            className="min-h-11 w-full rounded-md border border-line bg-surface px-2"
+          >
+            {Object.entries(METHOD_TEXT).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="sr-only">Where (key, link or note)</span>
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={
+              method === "manual_check" ? "Note (optional)" : "Where: e.g. IMU official key 2025"
+            }
+            className="min-h-11 w-full rounded-md border border-line bg-surface px-2"
+          />
+        </label>
+        <button
+          className={btnSecondary}
+          disabled={run.isPending || (method !== "manual_check" && note.trim().length < 3)}
+          onClick={() => run.mutate()}
+        >
+          Mark verified
+        </button>
+      </div>
+      {run.isSuccess && (
+        <p className="mt-1 text-ok">
+          Verified ({METHOD_TEXT[method].toLowerCase()}): now {classLabel(run.data.toClass)}.
+        </p>
+      )}
+      {run.error && <p className="mt-1 text-bad">{(run.error as Error).message}</p>}
+    </details>
+  );
+}
+
+function UploadRow({ u, examName }: { u: UploadedPaper; examName: string }) {
+  const qc = useQueryClient();
+  const [year, setYear] = useState(() => {
+    const m = /(20\d\d)/.exec(u.title ?? "");
+    return m ? m[1]! : "";
+  });
+  const [session, setSession] = useState(() => {
+    const m = /[-_ ](S\d|session\s*\d)/i.exec(u.title ?? "");
+    return m ? m[1]!.replace(/^s(\d)$/i, "Session $1") : "";
+  });
+  const [key, setKey] = useState("");
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["uploads"] });
+    void qc.invalidateQueries({ queryKey: ["intel"] });
+    void qc.invalidateQueries({ queryKey: ["insights"] });
+  };
+  const declare = useMutation({
+    mutationFn: () =>
+      api.declarePaper(u.id, { year: Number(year), session: session.trim() || null }),
+    onSuccess: refresh,
+  });
+  const undo = useMutation({ mutationFn: () => api.undeclarePaper(u.id), onSuccess: refresh });
+  const verify = useMutation({
+    mutationFn: () =>
+      api.verifyPaper(u.declared!.paperId, { method: "official_key", note: key.trim() }),
+    onSuccess: refresh,
+  });
+  const field = "min-h-11 w-full min-w-0 rounded-md border border-line bg-surface px-2 text-sm";
+  const err = declare.error ?? undo.error ?? verify.error;
+  return (
+    <li className="py-3 text-sm">
+      <p className="font-medium">{u.title ?? "Untitled file"}</p>
+      <p className="text-xs text-muted">
+        {u.questionsFound} questions read · {u.inBank} in your question bank · {u.waitingReview}{" "}
+        waiting in review{u.waitingReview > 0 ? " (only questions in the bank are counted)" : ""}
+      </p>
+      {u.declared ? (
+        <div className="mt-1">
+          <p>
+            <span className="rounded border border-amber-200 bg-amber-50 px-1.5 text-xs">
+              {u.declared.paperVerified ? "Verified past paper" : "Declared by you"}
+            </span>{" "}
+            Actual {examName} paper, {u.declared.year}
+            {u.declared.session ? ` (${u.declared.session})` : ""}
+          </p>
+          {!u.declared.paperVerified && (
+            <div className="mt-2 grid gap-2 md:grid-cols-[1fr_auto]">
+              <label className="block">
+                <span className="block text-xs text-muted">
+                  Checked every answer against the official answer key? Say which key, then verify
+                  the paper.
+                </span>
+                <input
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder="e.g. IMU official answer key, imu.edu.in, 2025"
+                  className={field}
+                />
+              </label>
+              <button
+                className={`${btnSecondary} self-end`}
+                disabled={key.trim().length < 3 || verify.isPending}
+                onClick={() => verify.mutate()}
+              >
+                Verify whole paper
+              </button>
+            </div>
+          )}
+          <button
+            className="mt-1 min-h-11 text-xs text-muted underline"
+            disabled={undo.isPending}
+            onClick={() => undo.mutate()}
+          >
+            Not an actual past paper (take back)
+          </button>
+        </div>
+      ) : (
+        <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-[8rem_10rem_auto]">
+          <label className="block">
+            <span className="block text-xs text-muted">Exam year</span>
+            <input
+              inputMode="numeric"
+              value={year}
+              onChange={(e) => setYear(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="block text-xs text-muted">Session (optional)</span>
+            <input
+              value={session}
+              onChange={(e) => setSession(e.target.value)}
+              placeholder="e.g. Session 1"
+              className={field}
+            />
+          </label>
+          <button
+            className={`${btnSecondary} col-span-2 self-end md:col-span-1`}
+            disabled={!/^20\d\d$/.test(year) || declare.isPending}
+            onClick={() => declare.mutate()}
+          >
+            This is the actual {examName} paper
+          </button>
+        </div>
+      )}
+      {err && <p className="mt-1 text-bad">{(err as Error).message}</p>}
+    </li>
+  );
+}
+
+function MyPapers() {
+  const q = useQuery({ queryKey: ["uploads"], queryFn: api.uploads });
+  const ups = q.data?.uploads ?? [];
+  if (!ups.length) return null;
+  return (
+    <Card className="mb-4">
+      <h2 className="font-semibold">Your uploaded papers</h2>
+      <p className="mt-1 text-sm text-muted">
+        Files you upload are labelled “added by you” and are not counted as past papers on their
+        own. If a file is a real past paper, declare its year below. Its questions then count in the
+        “papers you declared” view, always labelled as your declaration. Verifying against the
+        official answer key makes them verified past papers.
+      </p>
+      <ul className="mt-1 divide-y divide-line">
+        {ups.map((u) => (
+          <UploadRow key={u.id} u={u} examName="IMU-CET" />
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function TopicDrill({ id, f }: { id: string; f: IntelFilters }) {
   const q = useQuery({ queryKey: ["intel-topic", id, f], queryFn: () => api.intelTopic(id, f) });
   if (q.isLoading) return <p className="py-2 text-sm text-muted">Loading questions…</p>;
@@ -273,7 +487,8 @@ function TopicDrill({ id, f }: { id: string; f: IntelFilters }) {
               {x.year ? ` · ${x.year}` : ""}
               {x.marks !== null ? ` · ${x.marks} marks` : ""}
             </span>
-            <span className="line-clamp-2">{x.stem}</span>
+            <QuestionText stem={x.stem} compact className="line-clamp-2 block" />
+            {x.verificationStatus !== "verified" && <VerifyQuestion id={x.id} />}
             {x.sources.length > 0 && (
               <span className="block text-xs text-muted">
                 Seen at:{" "}
@@ -607,7 +822,7 @@ function Explorer({ subjects }: { subjects: { id: string; name: string }[] }) {
               {x.attempted ? " · attempted" : ""}
               {x.domains.length ? ` · ${x.domains.map(domainLabel).join(", ")}` : ""}
             </span>
-            <span className="line-clamp-2">{x.stem}</span>
+            <QuestionText stem={x.stem} compact className="line-clamp-2 block" />
           </li>
         ))}
       </ul>
@@ -630,6 +845,7 @@ export function IntelPage() {
         title="Exam intelligence"
         sub="What past papers show about each topic, how much content StudyOS has for it, and how strong that evidence is."
       />
+      <MyPapers />
       <Filters f={f} set={setF} subjects={subjects} />
       {q.isLoading && <Loading />}
       {q.error && <ErrorNote error={q.error} />}

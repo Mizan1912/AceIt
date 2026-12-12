@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { PageTitle, btnPrimary, btnSecondary } from "../components/ui";
+import { PageTitle, btnPrimary, btnSecondary, QuestionText } from "../components/ui";
 import { api } from "../lib/api";
 
 /*
@@ -233,7 +233,7 @@ export function OfflinePage() {
             </span>
             <span className="rounded bg-canvas px-1.5 py-0.5">{REASON[current.reason]}</span>
           </div>
-          <p className="font-medium">{current.stem}</p>
+          <QuestionText stem={current.stem} className="font-medium" />
           <ul className="mt-3 space-y-2">
             {current.options.map((o) => {
               const isAnswer = picked && o.key === current.answerKey;

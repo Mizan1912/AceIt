@@ -17,6 +17,7 @@ import {
   Stat,
   btnPrimary,
   btnSecondary,
+  QuestionText,
 } from "../components/ui";
 import {
   api,
@@ -658,10 +659,17 @@ function CandidateCard({
   const [topicId, setTopicId] = useState(
     c.topicId && (c.state === "needs_answer" || (c.topicScore ?? 0) >= 30) ? c.topicId : "",
   );
+  const [stem, setStem] = useState(c.stem);
+  const [editing, setEditing] = useState(false);
+  const needsMark = c.parseWarnings.some((w) => /underlined|blank|cut off|Page text/.test(w));
   const refresh = () => qc.invalidateQueries({ queryKey: ["content"] });
   const approve = useMutation({
     mutationFn: () =>
-      api.content.approve(c.id, { answerKey: answer || undefined, topicId: topicId || undefined }),
+      api.content.approve(c.id, {
+        answerKey: answer || undefined,
+        topicId: topicId || undefined,
+        stem: stem.trim() !== c.stem ? stem.trim() : undefined,
+      }),
     onSuccess: refresh,
   });
   const reject = useMutation({ mutationFn: () => api.content.reject(c.id), onSuccess: refresh });
@@ -683,7 +691,25 @@ function CandidateCard({
         {answers.size > 1 && <Pill tone="bad">sources disagree: {[...answers].join(" vs ")}</Pill>}
         {readOnly && c.topicName && <span>· {c.topicName}</span>}
       </div>
-      <p className="mt-2 whitespace-pre-wrap">{c.stem}</p>
+      {editing ? (
+        <div className="mt-2">
+          <label htmlFor={`stem-${c.id}`} className="block text-xs text-muted">
+            Question text. First line: the directions (optional). Mark the underlined word as
+            __word__ and a blank as ____.
+          </label>
+          <textarea
+            id={`stem-${c.id}`}
+            value={stem}
+            onChange={(e) => setStem(e.target.value)}
+            rows={4}
+            className="mt-1 w-full rounded-md border border-line bg-surface px-2 py-1 text-sm"
+          />
+          <p className="text-xs text-muted">Preview:</p>
+          <QuestionText stem={stem} className="mt-1" />
+        </div>
+      ) : (
+        <QuestionText stem={stem} className="mt-2" />
+      )}
       <ul className="mt-2 space-y-1 text-sm">
         {c.options.map((o) => (
           <li key={o.key} className={o.key === answer ? "font-medium text-ok" : ""}>
@@ -697,6 +723,11 @@ function CandidateCard({
       )}
       {!readOnly && (
         <div className="mt-3 space-y-3">
+          {(needsMark || editing) && (
+            <button className={btnSecondary} onClick={() => setEditing((x) => !x)}>
+              {editing ? "Done editing" : "Fix the question text"}
+            </button>
+          )}
           <TopicPicker c={c} topics={topics} value={topicId} onChange={setTopicId} />
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">

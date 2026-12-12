@@ -18,6 +18,7 @@ import {
   Pill,
   ProvenanceBadge,
   btnSecondary,
+  QuestionText,
 } from "../components/ui";
 import { api } from "../lib/api";
 
@@ -153,7 +154,7 @@ function MistakeCard({ m }: { m: MistakeDto }) {
             </span>
           )}
         </div>
-        <p className="font-medium">{m.question.stem}</p>
+        <QuestionText stem={m.question.stem} className="font-medium" />
         <ul className="mt-3 space-y-2">
           {m.question.options.map((o) => {
             const isCorrect = result && o.key === result.answerKey;

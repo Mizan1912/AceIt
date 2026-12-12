@@ -11,7 +11,7 @@ import type { Db } from "../db/client";
 import { acqQuestions, acqSources } from "../db/schema";
 import { canonicalUrl, sha256 } from "./dedupe";
 import { extract } from "./extract";
-import { Pipeline, STORAGE_DIR } from "./pipeline";
+import { Pipeline, STORAGE_DIR, qualitySweep } from "./pipeline";
 
 export interface ImportResult {
   title: string;
@@ -51,7 +51,8 @@ async function counts(db: Db, sourceId: string) {
 }
 
 function noteFor(found: number, chars: number, warnings: string[]) {
-  if (found) return null;
+  if (found)
+    return "If this is a real past paper, declare its year under Exam intelligence → Your uploaded papers so its questions count as a past paper (labelled as declared by you).";
   if (!chars)
     return (
       warnings[0] ??
@@ -119,6 +120,7 @@ export async function importFile(
       ocrAlt: ex.ocrAlt,
       ocrRead: ex.method !== "pdf_text" && ex.method.startsWith("pdf"),
     });
+    await qualitySweep(db, examId);
     const c = await counts(db, src!.id);
     await db
       .update(acqSources)

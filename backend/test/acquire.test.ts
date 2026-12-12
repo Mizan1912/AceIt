@@ -17,7 +17,17 @@ import {
 } from "../src/acquire/dedupe";
 import { closeOcr, extract, extractHtml, isRepeated, repeatedLines } from "../src/acquire/extract";
 import { PoliteFetcher } from "../src/acquire/http";
-import { MATHS_WARNING, parseQuestions, sectionMatcherFor } from "../src/acquire/parse-questions";
+import {
+  BLANK_WARNING,
+  JUNK_WARNING,
+  MATHS_WARNING,
+  SHORT_WARNING,
+  UNDERLINE_WARNING,
+  parseQuestions,
+  qualityIssues,
+  sectionMatcherFor,
+  stripPageJunk,
+} from "../src/acquire/parse-questions";
 import { TopicMapper } from "../src/acquire/topics";
 
 const sections = sectionMatcherFor([
@@ -555,5 +565,139 @@ describe("watermarks", () => {
         ]),
       ),
     ).toBe(false);
+  });
+});
+
+describe("group directions and page junk (real layouts)", () => {
+  // The IMU 2024 English model paper: a Roman-numbered heading gives the directions for every question after it.
+  const english = [
+    `I: Complete the sentences
+1. The pilot was ____ injured, he died within half an hour.
+A. seriously
+B. fatally
+C. fatefully
+D. vitally
+IV. In the following sentences given below, a word is underlined.
+For each of the underlined word, 4 words are listed below each
+sentence. Choose the word which is closest to the opposite in
+meaning of the underlined word.
+2. He was in a dejected mood.
+A. jubilant
+B. rejected
+C. irritable
+D. romantic
+3. His book has a useful introduction.
+A. end
+B. conclusion
+C. termination
+D. deduction`,
+    `V. In each of the following questions, a sentence has been given in
+Active (or Passive) Voice. Out of the four alternatives suggested
+select the one which best expresses the same sentence in Passive
+(or Active) voice
+4. His pocket has been picked.
+A. They have his pocket picked.
+B. Picking has been done to his pocket.
+C. Picked has been his pocket.
+D. Someone has picked his pocket.
+VI. Please complete the sentences with suitable alternatives.
+5. You ____ obey your parents.
+A. should
+B. ought to
+C. must
+D. None of the above`,
+  ];
+
+  it("attaches each heading's directions to every question it covers, and only those", () => {
+    const qs = parseQuestions(english).questions;
+    expect(qs.map((q) => q.number)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(qs[0]!.stem).toBe(
+      "Complete the sentences\nThe pilot was ____ injured, he died within half an hour.",
+    );
+    for (const q of qs.slice(1, 3)) {
+      expect(q.stem).toMatch(
+        /^In the following sentences .* opposite in meaning of the underlined word\.\n/,
+      );
+      // The copy does not show which word was underlined: never practise it blind.
+      expect(q.warnings).toContain(UNDERLINE_WARNING);
+    }
+    expect(qs[2]!.stem.endsWith("\nHis book has a useful introduction.")).toBe(true);
+    expect(qs[3]!.stem).toMatch(
+      /^In each of the following questions, .* in Passive \(or Active\) voice\nHis pocket/,
+    );
+    expect(qs[3]!.options.map((o) => o.key)).toEqual(["A", "B", "C", "D"]);
+    expect(qs[4]!.stem).toBe(
+      "Complete the sentences with suitable alternatives.\nYou ____ obey your parents.",
+    );
+    expect(qs[4]!.warnings).not.toContain(BLANK_WARNING);
+  });
+
+  it("a new subject section or numbering restart ends the directions", () => {
+    const qs = parseQuestions([
+      `III. Choose the word nearest in meaning to the given word.
+1. Vivid
+A. bright
+B. dull
+C. slow
+D. late
+2. Brisk
+A. quick
+B. tired
+C. heavy
+D. sad
+1. What is 2 + 3 equal to in base ten?
+A. 4
+B. 5
+C. 6
+D. 7`,
+    ]).questions;
+    expect(qs[1]!.stem.startsWith("Choose the word nearest")).toBe(true);
+    expect(qs[2]!.stem).toBe("What is 2 + 3 equal to in base ten?");
+  });
+
+  it("strips coaching-site contact lines and short repeated headers", () => {
+    expect(
+      stripPageJunk("2 IMU-CET Call: 08195975171, 09888394808 | Website: www.tmcshipping.in"),
+    ).toBe("2");
+    expect(stripPageJunk("Call: 08195975171 | Website: www.example.in")).toBe("");
+    expect(stripPageJunk("Page 3 of 9")).toBe("");
+    expect(stripPageJunk("The ship sailed 12 nautical miles.")).toBe(
+      "The ship sailed 12 nautical miles.",
+    );
+    const page = (n: number) => `IMU-CET
+${n}. Which gas is most abundant in air today?
+a. Oxygen
+b. Nitrogen
+c. Argon
+d. Carbon dioxide
+IMU-CET`;
+    const qs = parseQuestions([page(1), page(2), page(3)]).questions;
+    expect(qs).toHaveLength(3);
+    for (const q of qs) expect(q.options[3]!.text).toBe("Carbon dioxide");
+  });
+
+  it("flags questions that are not safe to practise as they are", () => {
+    const opts = ["1", "3", "0", "2"].map((t, i) => ({ key: "ABCD"[i]!, text: t }));
+    expect(qualityIssues("Find the value of o cos", opts)).toContain(MATHS_WARNING);
+    expect(qualityIssues("If a + ib = 𝑐+𝑖 𝑐−𝑖 then a 2 + b 2 equals", opts)).toContain(
+      MATHS_WARNING,
+    );
+    expect(qualityIssues("Spot", opts)).toContain(SHORT_WARNING);
+    expect(
+      qualityIssues("What is 2 + 2?", [
+        ...opts.slice(0, 3),
+        { key: "D", text: "4 Call: 09888394808" },
+      ]),
+    ).toContain(JUNK_WARNING);
+    expect(
+      qualityIssues("Complete the sentences\nThe crew was with advanced safety equipment.", opts),
+    ).toContain(BLANK_WARNING);
+    expect(
+      qualityIssues(
+        "In the sentence, a word is underlined.\nHis book has a __useful__ cover.",
+        opts,
+      ),
+    ).toEqual([]);
+    expect(qualityIssues("Which planet is closest to the Sun?", opts)).toEqual([]);
   });
 });

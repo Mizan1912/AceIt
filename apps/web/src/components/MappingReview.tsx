@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, type MappingReviewItem } from "../lib/api";
 import { useTopicOptions } from "../pages/Library";
 import { AiTag } from "./AiExplain";
-import { Card, btnPrimary, btnSecondary } from "./ui";
+import { Card, btnPrimary, btnSecondary, QuestionText } from "./ui";
 
 const BAND_TONE: Record<string, string> = {
   high: "text-ok",
@@ -41,7 +41,7 @@ function Item({
       <p className="text-xs text-muted">
         {q?.id} · {item.reason}
       </p>
-      <p className="mt-1 text-sm whitespace-pre-line">{q?.stem}</p>
+      <QuestionText stem={q?.stem ?? ""} className="mt-1 text-sm" />
       {q && q.options.length > 0 && (
         <ul className="mt-1 text-xs text-muted">
           {q.options.map((o) => (

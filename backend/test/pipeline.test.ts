@@ -223,3 +223,96 @@ describe("adding your own material", () => {
     ).rejects.toThrow(/Only/);
   });
 });
+
+describe("declaring your own past paper", () => {
+  it("labels its questions as declared by you, keeps them out of verified stats, and records verification", async () => {
+    const { declarePaper, undeclarePaper, verifyQuestion } = await import("../src/modules/papers");
+    const { analyticsFor } = await import("../src/modules/analytics");
+    const { examPapers, questionVerifications } = await import("../src/db/schema");
+    const [src] = await db
+      .insert(acqSources)
+      .values({
+        examId: "imu-cet",
+        canonicalUrl: "file://decl/IMU-CET-2025.pdf",
+        domain: "local-file",
+        publisher: "You",
+        sourceType: "user_submitted",
+        title: "IMU-CET-2025",
+        state: "parsed",
+      })
+      .returning();
+    const [topic] = await db.select({ id: questions.topicId }).from(questions).limit(1);
+    const ids = ["decl-q1", "decl-q2"];
+    for (const [i, id] of ids.entries()) {
+      await db.insert(questions).values({
+        id,
+        examId: "imu-cet",
+        topicId: topic!.id,
+        type: "single_choice",
+        stem: `Declared paper question number ${i + 1} about ships?`,
+        options: ["A", "B", "C", "D"].map((k) => ({ key: k, text: `option ${k}` })),
+        answerKey: "A",
+        provenanceClass: "third_party_practice",
+        verificationStatus: "unverified",
+      });
+      await db.insert(acqQuestions).values({
+        examId: "imu-cet",
+        sourceId: src!.id,
+        questionNumber: String(i + 1),
+        stem: `Declared paper question number ${i + 1} about ships?`,
+        options: [],
+        provenanceClass: "third_party_practice",
+        fingerprint: `decl-${i}`,
+        state: "approved",
+        questionId: id,
+      });
+    }
+    const before = await analyticsFor(db, "imu-cet", { view: "verified" });
+
+    const { paperId } = await declarePaper(db, "imu-cet", src!.id, { year: 2025, session: null });
+    expect(paperId).toBe("imu-cet-2025");
+    const qs = await db.select().from(questions).where(eq(questions.paperId, paperId));
+    expect(qs.map((q) => q.provenanceClass)).toEqual(["user_declared_pyq", "user_declared_pyq"]);
+    const [paper] = await db.select().from(examPapers).where(eq(examPapers.id, paperId));
+    expect(paper).toMatchObject({
+      declaredByUser: true,
+      verificationStatus: "unverified",
+      year: 2025,
+    });
+
+    // The verified view is unchanged; the declared view counts the paper, labelled.
+    const v = await analyticsFor(db, "imu-cet", { view: "verified" });
+    expect(v.coverage.denominator).toBe(before.coverage.denominator);
+    const d = await analyticsFor(db, "imu-cet", { view: "declared" });
+    expect(d.coverage.denominator).toBe(before.coverage.denominator + 2);
+    expect(d.confidence.declaredPapers).toBe(1);
+
+    // Checked against the official answer key: the question becomes an actual PYQ, with an audit row.
+    const r = await verifyQuestion(db, "imu-cet", "decl-q1", {
+      method: "official_key",
+      note: "IMU official key 2025",
+    });
+    expect(r).toMatchObject({
+      fromClass: "user_declared_pyq",
+      toClass: "actual_pyq",
+      status: "verified",
+    });
+    const log = await db
+      .select()
+      .from(questionVerifications)
+      .where(eq(questionVerifications.questionId, "decl-q1"));
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      method: "official_key",
+      fromStatus: "unverified",
+      toStatus: "verified",
+    });
+
+    // Taking the declaration back restores the source's own label; the verified question keeps its label.
+    await undeclarePaper(db, "imu-cet", src!.id);
+    const [q2] = await db.select().from(questions).where(eq(questions.id, "decl-q2"));
+    expect(q2).toMatchObject({ provenanceClass: "third_party_practice", paperId: null });
+    const [q1] = await db.select().from(questions).where(eq(questions.id, "decl-q1"));
+    expect(q1!.provenanceClass).toBe("actual_pyq");
+  });
+});

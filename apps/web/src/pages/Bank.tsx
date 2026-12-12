@@ -9,6 +9,7 @@ import {
   ProvenanceBadge,
   btnPrimary,
   btnSecondary,
+  QuestionText,
 } from "../components/ui";
 import { api, type BankFacet, type BankFilters, type BankQuestion } from "../lib/api";
 
@@ -267,7 +268,11 @@ function BankRow({ q, open, onToggle }: { q: BankQuestion; open: boolean; onTogg
         className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-canvas"
       >
         <span className="min-w-0 flex-1">
-          <span className={`block text-ink ${open ? "" : "line-clamp-2"}`}>{q.stem}</span>
+          {open ? (
+            <QuestionText stem={q.stem} className="text-ink" />
+          ) : (
+            <QuestionText stem={q.stem} compact className="line-clamp-2 block text-ink" />
+          )}
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
             <span>
               {q.subjectName.replace(/\s*\(.*\)$/, "")} › {q.topicName}

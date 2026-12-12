@@ -12,6 +12,7 @@ import {
   ProvenanceBadge,
   btnPrimary,
   btnSecondary,
+  QuestionText,
 } from "../components/ui";
 import { api } from "../lib/api";
 import { clock, marks, pct } from "../lib/format";
@@ -202,7 +203,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
             <ProvenanceBadge cls={q.provenanceClass} />
             {q.year && <Pill>{q.year}</Pill>}
           </div>
-          <p className="whitespace-pre-wrap text-base font-medium">{q.stem}</p>
+          <QuestionText stem={q.stem} className="text-base font-medium" />
           <ul className="mt-4 space-y-2" role="radiogroup" aria-label="Options">
             {q.options.map((o) => {
               const picked = cur?.selected === o.key;
@@ -667,7 +668,7 @@ function Review({ a }: { a: AttemptDetailDto }) {
                     {ans && ans.timeSpentMs > 0 && ` · ${Math.round(ans.timeSpentMs / 1000)} s`}
                   </span>
                 </div>
-                <p className="font-medium">{q.stem}</p>
+                <QuestionText stem={q.stem} className="font-medium" />
                 <ul className="mt-3 space-y-1.5 text-sm">
                   {q.options.map((opt) => (
                     <li

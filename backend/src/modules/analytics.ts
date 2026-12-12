@@ -36,11 +36,14 @@ import { notFound, parse } from "../lib/http";
 import { requireProfile } from "../lib/user";
 import { startJob } from "./acquisition";
 import { loadTaxonomy } from "./classify";
-export const CALC_VERSION = "intel-v1.2.1";
+export const CALC_VERSION = "intel-v1.2.2";
 
 export const VERIFIED_CLASSES = ["actual_pyq"] as const;
+/** Verified past papers plus papers the learner declared themselves (labelled, never blended silently). */
+export const DECLARED_CLASSES = ["actual_pyq", "user_declared_pyq"] as const;
 export const COMPARISON_CLASSES = [
   "actual_pyq",
+  "user_declared_pyq",
   "third_party_pyq_corroborated",
   "memory_based",
 ] as const;
@@ -65,6 +68,8 @@ export interface APaper {
   session: string | null;
   totalMarks: number | null;
   verificationStatus: string;
+  /** Declared by the learner from an upload; counts only in the "declared" and "comparison" views. */
+  declared?: boolean;
 }
 export interface AQuestion {
   id: string;
@@ -83,8 +88,12 @@ export interface AOccurrence {
   domain: string | null;
 }
 export interface AFilters {
-  /** "verified" (default) or "comparison" (adds corroborated third-party and memory-based, labelled). */
-  view?: "verified" | "comparison";
+  /**
+   * "verified" (default): verified actual past papers only.
+   * "declared": verified plus papers the learner declared from their own uploads.
+   * "comparison": also corroborated third-party and memory-based questions. Always labelled.
+   */
+  view?: "verified" | "declared" | "comparison";
   yearFrom?: number;
   yearTo?: number;
   subjectId?: string;
@@ -120,11 +129,18 @@ export function computeAnalytics(
   filters: AFilters = {},
 ) {
   const view = filters.view ?? "verified";
-  const classes: readonly string[] = view === "verified" ? VERIFIED_CLASSES : COMPARISON_CLASSES;
+  const classes: readonly string[] =
+    view === "verified"
+      ? VERIFIED_CLASSES
+      : view === "declared"
+        ? DECLARED_CLASSES
+        : COMPARISON_CLASSES;
   const nodes = input.nodes.filter((n) => !filters.subjectId || n.subjectId === filters.subjectId);
   const nodeOf = new Map(nodes.map((n) => [n.topicId, n]));
 
-  const verifiedPapers = input.papers.filter((p) => p.verificationStatus === "verified");
+  const verifiedPapers = input.papers.filter(
+    (p) => p.verificationStatus === "verified" || (view !== "verified" && p.declared),
+  );
   // The range spans verified papers and any year a question claims, so years we lack show as missing.
   const years = [
     ...verifiedPapers.map((p) => p.year),
@@ -140,7 +156,9 @@ export function computeAnalytics(
 
   const qualifies = (q: AQuestion) =>
     classes.includes(q.provenanceClass) &&
-    (view === "comparison" || q.verificationStatus === "verified") &&
+    (view === "comparison" ||
+      q.verificationStatus === "verified" ||
+      (view === "declared" && q.provenanceClass === "user_declared_pyq")) &&
     q.verificationStatus !== "disputed" &&
     q.verificationStatus !== "superseded";
   /** Eligible for historical frequency: qualifying class AND in a covered paper. */
@@ -304,6 +322,13 @@ export function computeAnalytics(
     verifiedShare: denominator
       ? round(eligible.filter((q) => q.verificationStatus === "verified").length / denominator)
       : null,
+    /** Share of the counted questions that rest only on the learner's own declaration. */
+    declaredShare: denominator
+      ? round(
+          eligible.filter((q) => q.provenanceClass === "user_declared_pyq").length / denominator,
+        )
+      : null,
+    declaredPapers: covered.filter((p) => p.declared).length,
     reviewedMappingShare: denominator ? round(reviewedMappings / denominator) : null,
     duplicateRate: base.size ? round(Math.max(0, occ.length - base.size) / base.size) : null,
     sourceDiversity: byDomain.size,
@@ -326,7 +351,12 @@ export function computeAnalytics(
       subjectId: filters.subjectId ?? null,
     },
     coverage: {
-      coveredPapers: covered.map((p) => ({ id: p.id, year: p.year, session: p.session })),
+      coveredPapers: covered.map((p) => ({
+        id: p.id,
+        year: p.year,
+        session: p.session,
+        declared: !!p.declared,
+      })),
       missingYears: yearList.filter((y) => !coveredByYear.has(y)),
       denominator,
       qualifyingWithoutPaper: notInPaper,
@@ -405,6 +435,7 @@ export async function loadAnalyticsInput(db: Db, examId: string) {
         session: p.session,
         totalMarks: p.totalMarks,
         verificationStatus: p.verificationStatus,
+        declared: p.declaredByUser,
       })),
       questions: qs.map((q) => ({
         ...q,
@@ -417,7 +448,7 @@ export async function loadAnalyticsInput(db: Db, examId: string) {
 }
 
 const filterSchema = z.object({
-  view: z.enum(["verified", "comparison"]).optional(),
+  view: z.enum(["verified", "declared", "comparison"]).optional(),
   yearFrom: z.coerce.number().int().min(1990).max(2100).optional(),
   yearTo: z.coerce.number().int().min(1990).max(2100).optional(),
   subjectId: z.string().min(1).optional(),

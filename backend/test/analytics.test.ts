@@ -213,4 +213,50 @@ describe("exam analytics known-answer fixture", () => {
     expect(topic(none, "T1").share.value).toBeNull();
     expect(topic(none, "T1").volume.total).toBe(5);
   });
+
+  it("keeps papers the learner declared out of the verified view and labels them in the declared view", () => {
+    const declared = {
+      ...input,
+      papers: [
+        ...input.papers,
+        {
+          id: "p-dec",
+          year: 2026,
+          session: null,
+          totalMarks: null,
+          verificationStatus: "unverified",
+          declared: true,
+        },
+      ],
+      questions: [
+        ...input.questions,
+        ...["d1", "d2", "d3"].map((id, i) => ({
+          id,
+          topicId: i < 2 ? "T1" : "T3",
+          secondaryTopicIds: [],
+          provenanceClass: "user_declared_pyq",
+          verificationStatus: "unverified",
+          paperId: "p-dec",
+          year: 2026,
+          marks: null,
+          mappingMethod: null,
+        })),
+      ],
+    };
+    const v = computeAnalytics(declared, { view: "verified" });
+    const base = computeAnalytics(input, { view: "verified" });
+    expect(v.coverage.denominator).toBe(base.coverage.denominator);
+    expect(v.confidence.coveredPapers).toBe(base.confidence.coveredPapers);
+    expect(v.years.find((y) => y.year === 2026)?.status).toBe("missing");
+    const d = computeAnalytics(declared, { view: "declared" });
+    expect(d.coverage.denominator).toBe(base.coverage.denominator + 3);
+    expect(d.confidence.declaredPapers).toBe(1);
+    expect(d.confidence.declaredShare).toBeCloseTo(3 / (base.coverage.denominator + 3), 5);
+    expect(d.years.find((y) => y.year === 2026)).toMatchObject({
+      status: "covered",
+      papers: 1,
+      questions: 3,
+    });
+    expect(d.coverage.coveredPapers.find((p) => p.id === "p-dec")?.declared).toBe(true);
+  });
 });

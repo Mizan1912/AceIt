@@ -192,6 +192,8 @@ export const questions = pgTable(
     marks: real("marks"),
     /** Hash of the normalised stem and options, for duplicate detection. */
     contentHash: text("content_hash"),
+    /** How the latest verification was made; see question_verifications for the full history. */
+    verificationMethod: text("verification_method").$type<VerificationMethod>(),
     /** False when the question was removed from the content files; kept for old attempts. */
     active: boolean("active").notNull().default(true),
   },
@@ -407,6 +409,15 @@ export const acqSources = pgTable(
     textChars: integer("text_chars"),
     questionsFound: integer("questions_found"),
     rightsNotes: text("rights_notes"),
+    /** The uploader's own statement of what this file is, e.g. an actual past paper of a given year. */
+    attestation: jsonb("attestation").$type<{
+      kind: "actual_pyq";
+      year: number;
+      session: string | null;
+      paperId: string;
+      declaredAt: string;
+      note: string | null;
+    }>(),
     /** Exam Radar watches this page for changes. */
     monitor: boolean("monitor").notNull().default(false),
     retryCount: integer("retry_count").notNull().default(0),
@@ -736,7 +747,34 @@ export const examPapers = pgTable("exam_papers", {
   sourceUrl: text("source_url"),
   verificationStatus: text("verification_status").$type<VerificationStatus>().notNull(),
   notes: text("notes"),
+  /** True when the learner declared an uploaded file to be this paper (their attestation, not verification). */
+  declaredByUser: boolean("declared_by_user").notNull().default(false),
+  acqSourceId: uuid("acq_source_id"),
+  declaredAt: timestamp("declared_at", { withTimezone: true }),
 });
+
+export type VerificationMethod = "official_key" | "second_source" | "manual_check";
+
+/** Every verification decision on a question, with how it was made (V1.2-4, V1.2-9). */
+export const questionVerifications = pgTable(
+  "question_verifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    method: text("method").$type<VerificationMethod>().notNull(),
+    note: text("note"),
+    evidenceUrl: text("evidence_url"),
+    fromClass: text("from_class").notNull(),
+    toClass: text("to_class").notNull(),
+    fromStatus: text("from_status").notNull(),
+    toStatus: text("to_status").notNull(),
+    by: text("by").notNull().default("you"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("qv_question").on(t.questionId)],
+);
 
 /** Every place a canonical question was seen; duplicates stay inspectable (V1.2-4, V1.2-9). */
 export const questionSourceOccurrences = pgTable(

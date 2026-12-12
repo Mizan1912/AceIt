@@ -209,6 +209,18 @@ export const api = {
   insights: () => req<InsightsDto>("GET", "/api/insights"),
   dismissTopic: (topicId: string, undo = false) =>
     req<{ ok: true }>("POST", `/api/insights/${topicId}/dismiss`, { undo }),
+  uploads: () => req<{ uploads: UploadedPaper[] }>("GET", "/api/papers/uploads"),
+  declarePaper: (id: string, b: { year: number; session?: string | null; note?: string | null }) =>
+    req<{ paperId: string }>("POST", `/api/papers/uploads/${id}/declare`, b),
+  undeclarePaper: (id: string) =>
+    req<{ ok: true }>("POST", `/api/papers/uploads/${id}/undeclare`, {}),
+  verifyPaper: (
+    paperId: string,
+    b: { method: VerifyMethod; note?: string; evidenceUrl?: string },
+  ) =>
+    req<{ verified: number; paperVerified: boolean }>("POST", `/api/papers/${paperId}/verify`, b),
+  verifyQuestion: (id: string, b: { method: VerifyMethod; note?: string; evidenceUrl?: string }) =>
+    req<{ fromClass: string; toClass: string }>("POST", `/api/intel/questions/${id}/verify`, b),
   intel: (f: IntelFilters) => req<IntelAnalytics>("GET", `/api/intel/analytics${qs(f)}`),
   intelTopic: (id: string, f: IntelFilters) =>
     req<{
@@ -380,7 +392,7 @@ export const api = {
         `/api/content/candidates?state=${state}&offset=${offset}`,
       ),
     topics: () => req<{ topics: TopicOption[] }>("GET", "/api/content/topics"),
-    approve: (id: string, b: { answerKey?: string; topicId?: string }) =>
+    approve: (id: string, b: { answerKey?: string; topicId?: string; stem?: string }) =>
       req<{ questionId: string | null; needsAnswer: boolean }>(
         "POST",
         `/api/content/candidates/${id}/approve`,
@@ -776,8 +788,25 @@ export interface Share {
   denominator: number;
   value: number | null;
 }
+export interface UploadedPaper {
+  id: string;
+  title: string | null;
+  addedAt: string | null;
+  questionsFound: number;
+  inBank: number;
+  waitingReview: number;
+  declared: {
+    year: number;
+    session: string | null;
+    paperId: string;
+    declaredAt: string;
+    note: string | null;
+    paperVerified: boolean;
+  } | null;
+}
+export type VerifyMethod = "official_key" | "second_source" | "manual_check";
 export interface IntelFilters {
-  view?: "verified" | "comparison";
+  view?: "verified" | "declared" | "comparison";
   yearFrom?: number;
   yearTo?: number;
   subjectId?: string;
@@ -814,7 +843,7 @@ export interface IntelAnalytics {
     subjectId: string | null;
   };
   coverage: {
-    coveredPapers: { id: string; year: number; session: string | null }[];
+    coveredPapers: { id: string; year: number; session: string | null; declared: boolean }[];
     missingYears: number[];
     denominator: number;
     qualifyingWithoutPaper: number;
@@ -833,6 +862,8 @@ export interface IntelAnalytics {
     coveredYears: number;
     eligibleQuestions: number;
     verifiedShare: number | null;
+    declaredShare: number | null;
+    declaredPapers: number;
     reviewedMappingShare: number | null;
     duplicateRate: number | null;
     sourceDiversity: number;

@@ -77,8 +77,100 @@ export function flagOcrNoise(questions: ParsedQuestion[]) {
       q.warnings.push(OCR_NOISE_WARNING);
 }
 
+export const UNDERLINE_WARNING =
+  "The question refers to an underlined or bold word, but this copy does not show which word; check the source and mark it.";
+export const BLANK_WARNING =
+  "The question asks to fill a blank, but the blank is not visible in this copy; check the source and mark it with ____.";
+export const SHORT_WARNING =
+  "The question text looks cut off or depends on a figure; check the source.";
+export const JUNK_WARNING =
+  "Page text (phone number, website or header) is mixed into this question; check the source.";
+
+/** Contact lines and page furniture printed on coaching papers, never part of a question. */
+const CONTACT_START =
+  /(?:\b[A-Z][A-Z0-9-]{2,}\s+)?(?:\b(?:call|ph(?:one)?|mob(?:ile)?|whats\s?app|contact|website|visit us|e-?mail)\s*(?:no\.?|us)?\s*[:.\-|]|(?:https?:\/\/|www\.)\S+|(?<![\d.])(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)|(?<![\d.])0\d{10}(?!\d)|\S+@\S+\.(?:com|in|org))/i;
+const PAGE_LINE =
+  /^\s*(?:page\s*\d+(?:\s*(?:of|\/)\s*\d+)?|-\s*\d{1,3}\s*-|\d{1,3}\s*\/\s*\d{1,3})\s*$/i;
+
+/** Cut contact details and page numbers out of a line; "" when nothing else is left. */
+export function stripPageJunk(line: string): string {
+  if (PAGE_LINE.test(line)) return "";
+  const m = CONTACT_START.exec(line);
+  if (!m) return line;
+  return line
+    .slice(0, m.index)
+    .replace(/[\s|,;:-]+$/, "")
+    .trim();
+}
+
+/** The question body without its shared instruction (the part after the last newline). */
+const bodyOf = (stem: string) => stem.slice(stem.lastIndexOf("\n") + 1).trim();
+const MARKED_WORD = /__\S|\*\*\S|<u>|\[[^\]]+\]|'[^']+'|‘[^’]+’|"[^"]+"|“[^”]+”/;
+const BLANK_MARK = /_{2,}|\.{3,}|…|\(\s*\)|-{3,}|\bblank\b/i;
+/** Maths that lost its symbols: the text stops at an operator or a function with no argument. */
+const MATHS_CUT =
+  /(?:\b(?:sin|cos|tan|cot|sec|cosec|log|ln|lim)(?:\s*-?1)?|[=+\-*/^×÷√∫])\s*[.?]?\s*$/i;
+
+/** An equation object flattened to text: maths italic letters ("𝑐+𝑖 𝑐−𝑖"), or a power read as "a 2 + b 2". */
+const FLAT_MATHS = /[\u{1D400}-\u{1D7FF}]|\b[a-z] [2-9] [+\-=] ?[a-z] [2-9]\b/u;
+
+/**
+ * Short lines printed at the top or bottom of most pages ("IMU-CET", a page
+ * header) that the extractor's longer-line filter keeps. Exact matches only.
+ */
+function edgeRepeats(pages: string[]): Set<string> {
+  if (pages.length < 3) return new Set();
+  const count = new Map<string, number>();
+  for (const p of pages) {
+    const ls = p
+      .split(/\r?\n/)
+      .map((l) => l.replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    for (const l of new Set([...ls.slice(0, 3), ...ls.slice(-3)]))
+      // Options and question lines can repeat ("d. None of these") and are never page furniture.
+      if (l.length >= 3 && !/^\d+$/.test(l) && !OPTION_LINE.test(l) && !Q_START.test(l))
+        count.set(l, (count.get(l) ?? 0) + 1);
+  }
+  return new Set([...count].filter(([, k]) => k >= Math.max(3, pages.length / 2)).map(([l]) => l));
+}
+
+/**
+ * Checks every stored or newly parsed question must pass before it is used in
+ * practice or mocks. Returns the warnings that apply (empty when clean).
+ */
+export function qualityIssues(stem: string, options: ParsedOption[]): string[] {
+  const out: string[] = [];
+  const body = bodyOf(stem);
+  const all = [stem, ...options.map((o) => o.text)];
+  if (all.some((t) => CONTACT_START.test(t))) out.push(JUNK_WARNING);
+  if (body.length < 12 || body.split(/\s+/).length < 3) out.push(SHORT_WARNING);
+  if (MATHS_CUT.test(body) || UNREADABLE.test(all.join(" ")) || FLAT_MATHS.test(all.join(" ")))
+    out.push(MATHS_WARNING);
+  if (
+    /\bunderlined\b|\b(?:in|printed in) bold\b|\bin italics\b/i.test(stem) &&
+    !MARKED_WORD.test(body)
+  )
+    out.push(UNDERLINE_WARNING);
+  if (
+    /fill in the blanks?|complete the (?:following )?sentences?|fill in\b/i.test(stem) &&
+    !BLANK_MARK.test(body) &&
+    // "Complete the sentence: ... (a) ..." where the options are whole endings needs no blank.
+    !/\b(?:ending|completes?)\b/i.test(body)
+  )
+    out.push(BLANK_WARNING);
+  return out;
+}
+
 /** Warnings that keep a question out of practice until a person checks it. */
-export const NEEDS_CHECK = () => [MATHS_WARNING, MATHS_OCR_WARNING, OCR_NOISE_WARNING];
+export const NEEDS_CHECK = () => [
+  MATHS_WARNING,
+  MATHS_OCR_WARNING,
+  OCR_NOISE_WARNING,
+  UNDERLINE_WARNING,
+  BLANK_WARNING,
+  SHORT_WARNING,
+  JUNK_WARNING,
+];
 
 export interface ParseResult {
   questions: ParsedQuestion[];
@@ -145,6 +237,14 @@ const CORRECT_ANSWER = /^\s*correct\s*an\S*(?:\s+\S+)?\s+\(?([A-D])\)?\s*$/i;
 const INSTRUCTION =
   /^\s*(?:questions?\s*(?:nos?\.?|numbers?)\s*\d|directions?\b\s*(?:\(|:|for)|instructions?\s*:|read the (?:following )?passage|passage\s*(?:[-:]|\d)|(?:for|in) questions?\s*(?:nos?\.?\s*)?\d)/i;
 const NOTE = /^\s*note\s*:/i;
+/**
+ * A heading that gives the directions for every question after it until the
+ * next heading: "IV. In the following sentences ... choose the word opposite in
+ * meaning", "Choose the word nearest in meaning", "Fill in the blanks".
+ */
+const SECTION_DIRECTION =
+  /^\s*(?:[IVX]{1,5}\s*[.):]\s+)?(?:please\s+)?(?:(?:in|for)\s+(?:each\s+of\s+)?the\s+(?:following|given|sentences|questions|idioms|phrases|words)|choose\b|select\b|pick\s+(?:out\s+)?the|fill\s+in|complete\s+the|read\s+the|find\s+(?:out\s+)?the\s+(?:odd|missing|correct|word)|spot\s+the\s+error|identify\s+the|match\s+the|arrange\b|rearrange\b|each\s+of\s+the\s+following)/i;
+const ROMAN_HEAD = /^\s*[IVX]{1,5}\s*[.):]\s+[A-Za-z]/;
 /** The same, found in the middle of a line: an option followed by the next block's text. */
 const INSTRUCTION_INLINE =
   /\s(?=(?:questions?\s*(?:nos?\.?|numbers?)\s*\d|directions?\s*(?:\(|:)|instructions?\s*:|note\s*:))/i;
@@ -324,10 +424,15 @@ export function parseQuestions(
   pages: string[],
   sectionOf: SectionMatcher = () => null,
 ): ParseResult {
+  const furniture = edgeRepeats(pages);
   const lines: Line[] = pages.flatMap((p, i) =>
     p
       .split(/\r?\n/)
-      .map((t) => ({ text: fixOcrMarks(t.replace(/\s+/g, " ").trim()), page: i + 1 }))
+      .filter((t) => !furniture.has(t.replace(/\s+/g, " ").trim()))
+      .map((t) => ({
+        text: stripPageJunk(fixOcrMarks(t.replace(/\s+/g, " ").trim())),
+        page: i + 1,
+      }))
       .filter((l) => l.text),
   );
 
@@ -344,7 +449,7 @@ export function parseQuestions(
       })
     | null = null;
   // Directions shared by the next questions ("Question nos. 15 to 19 ...").
-  let pending: { text: string; range: [number, number] | null } | null = null;
+  let pending: { text: string; range: [number, number] | null; sticky?: boolean } | null = null;
   let collecting = false;
   let inKeyBlock = false;
   let lastNumber = 0;
@@ -383,8 +488,8 @@ export function parseQuestions(
     if (options && stem.length >= 3) {
       if (cur.instruction) stem = `${cur.instruction}\n${stem}`;
       cur.stem = stem;
-      if (UNREADABLE.test(stem) || options.some((o) => UNREADABLE.test(o.text)))
-        cur.warnings.push(MATHS_WARNING);
+      for (const w of qualityIssues(stem, options))
+        if (!cur.warnings.includes(w)) cur.warnings.push(w);
       cur.options = options;
       if (!cur.answerKey) {
         const k =
@@ -420,6 +525,7 @@ export function parseQuestions(
     if (sec) {
       finish();
       section = sec;
+      pending = null;
       if (!sections.includes(sec)) sections.push(sec);
       inKeyBlock = false;
       lastNumber = 0;
@@ -432,6 +538,25 @@ export function parseQuestions(
       // A note to the reader ends whatever came before; it is not part of an option.
       if (cur && cur.mode !== "stem") cur.mode = "after";
       collecting = false;
+      continue;
+    }
+    // Directions for a whole group of questions, printed between one question's options and the next number.
+    const roman = ROMAN_HEAD.test(l.text) && l.text.length >= 15;
+    if (
+      !INSTRUCTION.test(l.text) &&
+      (roman ||
+        (SECTION_DIRECTION.test(l.text) && l.text.length >= 25 && !(collecting && pending))) &&
+      (!cur || cur.mode !== "stem")
+    ) {
+      finish();
+      pending = {
+        text: l.text
+          .replace(/^\s*[IVX]{1,5}\s*[.):]\s+/, "")
+          .replace(/^please\s+(\w)/i, (_, ch: string) => ch.toUpperCase()),
+        range: null,
+        sticky: true,
+      };
+      collecting = true;
       continue;
     }
     if (INSTRUCTION.test(l.text) && !(cur && cur.mode === "stem" && !cur.buf.length)) {
@@ -471,9 +596,13 @@ export function parseQuestions(
       if (n >= 1 && (n === lastNumber + 1 || n === 1 || !cur || cur.mode !== "stem")) {
         finish();
         collecting = false;
+        const restarted = n === 1 && lastNumber > 1;
         lastNumber = n;
         let instruction: string | null = null;
-        if (pending) {
+        if (pending?.sticky) {
+          if (restarted) pending = null;
+          else if (pending.text) instruction = pending.text;
+        } else if (pending) {
           const [a, b] = pending.range ?? [n, n];
           if (n >= a && n <= b && pending.text) instruction = pending.text;
           if (n >= b) pending = null;

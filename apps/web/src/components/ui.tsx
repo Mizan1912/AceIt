@@ -169,3 +169,51 @@ export function Stat({
     </div>
   );
 }
+
+/** "__word__" in a stem marks a word the paper underlines (set in review when the copy lost it). */
+function withUnderlines(text: string) {
+  return text.split(/__(.+?)__/g).map((part, i) =>
+    i % 2 ? (
+      <u key={i} className="decoration-2 underline-offset-2">
+        {part}
+      </u>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** A question's shared directions (stored as the stem's first line) and the question itself. */
+export function splitStem(stem: string): { instruction: string | null; body: string } {
+  const parts = stem.split("\n");
+  // Only the parser's "directions\nquestion" shape; multi-line stems are shown as written.
+  if (parts.length === 2 && parts[0]!.trim().length >= 15)
+    return { instruction: parts[0]!.trim(), body: parts[1]! };
+  return { instruction: null, body: stem };
+}
+
+export function QuestionText({
+  stem,
+  className = "",
+  compact = false,
+}: {
+  stem: string;
+  className?: string;
+  /** One clamped block for lists. */
+  compact?: boolean;
+}) {
+  const { instruction, body } = splitStem(stem);
+  if (compact)
+    return (
+      <span className={className}>
+        {instruction && <span className="text-muted">{instruction} — </span>}
+        {withUnderlines(body)}
+      </span>
+    );
+  return (
+    <div className={className}>
+      {instruction && <p className="mb-2 text-sm font-normal text-muted">{instruction}</p>}
+      <p className="whitespace-pre-wrap">{withUnderlines(body)}</p>
+    </div>
+  );
+}

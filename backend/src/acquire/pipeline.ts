@@ -44,6 +44,7 @@ import { closeOcr, extract, type Extracted } from "./extract";
 import { PoliteFetcher, renderWithBrowser, type FetchOutcome } from "./http";
 import {
   NEEDS_CHECK,
+  qualityIssues,
   flagOcrNoise,
   parseQuestions,
   useOcrStems,
@@ -67,6 +68,25 @@ export const STORAGE_DIR =
 
 /** Below this topic-match score a question waits for review instead of joining the bank. */
 export const AUTO_APPROVE_MIN_TOPIC_SCORE = 30;
+
+/**
+ * The quality gate a question must pass to enter practice without a person:
+ * an answer read cleanly from the source, at least four non-empty options, and
+ * none of the warnings that need a source check (lost maths, a missing
+ * underline or blank, cut-off text, page junk, OCR noise).
+ */
+export function passesGate(q: {
+  answerKey: string | null;
+  options: { text: string }[];
+  warnings: string[];
+}): boolean {
+  return (
+    !!q.answerKey &&
+    q.options.length >= 4 &&
+    q.options.every((o) => o.text.trim().length > 0) &&
+    !q.warnings.some((w) => NEEDS_CHECK().includes(w))
+  );
+}
 
 /** Document kinds that are never question papers. */
 const NOT_PAPERS = new Set(["notification", "prospectus", "syllabus"]);
@@ -601,6 +621,8 @@ export class Pipeline {
       ocrAlt?: (string | null)[];
       /** True when the text came from OCR of page images. */
       ocrRead?: boolean;
+      /** True when the uploader declared this file to be an actual past paper. */
+      declared?: boolean;
     },
   ): Promise<number> {
     if (!this.worthParsing(meta.title, meta.url, meta.kind)) return 0;
@@ -608,7 +630,9 @@ export class Pipeline {
     if (!parsed.questions.length) return 0;
     useOcrStems(parsed.questions, meta.ocrAlt);
     if (meta.ocrRead) flagOcrNoise(parsed.questions);
-    const cls = provenanceFor(meta.sourceType as never, meta.title, meta.url, pages.join("\n"));
+    const cls: ProvenanceClass = meta.declared
+      ? "user_declared_pyq"
+      : provenanceFor(meta.sourceType as never, meta.title, meta.url, pages.join("\n"));
     await this.loadShingles();
     // A single-subject paper ("SampleQP_UG_English.pdf") often has no section headings.
     const docSubject = this.subjectFromTitle(`${meta.title} ${meta.url}`);
@@ -685,14 +709,16 @@ export class Pipeline {
         await this.corroborate(dupOf.id, sourceId, meta.url, q.stem, q.answerKey);
       } else {
         this.shingleCache!.push({ id: row!.id, subjectId: map.subjectId, sh });
-        if (
-          this.opts.autoApprove &&
-          q.answerKey &&
-          !q.warnings.some((w) => NEEDS_CHECK().includes(w)) &&
-          map.topicId &&
-          map.score >= AUTO_APPROVE_MIN_TOPIC_SCORE
-        ) {
-          await approveCandidate(this.db, row!.id, { verified: false });
+        // No syllabus topic matched at all (e.g. off-syllabus): a person decides.
+        if (this.opts.autoApprove && passesGate(q) && map.topicId) {
+          // A clean question joins practice; an unsure topic goes to "Not sorted yet" for AI and review to place.
+          const sure = map.topicId && map.score >= AUTO_APPROVE_MIN_TOPIC_SCORE;
+          await approveCandidate(this.db, row!.id, {
+            verified: false,
+            topicId: sure
+              ? undefined
+              : await ensureUnsortedTopic(this.db, this.examId, map.subjectId),
+          });
           this.stats.autoApproved++;
         }
       }
@@ -839,6 +865,13 @@ export class Pipeline {
           .where(eq(questionProvenance.questionId, row.questionId));
         await this.db.delete(questions).where(eq(questions.id, row.questionId));
         questionId = null;
+        state = "pending_review";
+      } else if (needsCheck) {
+        // Already practised: keep its history, but take it out of practice until a person checks it.
+        await this.db
+          .update(questions)
+          .set({ active: false })
+          .where(eq(questions.id, row.questionId));
         state = "pending_review";
       } else if (!practised) {
         await this.db
@@ -1027,6 +1060,7 @@ export async function runAcquisition(db: Db, opts: RunOptions) {
     await p.discoverFromSitemaps();
     await p.discoverBySearch(opts.maxQueries ?? 12);
     await p.crawl(opts.maxFetches ?? 60);
+    p.stats.pulledForCheck = (await qualitySweep(db, opts.examId)).pulled;
     await p.finishRun("finished");
   } catch (e) {
     await p.finishRun("failed", (e as Error).message);
@@ -1061,6 +1095,7 @@ export async function reparseAll(db: Db, examId: string, log = console.log) {
       ocrAlt: ex.ocrAlt,
       ocrRead: ex.method !== "pdf_text" && ex.method.startsWith("pdf"),
       kind: s.contentKind,
+      declared: !!s.attestation,
     });
     const [{ total } = { total: 0 }] = await db
       .select({ total: sql<number>`count(*)::int` })
@@ -1079,6 +1114,9 @@ export async function reparseAll(db: Db, examId: string, log = console.log) {
     if (n) log(`  ${s.canonicalUrl}: ${n} new questions`);
   }
   log(`Corrected ${p.stats.corrected ?? 0} stored question(s).`);
+  const sweep = await qualitySweep(db, examId);
+  p.stats.pulledForCheck = sweep.pulled;
+  log(`Quality check: ${sweep.pulled} question(s) taken out of practice for a source check.`);
   await p.finishRun("finished");
   await closeOcr();
   return p.stats;
@@ -1100,7 +1138,12 @@ export async function approveCandidate(
   edits: { answerKey?: string; topicId?: string; stem?: string; verified: boolean },
 ): Promise<string | null> {
   const [row] = await db
-    .select({ q: acqQuestions, url: acqSources.canonicalUrl, publisher: acqSources.publisher })
+    .select({
+      q: acqQuestions,
+      url: acqSources.canonicalUrl,
+      publisher: acqSources.publisher,
+      attestation: acqSources.attestation,
+    })
     .from(acqQuestions)
     .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
     .where(eq(acqQuestions.id, id));
@@ -1138,6 +1181,7 @@ export async function approveCandidate(
     verificationStatus: (edits.verified ? "verified" : "unverified") as "verified" | "unverified",
     year: q.year,
     session: q.session,
+    paperId: row.attestation?.paperId ?? null,
     active: true,
   };
   await db.transaction(async (tx) => {
@@ -1182,4 +1226,56 @@ export async function rejectCandidate(db: Db, id: string) {
     .update(acqQuestions)
     .set({ state: "rejected", reviewedAt: new Date() })
     .where(eq(acqQuestions.id, id));
+}
+
+/**
+ * Check every question in practice against the quality rules (cut-off text,
+ * lost maths, page junk, an underlined word or blank this copy does not show).
+ * A failing acquired question leaves practice and goes back to review with the
+ * reason; its answer history is kept. Questions a person verified are left as
+ * they are: the reviewer already looked at the source.
+ */
+export async function qualitySweep(db: Db, examId: string) {
+  const rows = await db
+    .select({
+      id: questions.id,
+      stem: questions.stem,
+      options: questions.options,
+      cand: acqQuestions.id,
+      warnings: acqQuestions.parseWarnings,
+    })
+    .from(questions)
+    .leftJoin(acqQuestions, eq(acqQuestions.questionId, questions.id))
+    .where(
+      and(
+        eq(questions.examId, examId),
+        eq(questions.active, true),
+        sql`${questions.verificationStatus} <> 'verified'`,
+      ),
+    );
+  let pulled = 0;
+  const curatedFlagged: string[] = [];
+  const reasons: Record<string, number> = {};
+  for (const r of rows) {
+    const issues = qualityIssues(r.stem, r.options as { key: string; text: string }[]);
+    if (!issues.length) continue;
+    for (const i of issues) reasons[i] = (reasons[i] ?? 0) + 1;
+    if (!r.cand) {
+      // Curated content (seed files) is fixed at its source, not here.
+      curatedFlagged.push(r.id);
+      continue;
+    }
+    await db.transaction(async (tx) => {
+      await tx.update(questions).set({ active: false }).where(eq(questions.id, r.id));
+      await tx
+        .update(acqQuestions)
+        .set({
+          state: "pending_review",
+          parseWarnings: [...new Set([...(r.warnings ?? []), ...issues])],
+        })
+        .where(eq(acqQuestions.id, r.cand!));
+    });
+    pulled++;
+  }
+  return { checked: rows.length, pulled, curatedFlagged, reasons };
 }

@@ -5,6 +5,7 @@
 
 export const PROVENANCE_CLASSES = [
   "actual_pyq",
+  "user_declared_pyq",
   "third_party_pyq_corroborated",
   "third_party_pyq",
   "memory_based",
@@ -28,6 +29,12 @@ export const PROVENANCE_INFO: Record<
     label: "Official PYQ",
     description: "Appeared in a real exam session; the paper or key comes from the exam authority.",
     countsAsPyq: true,
+  },
+  user_declared_pyq: {
+    label: "Past paper (declared by you)",
+    description:
+      "From a file you uploaded and declared as a real past paper of this exam. Your own statement, not independently verified; shown apart from verified past papers.",
+    countsAsPyq: false,
   },
   third_party_pyq_corroborated: {
     label: "Third-party PYQ (corroborated)",
