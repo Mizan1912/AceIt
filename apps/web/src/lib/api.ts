@@ -72,6 +72,7 @@ export const api = {
   attempts: () => req<{ attempts: AttemptSummaryDto[] }>("GET", "/api/attempts"),
   attempt: (id: string) => req<AttemptDetailDto>("GET", `/api/attempts/${id}`),
   today: () => req<TodayDto>("GET", "/api/today"),
+  progress: () => req<ProgressDto>("GET", "/api/progress"),
   startPracticeSet: (topicIds: string[], count: number, title: string) =>
     req<AttemptDetailDto>("POST", "/api/attempts/practice", { topicIds, count, title }),
   startPractice: (topicId: string, count: number) =>
@@ -362,5 +363,33 @@ export interface TodayDto {
   dailyTarget: number;
   coverage: { started: number; total: number };
   items: TodayItem[];
+  revision: { due: number; open: number; nextDueAt: string | null };
   practiceSet: { topicIds: string[]; count: number } | null;
+}
+
+// ---- Progress (mirror backend/src/modules/progress.ts) ----
+export interface ProgressChapter {
+  id: string;
+  name: string;
+  topics: number;
+  topicsStarted: number;
+  topicsMastered: number;
+  bank: number;
+  seen: number;
+  attempted: number;
+  correct: number;
+}
+
+export interface ProgressDto {
+  subjects: (ProgressChapter & { chapters: ProgressChapter[] })[];
+  weeks: { weekStart: string; attempted: number; correct: number }[];
+  subjectWeeks: { subjectId: string; weekStart: string; attempted: number; correct: number }[];
+  mocks: {
+    id: string;
+    title: string;
+    submittedAt: string;
+    score: number;
+    maxScore: number;
+    accuracy: number | null;
+  }[];
 }

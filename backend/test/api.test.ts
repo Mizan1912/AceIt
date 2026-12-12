@@ -279,6 +279,23 @@ describe("StudyOS API", () => {
     expect(again.json.profile.examDate).toBe("2027-05-30");
   });
 
+  it("reports progress per subject and chapter, by week, with mock scores", async () => {
+    const { status, json } = await call("GET", "/api/progress");
+    expect(status).toBe(200);
+    const physics = json.subjects.find((s: { id: string }) => s.id === "physics");
+    expect(physics.chapters.length).toBeGreaterThan(0);
+    expect(physics.bank).toBeGreaterThan(0);
+    const answered = json.subjects.reduce(
+      (n: number, s: { attempted: number }) => n + s.attempted,
+      0,
+    );
+    expect(answered).toBeGreaterThan(0);
+    expect(json.weeks).toHaveLength(8);
+    expect(json.weeks[7].attempted).toBe(answered);
+    expect(json.mocks.length).toBeGreaterThanOrEqual(1);
+    expect(json.mocks[0].maxScore).toBeGreaterThan(0);
+  });
+
   it("starts one practice set over several topics", async () => {
     const { json: today } = await call("GET", "/api/today");
     const start = await call("POST", "/api/attempts/practice", {
