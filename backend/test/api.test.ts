@@ -8,6 +8,10 @@ import { seedAll } from "../src/db/seed";
 import { topicBalanced } from "../src/modules/attempts";
 import { dailyTargetFor, streakOf } from "../src/modules/today";
 import { classifyLink } from "../src/modules/radar";
+import { outlineFromText, parseOutline } from "../src/modules/newexam";
+import { mkdtempSync, existsSync as fileExists } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as joinPath } from "node:path";
 
 const url =
   process.env.TEST_DATABASE_URL ?? "postgres://studyos:studyos@localhost:5433/studyos_test";
@@ -354,6 +358,133 @@ describe("StudyOS API", () => {
     expect(start.json.title).toBe("Today's practice");
     expect(start.json.questions.length).toBe(today.practiceSet.count);
     expect(start.json.questions[0].topicName).toBeTruthy();
+  });
+});
+
+describe("adding an exam", () => {
+  it("creates an exam from an outline, with its own topics and topic matching", async () => {
+    const dir = mkdtempSync(joinPath(tmpdir(), "studyos-exams-"));
+    process.env.STUDYOS_CONTENT_DIR = dir;
+    try {
+      const outline = [
+        "Physics",
+        "- Mechanics: Laws of motion; Work and energy",
+        "- Optics",
+        "Nautical Basics",
+        "- Ship types",
+      ].join("\n");
+      const created = await call("POST", "/api/exams/create", {
+        id: "test-cet",
+        shortName: "TEST-CET",
+        name: "Test Common Entrance Test",
+        authority: { name: "Test Board", url: "https://test.example.org" },
+        officialDomains: ["test.example.org"],
+        year: 2027,
+        outline,
+        pattern: {
+          durationMinutes: 90,
+          sections: [
+            { subject: "Physics", questionCount: 30, marksPerCorrect: 4, negativePerWrong: 1 },
+            {
+              subject: "Nautical Basics",
+              questionCount: 10,
+              marksPerCorrect: 4,
+              negativePerWrong: 1,
+            },
+          ],
+        },
+      });
+      expect(created.status).toBe(200);
+      expect(created.json).toMatchObject({
+        subjects: 2,
+        chapters: 3,
+        topics: 4,
+        patternAnnounced: true,
+      });
+      for (const file of [
+        "exam.yaml",
+        "sources.yaml",
+        "acquisition.yaml",
+        "syllabus/2027.yaml",
+        "patterns/2027.yaml",
+      ])
+        expect(fileExists(joinPath(dir, "test-cet", file))).toBe(true);
+
+      const again = await call("POST", "/api/exams/create", {
+        ...created.json,
+        id: "test-cet",
+        shortName: "T",
+        name: "Test again",
+        authority: { name: "T", url: "https://t.example.org" },
+        year: 2027,
+        outline,
+      });
+      expect(again.status).toBe(409);
+
+      const exam = (await call("GET", "/api/exams/test-cet")).json;
+      expect(
+        exam.patterns[0].sections.map((s: { questionCount: number }) => s.questionCount),
+      ).toEqual([30, 10]);
+
+      const me = (await call("GET", "/api/profile")).json.profile;
+      await call("PUT", "/api/profile", {
+        displayName: me.displayName,
+        examId: "test-cet",
+        targetYear: 2027,
+      });
+      const topics = (await call("GET", "/api/content/topics")).json.topics as { id: string }[];
+      expect(topics.map((t) => t.id).sort()).toEqual(
+        [
+          "test-cet-mechanics-laws-of-motion",
+          "test-cet-mechanics-work-and-energy",
+          "test-cet-optics-optics",
+          "test-cet-ship-types-ship-types",
+        ].sort(),
+      );
+      await call("PUT", "/api/profile", {
+        displayName: me.displayName,
+        examId: "imu-cet",
+        targetYear: me.targetYear,
+      });
+    } finally {
+      delete process.env.STUDYOS_CONTENT_DIR;
+    }
+  });
+
+  it("reads unit headings as chapters and the text under them as topics", () => {
+    const text = [
+      "MATHEMATICS UNIT 1: SETS, RELATIONS AND FUNCTIONS",
+      "Sets and their representation; Union, intersection and complement of sets and",
+      "their algebraic properties; Power set.",
+      "UNIT 2:",
+      "COMPLEX NUMBERS",
+      "Argand diagram; modulus and argument",
+      "PHYSICS",
+      "UNIT 1: UNITS AND MEASUREMENTS",
+      "Units of measurements, System of Units",
+    ].join("\n");
+    expect(outlineFromText(text)).toBe(
+      [
+        "Mathematics",
+        "- Sets, Relations And Functions: Sets and their representation; Union, intersection and complement of sets and their algebraic properties; Power set",
+        "- Complex Numbers: Argand diagram; modulus and argument",
+        "Physics",
+        "- Units And Measurements: Units of measurements, System of Units",
+      ].join("\n"),
+    );
+  });
+
+  it("turns syllabus text into an outline to edit", () => {
+    const text =
+      "SYLLABUS\n1. Physics:\n(a) Units and measurement\n(b) Kinematics.\nPage 3\nChemistry\n• Atomic structure\niv. Vectors\n";
+    const outline = outlineFromText(text);
+    expect(outline).toBe(
+      "Physics\n- Units and measurement\n- Kinematics\nChemistry\n- Atomic structure\n- Vectors",
+    );
+    expect(parseOutline(outline).map((s) => [s.name, s.chapters.length])).toEqual([
+      ["Physics", 2],
+      ["Chemistry", 2],
+    ]);
   });
 });
 

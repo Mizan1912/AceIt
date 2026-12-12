@@ -74,6 +74,20 @@ export const api = {
   today: () => req<TodayDto>("GET", "/api/today"),
   progress: () => req<ProgressDto>("GET", "/api/progress"),
   radar: () => req<RadarDto>("GET", "/api/radar"),
+  discoverExam: (name: string, site?: string) =>
+    req<DiscoverDto>("POST", "/api/exams/discover", { name, ...(site ? { site } : {}) }),
+  outlineFrom: (url: string) =>
+    req<{ outline: string; found: number; warnings: string[] }>("POST", "/api/exams/outline", {
+      url,
+    }),
+  createExam: (b: CreateExamBody) =>
+    req<{
+      id: string;
+      subjects: number;
+      chapters: number;
+      topics: number;
+      patternAnnounced: boolean;
+    }>("POST", "/api/exams/create", b),
   radarSeen: (ids: string[]) => req<{ ok: true }>("POST", "/api/radar/seen", { ids }),
   radarCheck: () => req<{ started: string }>("POST", "/api/content/run", { kind: "radar" }),
   startPracticeQuestions: (questionIds: string[], title: string) =>
@@ -416,4 +430,36 @@ export interface RadarDto {
     links: { text: string; url: string; kind: RadarKind }[];
     removed: number;
   }[];
+}
+
+// ---- Add an exam (mirror backend/src/modules/newexam.ts) ----
+export interface DiscoverDto {
+  suggested: {
+    id: string;
+    shortName: string;
+    name: string;
+    authority: { name: string; url: string };
+    officialDomains: string[];
+  };
+  documents: { text: string; url: string; kind: string }[];
+  notes: string[];
+}
+export interface CreateExamBody {
+  id: string;
+  shortName: string;
+  name: string;
+  authority: { name: string; url: string };
+  officialDomains: string[];
+  year: number;
+  outline: string;
+  outlineSource?: { title: string; url: string };
+  pattern?: {
+    durationMinutes: number;
+    sections: {
+      subject: string;
+      questionCount: number;
+      marksPerCorrect: number;
+      negativePerWrong: number;
+    }[];
+  };
 }

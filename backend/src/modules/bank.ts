@@ -8,9 +8,10 @@ import { eq, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { PROVENANCE_CLASSES } from "@studyos/shared";
 import type { Db } from "../db/client";
-import { acqQuestions, questions, topics } from "../db/schema";
+import { acqQuestions, questions } from "../db/schema";
 import { HttpError, notFound, parse } from "../lib/http";
 import { currentProfile } from "../lib/user";
+import { examTopics } from "../acquire/exam-topics";
 
 export const ORIGINS = ["official", "third_party", "yours", "studyos"] as const;
 
@@ -184,8 +185,9 @@ export function bankRoutes(app: FastifyInstance, db: Db) {
     if (b.answerKey && !q.options.some((o) => o.key === b.answerKey))
       throw new HttpError(400, "bad_answer", `${b.answerKey} is not one of the options.`);
     if (b.topicId) {
-      const [t] = await db.select({ id: topics.id }).from(topics).where(eq(topics.id, b.topicId));
-      if (!t) throw notFound("Topic");
+      // Only topics of this exam's syllabus (or its "Not sorted yet" buckets).
+      const mine = await examTopics(db, q.examId);
+      if (!mine.some((t) => t.id === b.topicId)) throw notFound("Topic");
     }
     // Choosing the answer yourself counts as checking it.
     const verification =

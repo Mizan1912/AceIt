@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Card, ErrorNote, Loading, PageTitle, btnPrimary } from "../components/ui";
 import { api } from "../lib/api";
@@ -79,6 +79,12 @@ export function SetupPage() {
                 </option>
               ))}
             </select>
+            <p className="mt-1 text-xs text-muted">
+              Not listed?{" "}
+              <Link to="/exams/new" className="text-brand underline">
+                Add an exam
+              </Link>
+            </p>
           </div>
           <div>
             <label htmlFor="year" className="block text-sm font-medium">

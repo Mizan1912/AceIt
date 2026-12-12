@@ -123,3 +123,64 @@ export const publisherFor = (p: AcquisitionProfile, url: string) => {
     return `${p.names.at(-1) ?? host}${host === "web.archive.org" ? " (archived copy)" : ""}`;
   return p.knownThirdParty.find((k) => domainMatches(host, k.domain))?.publisher ?? host;
 };
+
+/** A starting acquisition profile for a new exam; people check and edit it afterwards. */
+export function draftProfileFor(
+  examId: string,
+  name: string,
+  official: string[],
+): AcquisitionProfile {
+  return {
+    examId,
+    names: [name],
+    officialDomains: official,
+    seeds: official.map((d) => ({ url: `https://${d}/`, kind: "listing", monitor: true })),
+    searchQueries: [
+      "{exam} previous year question paper {year}",
+      "{exam} question paper {year} pdf",
+      "{exam} memory based questions {year}",
+      "{exam} answer key {year}",
+      "{exam} official notification {year}",
+      "{exam} syllabus pdf",
+      "{exam} sample paper pdf",
+      "{exam} {subject} questions",
+    ],
+    years: Array.from({ length: 8 }, (_, i) => new Date().getFullYear() - i),
+    relevanceKeywords: {
+      strong: [name.toLowerCase()],
+      medium: [
+        "question paper",
+        "previous year",
+        "pyq",
+        "answer key",
+        "sample paper",
+        "syllabus",
+        "notification",
+        "memory based",
+        "solved paper",
+      ],
+      weak: [],
+    },
+    excludeKeywords: [],
+    knownThirdParty: [],
+    blockedDomains: [
+      "facebook.com",
+      "instagram.com",
+      "twitter.com",
+      "x.com",
+      "t.me",
+      "telegram.me",
+      "whatsapp.com",
+      "wa.me",
+      "linkedin.com",
+      "accounts.google.com",
+      "forms.gle",
+      "youtube.com",
+      "amazon.in",
+      "amazon.com",
+      "quora.com",
+      "scribd.com",
+    ],
+    limits: { maxSources: 400, maxDepth: 2, perDomainDelayMs: 2500 },
+  };
+}

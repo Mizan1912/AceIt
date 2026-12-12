@@ -23,9 +23,11 @@ export function Layout() {
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [pathname]);
   const needsSetup = profile.data && (!profile.data.profile || !profile.data.profile.examId);
+  // Adding an exam is part of setting up, so it works before a profile exists.
+  const setupPath = pathname === "/setup" || pathname === "/exams/new";
 
   useEffect(() => {
-    if (needsSetup && pathname !== "/setup") void navigate({ to: "/setup" });
+    if (needsSetup && !setupPath) void navigate({ to: "/setup" });
   }, [needsSetup, pathname, navigate]);
 
   // A running test needs the whole screen: hide the navigation.
@@ -94,7 +96,7 @@ export function Layout() {
                 </p>
               </>
             )}
-            {profile.data && (needsSetup && pathname !== "/setup" ? null : <Outlet />)}
+            {profile.data && (needsSetup && !setupPath ? null : <Outlet />)}
           </>
         )}
       </main>
