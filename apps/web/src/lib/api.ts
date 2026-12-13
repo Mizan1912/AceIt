@@ -26,6 +26,8 @@ export class ApiError extends Error {
   }
 }
 
+export const APP_HEADER = { "x-studyos": "1" };
+
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   // A File/Blob goes as raw bytes; everything else as JSON.
@@ -33,10 +35,14 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   try {
     res = await fetch(path, {
       method,
+      // X-StudyOS marks requests from this app (the server refuses state changes without it).
       headers:
         body === undefined
-          ? undefined
-          : { "content-type": raw ? "application/octet-stream" : "application/json" },
+          ? APP_HEADER
+          : {
+              ...APP_HEADER,
+              "content-type": raw ? "application/octet-stream" : "application/json",
+            },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch {
@@ -48,6 +54,8 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   }
   const text = await res.text();
   const json = text ? JSON.parse(text) : null;
+  if (res.status === 401 && json?.error === "login_required")
+    window.dispatchEvent(new Event("studyos-login"));
   if (!res.ok)
     throw new ApiError(res.status, json?.error ?? "error", json?.message ?? res.statusText);
   return json as T;
@@ -241,7 +249,7 @@ export const api = {
   addCustomCharacter: async (name: string, file: Blob) => {
     const res = await fetch(`/api/characters?${new URLSearchParams({ name })}`, {
       method: "POST",
-      headers: { "content-type": "application/octet-stream" },
+      headers: { ...APP_HEADER, "content-type": "application/octet-stream" },
       body: file,
     });
     const json = await res.json();
@@ -253,6 +261,14 @@ export const api = {
     b: { name?: string; scale?: number; offsetX?: number; offsetY?: number },
   ) => req<CustomCharacterDto>("PATCH", `/api/characters/${id}`, b),
   deleteCustomCharacter: (id: string) => req<{ ok: true }>("DELETE", `/api/characters/${id}`),
+  authStatus: () =>
+    req<{ required: boolean; passwordSet: boolean; loggedIn: boolean }>("GET", "/api/auth/status"),
+  login: (password: string) => req<{ ok: true }>("POST", "/api/auth/login", { password }),
+  setupPassword: (setupToken: string, password: string) =>
+    req<{ ok: true }>("POST", "/api/auth/setup", { setupToken, password }),
+  logout: () => req<{ ok: true }>("POST", "/api/auth/logout"),
+  changePassword: (current: string, password: string) =>
+    req<{ ok: true }>("POST", "/api/auth/password", { current, password }),
   patternDiff: () => req<PatternDiffDto>("GET", "/api/pyq/pattern-diff"),
   pyqPaper: (id: string) => req<PyqPaperDetail>("GET", `/api/pyq/papers/${encodeURIComponent(id)}`),
   keyPreview: (id: string, text: string) =>
@@ -421,7 +437,7 @@ export const api = {
   uploadDoc: async (file: File, title: string) => {
     const res = await fetch(`/api/docs?${new URLSearchParams({ title, filename: file.name })}`, {
       method: "POST",
-      headers: { "content-type": "application/octet-stream" },
+      headers: { ...APP_HEADER, "content-type": "application/octet-stream" },
       body: file,
     });
     const json = await res.json();
@@ -431,7 +447,7 @@ export const api = {
   uploadFigure: async (acqId: string, file: Blob) => {
     const res = await fetch(`/api/pyq/questions/${acqId}/figure`, {
       method: "POST",
-      headers: { "content-type": "application/octet-stream" },
+      headers: { ...APP_HEADER, "content-type": "application/octet-stream" },
       body: file,
     });
     const json = await res.json();

@@ -14,7 +14,10 @@ describe("current affairs", () => {
   it("reads leaf items with their category and story", () => {
     const items = parsePortal(html);
     expect(items).toHaveLength(2);
-    expect(items[0]).toMatchObject({ category: "Disasters and accidents", story: "2026 Strait collision" });
+    expect(items[0]).toMatchObject({
+      category: "Disasters and accidents",
+      story: "2026 Strait collision",
+    });
     expect(items[0]!.text).not.toContain("[1]");
     expect(items[1]).toMatchObject({ category: "Sports", story: null });
   });

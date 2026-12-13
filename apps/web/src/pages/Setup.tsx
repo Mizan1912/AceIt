@@ -1,6 +1,7 @@
 import { BackupCard } from "../components/BackupCard";
 import { RemindersCard } from "../components/Reminders";
 import { AppearanceCard, CharactersCard } from "../components/AppearanceCard";
+import { AccountCard } from "../components/SignIn";
 import { AiProvidersCard } from "../components/AiProviders";
 import { AiUsageCard } from "../components/AiUsage";
 import { PrayerCard } from "../components/Prayer";
@@ -118,6 +119,7 @@ export function SetupPage() {
       {existing && <AiUsageCard />}
       {existing && <AppearanceCard />}
       {existing && <CharactersCard />}
+      {existing && <AccountCard />}
       {existing && <BackupCard />}
     </div>
   );

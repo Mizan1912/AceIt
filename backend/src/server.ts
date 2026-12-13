@@ -8,7 +8,9 @@ import { refreshCurrentAffairs } from "./modules/current-affairs";
 const { db } = createDb();
 const app = await buildApp(db, { logger: true });
 const port = Number(process.env.API_PORT ?? 3001);
-await app.listen({ port, host: "127.0.0.1" });
+// On this PC only the local web app talks to the API. In the server container
+// API_HOST=0.0.0.0, and only the HTTPS proxy in front of it is public.
+await app.listen({ port, host: process.env.API_HOST ?? "127.0.0.1" });
 
 // Exam Radar (PRD v1.1 U6): check official pages on a schedule while the app runs.
 // STUDYOS_RADAR_HOURS=0 turns it off. A crawl can also run on a schedule with STUDYOS_CRAWL_HOURS.

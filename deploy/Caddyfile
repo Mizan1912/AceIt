@@ -1,0 +1,19 @@
+# STUDYOS_DOMAIN comes from the server's .env (for example yourname.duckdns.org).
+{$STUDYOS_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=()"
+	}
+	handle /api/* {
+		reverse_proxy api:3001
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

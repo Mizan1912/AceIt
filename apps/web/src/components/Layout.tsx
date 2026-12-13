@@ -7,6 +7,7 @@ import { AiUsageBadge } from "./AiUsage";
 import { ErrorNote, Loading } from "./ui";
 import { SceneBackground, sceneFor } from "./Scene";
 import { battleOn } from "../lib/appearance";
+import { SignInGate } from "./SignIn";
 
 const NAV = [
   { to: "/", label: "Today" },
@@ -36,6 +37,14 @@ const linkClass =
 const activeClass = { className: "bg-blue-50 !text-brand font-medium" };
 
 export function Layout() {
+  return (
+    <SignInGate>
+      <AppShell />
+    </SignInGate>
+  );
+}
+
+function AppShell() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
   const navigate = useNavigate();
   const { pathname } = useLocation();

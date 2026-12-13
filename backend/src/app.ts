@@ -30,6 +30,7 @@ import { gameRoutes } from "./modules/game";
 import { customTopicRoutes } from "./modules/custom-topics";
 import { currentAffairsRoutes } from "./modules/current-affairs";
 import { characterRoutes } from "./modules/characters";
+import { authRoutes } from "./modules/auth";
 import { focusRoutes } from "./modules/focus";
 import { plannerRoutes } from "./modules/planner";
 import { backupRoutes } from "./modules/backup";
@@ -39,7 +40,11 @@ import { mistakeRoutes } from "./modules/mistakes";
 import { profileRoutes } from "./modules/profile";
 
 export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
-  const app = Fastify({ logger: opts.logger ?? false });
+  // Behind the HTTPS proxy in production (TRUST_PROXY=1): real client address and https.
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    trustProxy: process.env.TRUST_PROXY === "1",
+  });
   // Local-first: only the dev web app on this machine talks to the API.
   await app.register(cors, { origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/] });
 
@@ -58,6 +63,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   });
 
   app.get("/api/health", async () => ({ ok: true }));
+  // Must come first: it guards every other route when sign-in is required.
+  authRoutes(app, db);
   profileRoutes(app, db);
   examRoutes(app, db);
   attemptRoutes(app, db);
