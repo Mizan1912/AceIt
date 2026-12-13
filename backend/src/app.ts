@@ -22,6 +22,7 @@ import { classifyRoutes } from "./modules/classify";
 import { analyticsRoutes } from "./modules/analytics";
 import { paperRoutes } from "./modules/papers";
 import { examSummaryRoutes } from "./modules/exam-summary";
+import { unitRoutes } from "./modules/units";
 import { answerRoutes } from "./modules/answers";
 import { prayerRoutes } from "./modules/prayer";
 import { aiReviewRoutes } from "./modules/ai-review";
@@ -90,6 +91,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   analyticsRoutes(app, db);
   paperRoutes(app, db);
   examSummaryRoutes(app, db);
+  unitRoutes(app, db);
   answerRoutes(app, db);
   prayerRoutes(app, db);
   aiReviewRoutes(app, db);

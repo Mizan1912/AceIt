@@ -1134,3 +1134,14 @@ export const customBackgrounds = pgTable("custom_backgrounds", {
   dim: real("dim").notNull().default(0.25),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Your own chapter grouping for Exam intelligence (overrides units.yaml). */
+export const unitMaps = pgTable("unit_maps", {
+  examId: text("exam_id")
+    .primaryKey()
+    .references(() => exams.id),
+  units: jsonb("units")
+    .$type<Record<string, { id: string; name: string; chapters: string[]; also?: string[] }[]>>()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

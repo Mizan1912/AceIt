@@ -9,13 +9,16 @@
 import type { FastifyInstance } from "fastify";
 import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { acqQuestions, acqSources, examPapers, questions } from "../db/schema";
+import { acqQuestions, acqSources, examPapers, questions, subjects } from "../db/schema";
 import { notFound, parse } from "../lib/http";
 import type { Db } from "../db/client";
 import { requireProfile } from "../lib/user";
 import { analyticsFor } from "./analytics";
+import { unitsFor } from "./units";
 
 type Strength = "strong" | "okay" | "weak" | "not_practised";
+/** How much there is still to gain: the weaker you are, the more a mark is worth chasing. */
+const GAIN: Record<Strength, number> = { not_practised: 1, weak: 1, okay: 0.6, strong: 0.25 };
 
 export function strengthOf(attempted: number, correct: number): Strength {
   if (attempted < 5) return "not_practised";
@@ -174,14 +177,94 @@ export async function examSummary(db: Db, examId: string, userId: string | null)
         y.papers - x.papers ||
         x.chapter.localeCompare(y.chapter),
     );
-  const studyFirst = chapters
-    .filter((c) => c.pastQuestions > 0 && c.strength !== "strong")
+  // Subject first: how many questions the subject has in the paper and how
+  // strong you are in it; then its chapter groups by how often they were
+  // asked; then the chapters inside. A small subject whose few questions all
+  // sit in one chapter can no longer top the list.
+  const { units } = await unitsFor(db, p.examId);
+  const subjectNames = new Map(
+    (await db.select({ id: subjects.id, name: subjects.name }).from(subjects)).map((s) => [
+      s.id,
+      s.name,
+    ]),
+  );
+  type PatRow = { subject_id: string; n: number };
+  const pr = (await db.execute(sql`
+    select s->>'subjectId' as subject_id, sum((s->>'questionCount')::int)::int as n
+    from exam_pattern_versions pv, jsonb_array_elements(pv.sections) s
+    where pv.exam_id = ${p.examId} and pv.status = 'announced'
+      and pv.year = (select max(year) from exam_pattern_versions
+                     where exam_id = ${p.examId} and status = 'announced')
+    group by 1`)) as unknown as { rows: PatRow[] } | PatRow[];
+  const pattern = new Map((Array.isArray(pr) ? pr : pr.rows).map((r) => [r.subject_id, r.n]));
+  const paperTotal = [...pattern.values()].reduce((s, n) => s + n, 0);
+  const byId = new Map(chapters.map((c) => [c.chapterId, c]));
+  const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
+  const pick = (ids: string[]) => ids.map((id) => byId.get(id)).filter((c) => !!c);
+  const subjectRows = Object.entries(units)
+    .map(([subjectId, list]) => {
+      const groups = list
+        .map((u) => {
+          const chs = pick(u.chapters).sort(
+            (x, y) => y.pastQuestions - x.pastQuestions || y.papers - x.papers,
+          );
+          const att = sum(chs, (c) => c.attempted);
+          const cor = sum(chs, (c) => Math.round(((c.accuracy ?? 0) * c.attempted) / 100));
+          return {
+            unitId: u.id,
+            name: u.name,
+            also: u.also ?? [],
+            pastQuestions: sum(chs, (c) => c.pastQuestions),
+            /** The most papers any one of its chapters appeared in. */
+            papers: Math.max(0, ...chs.map((c) => c.papers)),
+            attempted: att,
+            accuracy: att ? Math.round((cor / att) * 100) : null,
+            strength: strengthOf(att, cor),
+            chapters: chs,
+          };
+        })
+        .sort(
+          (x, y) =>
+            y.pastQuestions - x.pastQuestions ||
+            GAIN[y.strength] - GAIN[x.strength] ||
+            x.name.localeCompare(y.name),
+        );
+      const att = sum(groups, (g) => g.attempted);
+      const cor = sum(groups, (g) => Math.round(((g.accuracy ?? 0) * g.attempted) / 100));
+      const strength = strengthOf(att, cor);
+      const inPaper = pattern.get(subjectId) ?? null;
+      return {
+        subjectId,
+        subject: (subjectNames.get(subjectId) ?? subjectId).replace(/ [(].*$/, ""),
+        /** Questions this subject has in one paper (latest announced pattern). */
+        inPaper,
+        share: inPaper && paperTotal ? Math.round((inPaper / paperTotal) * 100) : null,
+        pastQuestions: sum(groups, (g) => g.pastQuestions),
+        attempted: att,
+        accuracy: att ? Math.round((cor / att) * 100) : null,
+        strength,
+        /** Questions in the paper × how much you still have to gain there. */
+        priority: Math.round((inPaper ?? 0) * GAIN[strength] * 10) / 10,
+        units: groups.filter((g) => g.chapters.length > 0),
+      };
+    })
+    .filter((s) => s.units.length > 0)
     .sort(
       (x, y) =>
-        Number(x.strength === "okay") - Number(y.strength === "okay") ||
+        y.priority - x.priority ||
+        (y.inPaper ?? 0) - (x.inPaper ?? 0) ||
         y.pastQuestions - x.pastQuestions,
-    )
-    .slice(0, 5);
+    );
+  // Study first: walk the subjects in priority order and take the most-asked
+  // chapter you are not strong in from each, round after round.
+  const studyFirst: (typeof chapters)[number][] = [];
+  const queues = subjectRows.map((s) =>
+    s.units.flatMap((u) =>
+      u.chapters.filter((c) => c.pastQuestions > 0 && c.strength !== "strong"),
+    ),
+  );
+  for (let round = 0; studyFirst.length < 5 && queues.some((q) => q.length > round); round++)
+    for (const q of queues) if (q[round] && studyFirst.length < 5) studyFirst.push(q[round]!);
   return {
     basis: {
       declared: a.filters.view === "declared",
@@ -195,6 +278,7 @@ export async function examSummary(db: Db, examId: string, userId: string | null)
       questions: a.coverage.denominator,
     },
     chapters,
+    subjects: subjectRows,
     studyFirst,
     note: "Past papers show what was asked before. They never predict an exact question.",
   };

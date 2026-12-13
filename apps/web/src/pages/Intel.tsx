@@ -9,6 +9,8 @@ import {
   type IntelFilters,
   type IntelTopic,
   type SummaryChapter,
+  type SummarySubject,
+  type SummaryUnit,
   type Strength,
   type Share,
   type UploadedPaper,
@@ -865,10 +867,16 @@ const STRENGTH: Record<Strength, { text: string; cls: string }> = {
   not_practised: { text: "Not practised", cls: "bg-canvas text-muted border-line" },
 };
 
-function StrengthTag({ c }: { c: SummaryChapter }) {
+function StrengthTag({
+  c,
+}: {
+  c: { strength: Strength; accuracy: number | null; attempted: number };
+}) {
   const s = STRENGTH[c.strength];
   return (
-    <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${s.cls}`}>
+    <span
+      className={`pill inline-block whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[13px] font-semibold ${s.cls}`}
+    >
       {s.text}
       {c.accuracy !== null && c.attempted >= 5 ? ` · ${c.accuracy}%` : ""}
     </span>
@@ -891,9 +899,8 @@ function SimpleView() {
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorNote error={q.error} />;
   const s = q.data!;
-  const subjects = [...new Set(s.chapters.map((c) => c.subject))];
-  const rows = s.chapters.filter((c) => !subject || c.subject === subject);
-  const max = Math.max(1, ...s.chapters.map((c) => c.pastQuestions));
+  const subjects = s.subjects ?? [];
+  const current = subjects.find((x) => x.subjectId === subject) ?? subjects[0];
   const paperText = s.basis.papers
     .map((p) => `${p.year}${p.session ? ` ${p.session.replace("Session ", "S")}` : ""}`)
     .join(", ");
@@ -931,8 +938,9 @@ function SimpleView() {
       {s.studyFirst.length > 0 && (
         <Card className="mb-4">
           <h2 className="font-semibold">Study these first</h2>
-          <p className="mt-1 text-xs text-muted">
-            Asked often in past papers, and you are not strong in them yet.
+          <p className="mt-1 text-sm text-muted">
+            One chapter from each subject, the subject that carries most marks for you first. Each
+            is asked often in past papers and you are not strong in it yet.
           </p>
           <ol className="mt-3 divide-y divide-line">
             {s.studyFirst.map((c, i) => (
@@ -964,82 +972,169 @@ function SimpleView() {
           </ol>
         </Card>
       )}
+      <SubjectRanking
+        subjects={subjects}
+        current={current}
+        pick={setSubject}
+        papers={s.basis.papers.length}
+        practiseBtn={practiseBtn}
+      />
+    </>
+  );
+}
+
+/** Subjects ranked first, then the chapter groups inside the chosen one, then its chapters. */
+function SubjectRanking({
+  subjects,
+  current,
+  pick,
+  papers,
+  practiseBtn,
+}: {
+  subjects: SummarySubject[];
+  current: SummarySubject | undefined;
+  pick: (id: string) => void;
+  papers: number;
+  practiseBtn: (c: SummaryChapter) => React.ReactNode;
+}) {
+  if (!current) return null;
+  const max = Math.max(1, ...current.units.map((u) => u.pastQuestions));
+  return (
+    <>
       <Card className="mb-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Chapters by how often they were asked</h2>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Subject">
-            {[null, ...subjects].map((x) => (
-              <button
-                key={x ?? "all"}
-                aria-pressed={subject === x}
-                onClick={() => setSubject(x)}
-                className={`min-h-11 rounded-md border px-3 text-sm ${subject === x ? "border-brand bg-blue-50 text-brand" : "border-line"}`}
-              >
-                {x ?? "All"}
-              </button>
-            ))}
-          </div>
+        <h2 className="font-semibold">1. Subjects, most important first</h2>
+        <p className="mt-1 text-sm text-muted">
+          Ranked by how many questions each subject has in the paper and how strong you are in it.
+          Tap a subject to see its chapters.
+        </p>
+        <div
+          className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+          role="group"
+          aria-label="Subject"
+        >
+          {subjects.map((x, i) => (
+            <button
+              key={x.subjectId}
+              type="button"
+              aria-pressed={x.subjectId === current.subjectId}
+              onClick={() => pick(x.subjectId)}
+              className="subject-card"
+            >
+              <span className="subject-rank" aria-hidden>
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block font-semibold">{x.subject}</span>
+                <span className="block text-sm text-muted">
+                  {x.inPaper !== null
+                    ? `${x.inPaper} questions in the paper (${x.share}%)`
+                    : "Not in the paper pattern"}
+                </span>
+                <span className="block text-sm text-muted">
+                  {x.pastQuestions} asked in past papers
+                </span>
+              </span>
+              <StrengthTag c={x} />
+            </button>
+          ))}
         </div>
-        <div className="relative mt-3 overflow-x-auto">
-          <table className="w-full sm:min-w-[36rem] text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs text-muted">
-                <th className="py-2 pr-2 font-medium">Chapter</th>
-                <th className="px-2 font-medium">Past questions</th>
-                <th className="px-2 font-medium max-sm:hidden">In papers</th>
-                <th className="px-2 font-medium">Your strength</th>
-                <th className="px-2 text-right font-medium">
-                  <span className="sr-only">Practise</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((c) => (
-                <tr key={c.chapterId} className="border-b border-line last:border-0">
-                  <td className="py-2 pr-2">
-                    {c.pastQuestions > 0 ? (
-                      <Link
-                        to="/intel/chapter/$id"
-                        params={{ id: c.chapterId }}
-                        className="font-medium text-brand hover:underline"
-                      >
-                        {c.chapter} ›
-                      </Link>
-                    ) : (
-                      <div className="font-medium">{c.chapter}</div>
-                    )}
-                    <div className="text-xs text-muted">{c.subject}</div>
-                  </td>
-                  <td className="px-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-7 tabular-nums">{c.pastQuestions}</span>
-                      <span className="h-2 w-24 rounded bg-canvas max-sm:hidden">
-                        <span
-                          className="block h-2 rounded bg-brand"
-                          style={{ width: `${(c.pastQuestions / max) * 100}%` }}
-                        />
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-2 tabular-nums max-sm:hidden">
-                    {c.papers} of {s.basis.papers.length}
-                  </td>
-                  <td className="px-2">
-                    <StrengthTag c={c} />
-                  </td>
-                  <td className="px-2 py-2 text-right">{practiseBtn(c)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-2 text-xs text-muted">
-          Tap a chapter to read the past-paper questions it is counted from and practise them.
-          Strength comes from your practice answers in that chapter (at least 5 answered): Strong
-          75%+, Okay 50–74%, Weak below 50%.
+      </Card>
+      <Card className="mb-4">
+        <h2 className="font-semibold">
+          2. {current.subject}: chapters by how often they were asked
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          Chapters are grouped the way teachers name them (Calculus, Electrostatics…). Open one to
+          see the syllabus chapters inside and practise their past-paper questions.
+        </p>
+        <ol className="mt-3 space-y-2">
+          {current.units.map((u, i) => (
+            <UnitRow
+              key={u.unitId}
+              u={u}
+              rank={i + 1}
+              max={max}
+              papers={papers}
+              practiseBtn={practiseBtn}
+            />
+          ))}
+        </ol>
+        <p className="mt-3 text-sm text-muted">
+          Strength comes from your practice answers (at least 5 answered): Strong 75%+, Okay 50–74%,
+          Weak below 50%. Change the groups under More → Tools → Chapter groups.
         </p>
       </Card>
     </>
+  );
+}
+
+function UnitRow({
+  u,
+  rank,
+  max,
+  papers,
+  practiseBtn,
+}: {
+  u: SummaryUnit;
+  rank: number;
+  max: number;
+  papers: number;
+  practiseBtn: (c: SummaryChapter) => React.ReactNode;
+}) {
+  return (
+    <li>
+      <details className="unit-row" open={rank === 1}>
+        <summary>
+          <span className="subject-rank" aria-hidden>
+            {rank}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{u.name}</span>
+            <span className="block text-sm text-muted">
+              {u.pastQuestions} past questions · in up to {u.papers} of {papers} papers ·{" "}
+              {u.chapters.length} chapter{u.chapters.length === 1 ? "" : "s"}
+              {u.also.length > 0 && (
+                <span className="sr-only">. Also called {u.also.join(", ")}</span>
+              )}
+            </span>
+            <span className="mt-1 block h-2 w-full max-w-xs rounded bg-canvas" aria-hidden>
+              <span
+                className="block h-2 rounded bg-brand"
+                style={{ width: `${(u.pastQuestions / max) * 100}%` }}
+              />
+            </span>
+          </span>
+          <StrengthTag c={u} />
+        </summary>
+        <ul className="mt-2 divide-y divide-line border-t border-line">
+          {u.chapters.map((c) => (
+            <li
+              key={c.chapterId}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pl-10"
+            >
+              <div className="min-w-[10rem] flex-1">
+                {c.pastQuestions > 0 ? (
+                  <Link
+                    to="/intel/chapter/$id"
+                    params={{ id: c.chapterId }}
+                    className="font-medium text-brand hover:underline"
+                  >
+                    {c.chapter} ›
+                  </Link>
+                ) : (
+                  <span className="font-medium">{c.chapter}</span>
+                )}
+                <div className="text-sm text-muted">
+                  {c.pastQuestions} past questions, in {c.papers} of {papers} papers
+                </div>
+              </div>
+              <StrengthTag c={c} />
+              {practiseBtn(c)}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </li>
   );
 }
 

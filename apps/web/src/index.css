@@ -2281,3 +2281,90 @@ html[data-world="scout"] .disclosure > summary {
 html[data-world="scout"][data-theme="dark"] .disclosure > summary {
   border-color: #000;
 }
+
+/* ---- Exam intelligence: subject cards and chapter-group rows ---- */
+.subject-card {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  text-align: left;
+  transition:
+    border-color 150ms,
+    transform 120ms;
+}
+.subject-card:hover {
+  border-color: var(--color-brand);
+}
+.subject-card[aria-pressed="true"] {
+  border: 2px solid var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 10%, var(--color-surface));
+}
+.subject-rank {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--color-canvas);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.subject-card[aria-pressed="true"] .subject-rank {
+  background: var(--color-brand);
+  color: var(--color-surface);
+}
+.unit-row {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  background: var(--color-surface);
+}
+.unit-row > summary {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+.unit-row > summary::-webkit-details-marker {
+  display: none;
+}
+.unit-row > summary::after {
+  content: "▸";
+  color: var(--color-muted);
+  transition: transform 150ms;
+}
+.unit-row[open] > summary::after {
+  transform: rotate(90deg);
+}
+html[data-world="scout"] .subject-card,
+html[data-world="scout"] .unit-row {
+  border: 2px solid color-mix(in srgb, var(--ink) 55%, var(--color-line));
+  border-radius: 4px;
+}
+html[data-world="scout"][data-theme="dark"] .subject-card,
+html[data-world="scout"][data-theme="dark"] .unit-row {
+  border-color: #3d4239;
+}
+html[data-world="scout"] .subject-card[aria-pressed="true"] {
+  border-color: var(--glow);
+  box-shadow: 4px 4px 0 var(--panel-shadow);
+}
+html[data-world="scout"] .subject-rank {
+  border-radius: 3px;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 400;
+}
+html[data-world="scout"] .subject-card[aria-pressed="true"] .subject-rank {
+  background: var(--glow);
+  color: #1a140c;
+}

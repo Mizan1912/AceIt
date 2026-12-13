@@ -236,6 +236,11 @@ export const api = {
     }>("GET", "/api/xp"),
   insights: () => req<InsightsDto>("GET", "/api/insights"),
   examSummary: () => req<ExamSummary>("GET", "/api/intel/summary"),
+  units: () => req<UnitMapDto>("GET", "/api/intel/units"),
+  saveUnits: (
+    units: Record<string, { id: string; name: string; also?: string[]; chapters: string[] }[]>,
+  ) => req<{ ok: true }>("PUT", "/api/intel/units", { units }),
+  resetUnits: () => req<{ ok: true }>("DELETE", "/api/intel/units"),
   pyqPapers: () => req<PyqPapers>("GET", "/api/pyq/papers"),
   customTopics: () => req<{ topics: CustomTopicDto[] }>("GET", "/api/custom-topics"),
   addCustomTopic: (chapterId: string, name: string) =>
@@ -1163,8 +1168,43 @@ export interface ExamSummary {
     questions: number;
   };
   chapters: SummaryChapter[];
+  /** Subjects in priority order, each with its chapter groups and chapters. */
+  subjects: SummarySubject[];
   studyFirst: SummaryChapter[];
   note: string;
+}
+export interface SummaryUnit {
+  unitId: string;
+  name: string;
+  also: string[];
+  pastQuestions: number;
+  papers: number;
+  attempted: number;
+  accuracy: number | null;
+  strength: Strength;
+  chapters: SummaryChapter[];
+}
+export interface SummarySubject {
+  subjectId: string;
+  subject: string;
+  inPaper: number | null;
+  share: number | null;
+  pastQuestions: number;
+  attempted: number;
+  accuracy: number | null;
+  strength: Strength;
+  priority: number;
+  units: SummaryUnit[];
+}
+export interface UnitGroup {
+  id: string;
+  name: string;
+  also?: string[];
+  chapters: { id: string; name: string }[];
+}
+export interface UnitMapDto {
+  custom: boolean;
+  subjects: { subjectId: string; units: UnitGroup[] }[];
 }
 export interface ChapterPyqs {
   chapter: string;

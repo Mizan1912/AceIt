@@ -20,6 +20,7 @@ import { LibraryPage } from "./pages/Library";
 import { CardsPage } from "./pages/Cards";
 import { IntelPage } from "./pages/Intel";
 import { ChapterPyqsPage } from "./pages/ChapterPyqs";
+import { ChapterGroupsPage } from "./pages/ChapterGroups";
 import { PapersPage } from "./pages/Papers";
 import { AiCheckPage } from "./pages/AiCheck";
 import { SkillsPage } from "./pages/Skills";
@@ -55,6 +56,7 @@ export const paperRoute = createRoute({
 
 const routeTree = root.addChildren([
   r("/", HomePage),
+  r("/intel/groups", ChapterGroupsPage),
   r("/setup", SetupPage),
   r("/exam", ExamPage),
   r("/syllabus", SyllabusPage),

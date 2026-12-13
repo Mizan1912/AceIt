@@ -1,0 +1,103 @@
+# Chapter groups ("units") over the official syllabus chapters, so Exam
+# intelligence can say "Calculus" or "Electrostatics" the way students and
+# teachers do. The syllabus chapters (syllabus/2026.yaml) stay exactly as they
+# are; this file only groups them. Unit names follow common coaching usage
+# (a hint, not an official source). Every syllabus chapter must appear once.
+# Mizan can change the grouping in the app (Tools → Chapter groups); his
+# version is stored separately and this file stays as the default.
+version: 1
+examId: imu-cet
+updatedAt: 2026-12-13
+subjects:
+  physics:
+    - id: phy-u-electrostatics
+      name: Electrostatics
+      chapters: [phy-electric-charges-fields, phy-potential-capacitance]
+    - id: phy-u-current
+      name: Current electricity
+      chapters: [phy-current-electricity]
+    - id: phy-u-magnetism
+      name: Magnetism and EMI
+      also: [Magnetism, Electromagnetic induction, Alternating current]
+      chapters: [phy-moving-charges-magnetism, phy-magnetism-matter, phy-emi, phy-alternating-current]
+    - id: phy-u-optics
+      name: Optics and EM waves
+      also: [Optics]
+      chapters: [phy-ray-optics, phy-wave-optics, phy-em-waves]
+    - id: phy-u-modern
+      name: Modern physics
+      also: [Semiconductors]
+      chapters: [phy-dual-nature, phy-atoms, phy-nuclei, phy-semiconductors]
+  mathematics:
+    - id: math-u-calculus
+      name: Calculus
+      also: [Differential equations, Limits, Differentiation, Integration]
+      chapters:
+        - math-continuity
+        - math-applications-derivatives
+        - math-integrals
+        - math-applications-integrals
+        - math-differential-equations
+    - id: math-u-algebra
+      name: Matrices and determinants
+      also: [Algebra]
+      chapters: [math-matrices, math-determinants]
+    - id: math-u-functions
+      name: Functions and trigonometry
+      also: [Trigonometry, Relations]
+      chapters: [math-relations-functions, math-inverse-trig]
+    - id: math-u-vectors
+      name: Vectors and 3D geometry
+      chapters: [math-vectors, math-3d-geometry]
+    - id: math-u-probability
+      name: Probability
+      chapters: [math-probability]
+    - id: math-u-lpp
+      name: Linear programming
+      chapters: [math-linear-programming]
+  chemistry:
+    - id: chem-u-physical
+      name: Physical chemistry
+      also: [Electrochemistry, Kinetics, Solutions]
+      chapters: [chem-solutions, chem-electrochemistry, chem-kinetics, chem-surface-chemistry]
+    - id: chem-u-inorganic
+      name: Inorganic chemistry
+      also: [Coordination compounds, p-block, d-block]
+      chapters: [chem-p-block, chem-d-f-block, chem-coordination, chem-metallurgy]
+    - id: chem-u-organic
+      name: Organic chemistry
+      chapters:
+        - chem-haloalkanes
+        - chem-alcohols
+        - chem-carbonyls
+        - chem-nitrogen-organics
+        - chem-biomolecules
+        - chem-polymers
+        - chem-everyday-life
+  english:
+    - id: eng-u-grammar
+      name: Grammar and usage
+      chapters: [eng-grammar, eng-sentence-skills]
+    - id: eng-u-vocabulary
+      name: Vocabulary
+      also: [Idioms]
+      chapters: [eng-vocabulary, eng-idioms-phrasal]
+    - id: eng-u-reading
+      name: Reading comprehension
+      chapters: [eng-comprehension]
+  general-aptitude:
+    - id: apt-u-reasoning
+      name: Reasoning
+      chapters: [apt-logical-reasoning]
+    - id: apt-u-numerical
+      name: Numerical ability
+      also: [Quantitative aptitude, Data interpretation]
+      chapters: [apt-quantitative, apt-data-interpretation]
+  general-knowledge:
+    - id: gk-u-static
+      name: General knowledge
+      also: [Maritime GK]
+      chapters: [gk-static]
+    - id: gk-u-current
+      name: Current affairs
+      chapters: [gk-current-affairs]

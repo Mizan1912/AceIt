@@ -49,6 +49,7 @@ export const GROUPS: { title: string; items: Item[]; tools?: boolean }[] = [
     items: [
       { to: "/setup", label: "Setup", icon: "gear" },
       { to: "/history", label: "History", icon: "clock" },
+      { to: "/intel/groups", label: "Chapter groups", icon: "list" },
       { to: "/bank", label: "Question bank", icon: "box" },
       { to: "/content", label: "Content", icon: "box" },
       { to: "/offline", label: "Offline", icon: "cloud" },
