@@ -20,6 +20,7 @@ import { attemptRoute } from "../router";
 import { BattleResult, BattleStage, Reaction, type BattleEvent } from "../components/Battle";
 import { battleOn, effectLevel } from "../lib/appearance";
 import { play } from "../lib/sound";
+import { fx } from "../components/Effects";
 
 const BOSS_PREFIX = "Boss test: ";
 
@@ -68,6 +69,8 @@ function Runner({ a }: { a: AttemptDetailDto }) {
   const [confirming, setConfirming] = useState(false);
   const [section, setSection] = useState(a.sections[0]?.id);
   const shownAt = useRef(Date.now());
+  /** Right answers in a row, for the anime cut-ins at 3, 5, 10 and 15. */
+  const streak = useRef(0);
   const questions = a.questions;
   const q = questions[index]!;
   const deadline = useMemo(
@@ -146,6 +149,18 @@ function Runner({ a }: { a: AttemptDetailDto }) {
           setFeedback((f) => new Map(f).set(questionId, res.feedback!));
           setEvent((e) => ({ kind: res.feedback!.correct ? "hit" : "hurt", n: e.n + 1 }));
           play(res.feedback.correct ? "correct" : "wrong");
+          if (battleOn()) {
+            const boss = a.title.startsWith(BOSS_PREFIX);
+            streak.current = res.feedback.correct ? streak.current + 1 : 0;
+            if (res.feedback.correct && boss) fx({ type: "impact", strong: streak.current >= 3 });
+            if ([3, 5, 10, 15].includes(streak.current))
+              fx({
+                type: "cutin",
+                tone: boss ? "hit" : "win",
+                text: boss ? "Critical hit!" : `${streak.current} in a row!`,
+                sub: boss ? `${streak.current} right in a row` : "Keep the rhythm.",
+              });
+          }
         } else if (isMock && patch.selected) {
           setEvent((e) => ({ kind: "hit", n: e.n + 1 }));
           play("hit");
@@ -159,7 +174,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
         setSaveError(err.message);
       }
     },
-    [a.id, qc, isMock],
+    [a.id, a.title, qc, isMock],
   );
 
   const flushTime = useCallback(() => {

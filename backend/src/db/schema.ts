@@ -1112,3 +1112,25 @@ export const authSessions = pgTable("auth_sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   userAgent: text("user_agent"),
 });
+
+/**
+ * Your own backgrounds (Setup → My backgrounds): pictures or short looping
+ * videos shown behind the app. Files stay in storage/backgrounds.
+ */
+export const customBackgrounds = pgTable("custom_backgrounds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  file: text("file").notNull(),
+  /** "image" or "video". */
+  kind: text("kind").notNull(),
+  /** Where it shows: "all" or a scene id (garden, deck, arena, lair, stars, archive, harbor). */
+  scene: text("scene").notNull().default("all"),
+  /** Which part stays in view on narrow screens, 0 (top) to 100 (bottom). */
+  focusY: real("focus_y").notNull().default(50),
+  /** How much the picture is darkened under the cards, 0 to 0.8. */
+  dim: real("dim").notNull().default(0.25),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

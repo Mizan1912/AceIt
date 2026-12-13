@@ -31,6 +31,7 @@ import { customTopicRoutes } from "./modules/custom-topics";
 import { currentAffairsRoutes } from "./modules/current-affairs";
 import { characterRoutes } from "./modules/characters";
 import { authRoutes } from "./modules/auth";
+import { backgroundRoutes } from "./modules/backgrounds";
 import { focusRoutes } from "./modules/focus";
 import { plannerRoutes } from "./modules/planner";
 import { backupRoutes } from "./modules/backup";
@@ -96,6 +97,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   gameRoutes(app, db);
   customTopicRoutes(app, db);
   currentAffairsRoutes(app, db);
+  backgroundRoutes(app, db);
   characterRoutes(app, db);
   focusRoutes(app, db);
   plannerRoutes(app, db);

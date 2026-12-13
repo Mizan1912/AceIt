@@ -169,6 +169,13 @@
       "when": 1797151710895,
       "tag": "0023_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797154130861,
+      "tag": "0024_backgrounds",
+      "breakpoints": true
     }
   ]
 }

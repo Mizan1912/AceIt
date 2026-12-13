@@ -7,6 +7,7 @@ import { btnPrimary, btnSecondary } from "./ui";
 
 import type { Mood } from "./face";
 import { Avatar, useFighterName } from "./Avatar";
+import { fx } from "./Effects";
 import { Mira, OUTFITS, getOutfit, setOutfit, type OutfitId } from "./Mira";
 export { Mira, OUTFITS, getOutfit, setOutfit, type OutfitId };
 export type { Mood };
@@ -45,7 +46,15 @@ export function CompanionCard() {
   useEffect(() => {
     if (!xp.data) return;
     const seen = Number(localStorage.getItem(LEVEL_KEY) ?? "0");
-    if (seen && xp.data.level > seen) setLevelUp(xp.data.level);
+    if (seen && xp.data.level > seen) {
+      setLevelUp(xp.data.level);
+      fx({
+        type: "cutin",
+        tone: "level",
+        text: "Level up!",
+        sub: `You reached level ${xp.data.level}.`,
+      });
+    }
     localStorage.setItem(LEVEL_KEY, String(xp.data.level));
   }, [xp.data]);
   if (!xp.data || !today.data) return null;

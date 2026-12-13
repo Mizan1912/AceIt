@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { effectLevel, getWorld, type Intensity, type World } from "../lib/appearance";
 import { SCOUT_SCENES, ScoutDefs } from "./ScoutScenes";
+import { IllustratedBackdrop, useBackgroundFor } from "./Illustrated";
 
 /** Re-render when Setup changes the world, effects or plain mode. */
 export function useFx(): { level: Intensity; world: World } {
@@ -43,6 +44,7 @@ const PARTICLES = 12;
 export function SceneBackground({ scene, calm }: { scene: SceneId; calm?: boolean }) {
   const { level, world } = useFx();
   const set = world === "scout" ? SCOUT_SCENES : SCENES;
+  const picture = useBackgroundFor(scene, level !== "off");
   const moving = level === "full" && !calm;
   useEffect(() => {
     if (!moving || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -67,23 +69,27 @@ export function SceneBackground({ scene, calm }: { scene: SceneId; calm?: boolea
       className={`scene ${moving ? "scene-moving" : "scene-still"}`}
       data-scene={scene}
     >
-      <svg className="scene-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--sky1)" />
-            <stop offset="1" stopColor="var(--sky2)" />
-          </linearGradient>
-          <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-            <stop offset="0" stopColor="var(--glow)" stopOpacity="0.9" />
-            <stop offset="1" stopColor="var(--glow)" stopOpacity="0" />
-          </radialGradient>
-          {world === "scout" && <ScoutDefs />}
-        </defs>
-        <rect width="1600" height="900" fill="url(#sky)" />
-        <g className="layer layer-far">{set[scene].far}</g>
-        <g className="layer layer-mid">{set[scene].mid}</g>
-        <g className="layer layer-near">{set[scene].near}</g>
-      </svg>
+      {picture ? (
+        <IllustratedBackdrop bg={picture} moving={moving} />
+      ) : (
+        <svg className="scene-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="var(--sky1)" />
+              <stop offset="1" stopColor="var(--sky2)" />
+            </linearGradient>
+            <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stopColor="var(--glow)" stopOpacity="0.9" />
+              <stop offset="1" stopColor="var(--glow)" stopOpacity="0" />
+            </radialGradient>
+            {world === "scout" && <ScoutDefs />}
+          </defs>
+          <rect width="1600" height="900" fill="url(#sky)" />
+          <g className="layer layer-far">{set[scene].far}</g>
+          <g className="layer layer-mid">{set[scene].mid}</g>
+          <g className="layer layer-near">{set[scene].near}</g>
+        </svg>
+      )}
       {moving && (
         <div className="particles">
           {Array.from({ length: PARTICLES }, (_, i) => (

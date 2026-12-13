@@ -245,6 +245,22 @@ export const api = {
   deleteCustomTopic: (id: string) => req<{ ok: true }>("DELETE", `/api/custom-topics/${id}`),
   currentAffairs: () => req<CurrentAffairsDto>("GET", "/api/current-affairs"),
   refreshCurrentAffairs: () => req<{ started: true }>("POST", "/api/current-affairs/refresh", {}),
+  customBackgrounds: () => req<{ backgrounds: CustomBackgroundDto[] }>("GET", "/api/backgrounds"),
+  addCustomBackground: async (name: string, scene: string, file: Blob) => {
+    const res = await fetch(`/api/backgrounds?${new URLSearchParams({ name, scene })}`, {
+      method: "POST",
+      headers: { ...APP_HEADER, "content-type": "application/octet-stream" },
+      body: file,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message ?? "Upload failed");
+    return json as CustomBackgroundDto;
+  },
+  updateCustomBackground: (
+    id: string,
+    b: { name?: string; scene?: string; focusY?: number; dim?: number },
+  ) => req<CustomBackgroundDto>("PATCH", `/api/backgrounds/${id}`, b),
+  deleteCustomBackground: (id: string) => req<{ ok: true }>("DELETE", `/api/backgrounds/${id}`),
   customCharacters: () => req<{ characters: CustomCharacterDto[] }>("GET", "/api/characters"),
   addCustomCharacter: async (name: string, file: Blob) => {
     const res = await fetch(`/api/characters?${new URLSearchParams({ name })}`, {
@@ -1335,6 +1351,17 @@ export interface AchievementDto {
   goal: number;
   unlocks?: string;
 }
+export interface CustomBackgroundDto {
+  id: string;
+  name: string;
+  kind: "image" | "video";
+  scene: string;
+  focusY: number;
+  dim: number;
+  url: string;
+  createdAt: string;
+}
+
 export interface CustomCharacterDto {
   id: string;
   name: string;

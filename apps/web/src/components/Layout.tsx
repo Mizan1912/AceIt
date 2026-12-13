@@ -9,6 +9,7 @@ import { SceneBackground, sceneFor } from "./Scene";
 import { battleOn } from "../lib/appearance";
 import { SignInGate } from "./SignIn";
 import { PageTransition } from "./Transitions";
+import { FxLayer } from "./Effects";
 
 const NAV = [
   { to: "/", label: "Today" },
@@ -165,6 +166,7 @@ function AppShell() {
         </header>
       )}
       <PageTransition pathname={pathname} />
+      <FxLayer />
       <main
         key={pathname.startsWith("/attempt") ? "/attempt" : pathname}
         className={`page-enter mx-auto px-4 py-6 ${focus ? "max-w-6xl" : "max-w-5xl"}`}
