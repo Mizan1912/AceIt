@@ -315,6 +315,69 @@ subjects:
           - id: phy-pn-junction-rectifier
             name: p-n junction and rectifiers
             summary: Intrinsic and extrinsic semiconductors, junction diode, half and full wave rectifiers.
+      - id: phy11-units-measurement
+        name: Units and measurements (Class 11)
+        topics:
+          - id: phy11-units-dimensions
+            name: Units, dimensions and errors
+            summary: "SI units, dimensional formula and dimensional analysis, significant figures, least count and errors in measurement."
+      - id: phy11-kinematics
+        name: Kinematics (Class 11)
+        topics:
+          - id: phy11-motion-line
+            name: Motion in a straight line
+            summary: "Displacement, speed, velocity, uniform acceleration, equations of motion, free fall, velocity-time and position-time graphs."
+          - id: phy11-motion-plane
+            name: Motion in a plane and projectiles
+            summary: "Vectors in motion, relative velocity, projectile range and maximum height, time of flight, uniform circular motion and centripetal acceleration."
+      - id: phy11-laws-motion
+        name: Laws of motion (Class 11)
+        topics:
+          - id: phy11-newton-laws
+            name: Newton's laws and friction
+            summary: "Newton's laws of motion, inertia, momentum and impulse, conservation of momentum, friction coefficient, tension, pulley, banking of roads, recoil of gun."
+      - id: phy11-work-energy
+        name: Work, energy and power (Class 11)
+        topics:
+          - id: phy11-work-energy-power
+            name: Work, energy, power and collisions
+            summary: "Work done by a force, kinetic energy, potential energy, work-energy theorem, power in watt, elastic and inelastic collision, spring potential energy."
+      - id: phy11-rotation-gravitation
+        name: Rotational motion and gravitation (Class 11)
+        topics:
+          - id: phy11-rotation
+            name: Rotational motion
+            summary: "Centre of mass, torque, angular momentum, moment of inertia, rolling, angular velocity, radius of gyration."
+          - id: phy11-gravitation
+            name: Gravitation
+            summary: "Universal law of gravitation, acceleration due to gravity g, escape velocity, orbital velocity, satellite, Kepler's laws, gravitational potential."
+      - id: phy11-properties-matter
+        name: Properties of matter (Class 11)
+        topics:
+          - id: phy11-solids-fluids
+            name: Elasticity, fluids and surface tension
+            summary: "Stress, strain, Young's modulus, Hooke's law, pressure, Pascal's law, Bernoulli's principle, viscosity, terminal velocity, surface tension, capillary rise, buoyancy."
+      - id: phy11-thermo
+        name: Thermodynamics and kinetic theory (Class 11)
+        topics:
+          - id: phy11-heat
+            name: Heat and calorimetry
+            summary: "Thermal expansion, specific heat capacity, latent heat, conduction, convection, radiation, Stefan's law, Newton's law of cooling."
+          - id: phy11-thermodynamics
+            name: Thermodynamics
+            summary: "First and second law of thermodynamics, isothermal and adiabatic processes, heat engine efficiency, Carnot engine, refrigerator, internal energy."
+          - id: phy11-kinetic-theory
+            name: Kinetic theory of gases
+            summary: "Ideal gas equation, rms speed of molecules, degrees of freedom, mean free path, gas pressure."
+      - id: phy11-oscillations-waves
+        name: Oscillations and waves (Class 11)
+        topics:
+          - id: phy11-shm
+            name: Oscillations (SHM)
+            summary: "Simple harmonic motion, simple pendulum time period, spring oscillation, amplitude, phase."
+          - id: phy11-waves
+            name: Waves and sound
+            summary: "Transverse and longitudinal waves, speed of sound, wavelength, standing waves, resonance, organ pipe, string vibration, beats, Doppler effect."
   - id: chemistry
     name: Chemistry
     chapters:
@@ -462,6 +525,57 @@ subjects:
           - id: chem-drugs-detergents
             name: Drugs, food chemicals and detergents
             summary: Analgesics, antiseptics, preservatives, soaps vs detergents.
+      - id: chem11-basic-concepts
+        name: Some basic concepts of chemistry (Class 11)
+        topics:
+          - id: chem11-mole-concept
+            name: Mole concept and stoichiometry
+            summary: "Mole, Avogadro number, molar mass, empirical and molecular formula, molarity, limiting reagent, percentage composition."
+      - id: chem11-atomic-structure
+        name: Structure of atom (Class 11)
+        topics:
+          - id: chem11-atom
+            name: Atomic structure
+            summary: "Bohr model, quantum numbers, orbitals, electronic configuration, Aufbau principle, Pauli exclusion, Hund's rule, de Broglie, Heisenberg uncertainty."
+      - id: chem11-periodicity
+        name: Classification of elements and periodicity (Class 11)
+        topics:
+          - id: chem11-periodic-trends
+            name: Periodic table and trends
+            summary: "Periodic table, atomic radius, ionisation enthalpy, electron gain enthalpy, electronegativity, s-block alkali and alkaline earth metals."
+      - id: chem11-bonding
+        name: Chemical bonding and molecular structure (Class 11)
+        topics:
+          - id: chem11-bonds
+            name: Chemical bonding
+            summary: "Ionic bond, covalent bond, hybridisation sp sp2 sp3, VSEPR shape of molecules, bond angle, dipole moment, hydrogen bonding, molecular orbital theory, bond order."
+      - id: chem11-states-thermo
+        name: States of matter and thermodynamics (Class 11)
+        topics:
+          - id: chem11-gases
+            name: States of matter
+            summary: "Gas laws, Boyle, Charles, ideal gas equation, Dalton partial pressure, real gases, van der Waals."
+          - id: chem11-thermodynamics
+            name: Chemical thermodynamics
+            summary: "Enthalpy, entropy, Gibbs free energy, Hess's law, enthalpy of formation and combustion, spontaneity, exothermic and endothermic."
+      - id: chem11-equilibrium
+        name: Equilibrium and redox (Class 11)
+        topics:
+          - id: chem11-equilibrium-ionic
+            name: Chemical and ionic equilibrium
+            summary: "Equilibrium constant Kc Kp, Le Chatelier principle, pH, acids and bases, buffer solution, solubility product, hydrolysis of salts."
+          - id: chem11-redox
+            name: Redox reactions
+            summary: "Oxidation number, oxidising and reducing agents, balancing redox reactions."
+      - id: chem11-organic-basics
+        name: Organic chemistry basics and hydrocarbons (Class 11)
+        topics:
+          - id: chem11-goc
+            name: Basic principles of organic chemistry
+            summary: "IUPAC nomenclature, isomerism, inductive effect, resonance, carbocation, free radical, electrophile and nucleophile."
+          - id: chem11-hydrocarbons
+            name: Hydrocarbons
+            summary: "Alkanes, alkenes, alkynes, benzene and aromatic compounds, Markovnikov rule, ozonolysis, combustion of hydrocarbons."
   - id: mathematics
     name: Mathematics
     chapters:
@@ -597,6 +711,60 @@ subjects:
           - id: math-independent-events
             name: Multiplication rule and independent events
             summary: Independent events, total probability.
+      - id: math11-sets
+        name: Sets and relations (Class 11)
+        topics:
+          - id: math11-sets-venn
+            name: Sets
+            summary: "Sets, subsets, union, intersection, complement, Venn diagrams, power set, number of elements."
+      - id: math11-trigonometry
+        name: Trigonometry (Class 11)
+        topics:
+          - id: math11-trig-functions
+            name: Trigonometric functions and identities
+            summary: "Trigonometric ratios, sin cos tan identities, compound angles, radian measure, trigonometric equations, heights and distances, angle of elevation."
+      - id: math11-complex
+        name: Complex numbers and quadratic equations (Class 11)
+        topics:
+          - id: math11-complex-quadratic
+            name: Complex numbers and quadratics
+            summary: "Complex numbers, iota, modulus, argument, conjugate, roots of quadratic equation, discriminant, sum and product of roots."
+      - id: math11-pnc-binomial
+        name: Permutations, combinations and binomial theorem (Class 11)
+        topics:
+          - id: math11-pnc
+            name: Permutations and combinations
+            summary: "Factorial, arrangements, selections, nPr, nCr, counting principle."
+          - id: math11-binomial
+            name: Binomial theorem
+            summary: "Binomial expansion, general term, middle term, binomial coefficients."
+      - id: math11-sequences
+        name: Sequences and series (Class 11)
+        topics:
+          - id: math11-ap-gp
+            name: Sequences and series
+            summary: "Arithmetic progression, geometric progression, sum of n terms, AM GM, nth term, infinite GP."
+      - id: math11-coordinate
+        name: Straight lines and conic sections (Class 11)
+        topics:
+          - id: math11-lines
+            name: Straight lines
+            summary: "Slope, equation of a line, distance between points, distance of a point from a line, angle between lines, intercepts."
+          - id: math11-conics
+            name: Conic sections
+            summary: "Circle, parabola, ellipse, hyperbola, focus, directrix, eccentricity, latus rectum."
+      - id: math11-limits-derivatives
+        name: Limits and derivatives (Class 11)
+        topics:
+          - id: math11-limits
+            name: Limits and derivatives (basics)
+            summary: "Limits, standard limits, limit of a function as x tends to, first principle derivative."
+      - id: math11-stats
+        name: Statistics (Class 11)
+        topics:
+          - id: math11-statistics
+            name: Statistics
+            summary: "Mean, median, mode, variance, standard deviation, mean deviation."
   - id: general-knowledge
     name: General Knowledge (not in the official syllabus list)
     chapters:

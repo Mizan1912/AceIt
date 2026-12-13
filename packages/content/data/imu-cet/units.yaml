@@ -5,11 +5,23 @@
 # (a hint, not an official source). Every syllabus chapter must appear once.
 # Mizan can change the grouping in the app (Tools → Chapter groups); his
 # version is stored separately and this file stays as the default.
-version: 1
+version: 2
 examId: imu-cet
-updatedAt: 2026-12-13
+updatedAt: 2026-12-13 # v2: Class 11 units added
 subjects:
   physics:
+    - id: phy-u-mechanics
+      name: Mechanics
+      also: [Kinematics, Laws of motion, Work energy power, Gravitation, Rotational motion]
+      chapters: [phy11-units-measurement, phy11-kinematics, phy11-laws-motion, phy11-work-energy, phy11-rotation-gravitation, phy11-properties-matter]
+    - id: phy-u-thermo
+      name: Thermodynamics and kinetic theory
+      also: [Thermodynamics, Heat]
+      chapters: [phy11-thermo]
+    - id: phy-u-waves
+      name: Oscillations and waves
+      also: [Waves, Sound, SHM]
+      chapters: [phy11-oscillations-waves]
     - id: phy-u-electrostatics
       name: Electrostatics
       chapters: [phy-electric-charges-fields, phy-potential-capacitance]
@@ -29,6 +41,17 @@ subjects:
       also: [Semiconductors]
       chapters: [phy-dual-nature, phy-atoms, phy-nuclei, phy-semiconductors]
   mathematics:
+    - id: math-u-trigonometry
+      name: Trigonometry
+      chapters: [math11-trigonometry]
+    - id: math-u-algebra11
+      name: Algebra
+      also: [Complex numbers, Quadratic equations, Permutations and combinations, Binomial theorem, Sequences and series, Sets]
+      chapters: [math11-sets, math11-complex, math11-pnc-binomial, math11-sequences]
+    - id: math-u-coordinate
+      name: Coordinate geometry
+      also: [Straight lines, Conic sections, Circles]
+      chapters: [math11-coordinate]
     - id: math-u-calculus
       name: Calculus
       also: [Differential equations, Limits, Differentiation, Integration]
@@ -38,13 +61,14 @@ subjects:
         - math-integrals
         - math-applications-integrals
         - math-differential-equations
+        - math11-limits-derivatives
     - id: math-u-algebra
       name: Matrices and determinants
       also: [Algebra]
       chapters: [math-matrices, math-determinants]
     - id: math-u-functions
-      name: Functions and trigonometry
-      also: [Trigonometry, Relations]
+      name: Functions and inverse trigonometry
+      also: [Relations, Inverse trigonometric functions]
       chapters: [math-relations-functions, math-inverse-trig]
     - id: math-u-vectors
       name: Vectors and 3D geometry
@@ -52,14 +76,24 @@ subjects:
     - id: math-u-probability
       name: Probability
       chapters: [math-probability]
+    - id: math-u-statistics
+      name: Statistics
+      chapters: [math11-stats]
     - id: math-u-lpp
       name: Linear programming
       chapters: [math-linear-programming]
   chemistry:
+    - id: chem-u-basics
+      name: Basic concepts and atomic structure
+      also: [Mole concept, Atomic structure, Periodic table]
+      chapters: [chem11-basic-concepts, chem11-atomic-structure, chem11-periodicity]
+    - id: chem-u-bonding
+      name: Chemical bonding
+      chapters: [chem11-bonding]
     - id: chem-u-physical
       name: Physical chemistry
-      also: [Electrochemistry, Kinetics, Solutions]
-      chapters: [chem-solutions, chem-electrochemistry, chem-kinetics, chem-surface-chemistry]
+      also: [Electrochemistry, Kinetics, Solutions, Thermodynamics, Equilibrium]
+      chapters: [chem-solutions, chem-electrochemistry, chem-kinetics, chem-surface-chemistry, chem11-states-thermo, chem11-equilibrium]
     - id: chem-u-inorganic
       name: Inorganic chemistry
       also: [Coordination compounds, p-block, d-block]
@@ -67,6 +101,7 @@ subjects:
     - id: chem-u-organic
       name: Organic chemistry
       chapters:
+        - chem11-organic-basics
         - chem-haloalkanes
         - chem-alcohols
         - chem-carbonyls
