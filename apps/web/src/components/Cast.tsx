@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
 import { Mira } from "./Mira";
 import { Blush, Extras, Eyes, Mouth, type Mood } from "./face";
+import { GIANTS, SCOUT_CAST, giantArt, scoutArt, type GiantId, type ScoutId } from "./ScoutCast";
+import { getWorld } from "../lib/appearance";
 
 /**
  * StudyOS's original cast, drawn here in SVG (no outside artwork):
  * study partners you can pick in Setup, and cute bosses for boss tests and mocks.
  */
 export const CAST = {
+  ...SCOUT_CAST,
   mira: {
     name: "Mira",
     role: "Study buddy",
@@ -34,6 +37,7 @@ export type CastId = keyof typeof CAST;
 export const isCastId = (v: string): v is CastId => v in CAST;
 
 export const BOSSES = {
+  ...GIANTS,
   inko: { name: "Inko the Ink Kraken", line: "Blub! My ink will smudge your answers!" },
   fogmo: { name: "Fogmo the Fog Slime", line: "Poof! Can you see the answer through my fog?" },
   rustle: { name: "Rustle the Rust Crab", line: "Click-clack! These formulas are mine!" },
@@ -41,7 +45,10 @@ export const BOSSES = {
 export type BossId = keyof typeof BOSSES;
 /** The same chapter always meets the same boss. */
 export function bossFor(key: string): BossId {
-  const ids = Object.keys(BOSSES) as BossId[];
+  // Giants in the Scout world, the cute sea bosses elsewhere.
+  const ids = (
+    getWorld() === "scout" ? Object.keys(GIANTS) : ["inko", "fogmo", "rustle"]
+  ) as BossId[];
   let h = 0;
   for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return ids[h % ids.length]!;
@@ -255,6 +262,12 @@ export function Character({
       </span>
     );
   const label = `${CAST[id].name}, looking ${mood}`;
+  if (id in SCOUT_CAST)
+    return (
+      <Frame size={size} label={label} pose={pose} flip={flip}>
+        <g className="sc-figure">{scoutArt(id as ScoutId, mood)}</g>
+      </Frame>
+    );
   return (
     <Frame size={size} label={label} pose={pose} flip={flip}>
       {id === "hoshi" ? (
@@ -317,6 +330,12 @@ export function Boss({
         fill="none"
         strokeLinecap="round"
       />
+    );
+  if (id in GIANTS)
+    return (
+      <Frame size={size} label={`${BOSSES[id].name}, ${mood}`} pose={pose}>
+        <g className="sc-figure">{giantArt(id as GiantId, mood)}</g>
+      </Frame>
     );
   let body: ReactNode;
   if (id === "inko")

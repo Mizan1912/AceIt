@@ -48,7 +48,8 @@ export const getIntensity = (): Intensity => {
 };
 export const isPlain = () => localStorage.getItem(PLAIN_KEY) === "1";
 export const getStyle = (): Style => (getWorld() === "classic" ? "classic" : "anime");
-export const getCharacter = () => localStorage.getItem(CHAR_KEY) ?? "mira";
+export const getCharacter = () =>
+  localStorage.getItem(CHAR_KEY) ?? (getWorld() === "scout" ? "aya" : "mira");
 export const soundOn = () => localStorage.getItem(SOUND_KEY) === "1";
 /** Battle mode: the fight animation runs during mocks too (otherwise mocks stay still). */
 export const battleOn = () => localStorage.getItem(BATTLE_KEY) !== "0";
@@ -112,9 +113,15 @@ export function setBattle(on: boolean) {
  * Classic stays there); after that, the world picked in Setup is kept.
  */
 export function introduceScout() {
-  if (localStorage.getItem("studyos.scoutIntro")) return;
-  localStorage.setItem("studyos.scoutIntro", "1");
-  if (getWorld() !== "classic") localStorage.setItem(WORLD_KEY, "scout");
+  if (!localStorage.getItem("studyos.scoutIntro")) {
+    localStorage.setItem("studyos.scoutIntro", "1");
+    if (getWorld() !== "classic") localStorage.setItem(WORLD_KEY, "scout");
+  }
+  if (localStorage.getItem("studyos.scoutCast") || getWorld() !== "scout") return;
+  localStorage.setItem("studyos.scoutCast", "1");
+  // Mira was the old default partner; Aya leads the Scout world (changeable in Setup).
+  for (const k of [CHAR_KEY, "studyos.fighter"])
+    if ((localStorage.getItem(k) ?? "mira") === "mira") localStorage.setItem(k, "aya");
 }
 
 /** Follow the system setting live while the theme is "system". */

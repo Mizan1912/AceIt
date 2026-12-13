@@ -2,7 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, type CustomCharacterDto } from "../lib/api";
 import { getCharacter } from "../lib/appearance";
-import { Boss, CAST, Character, bossFor, isCastId, type BossMood, type Pose } from "./Cast";
+import {
+  BOSSES,
+  Boss,
+  CAST,
+  Character,
+  bossFor,
+  isCastId,
+  type BossId,
+  type BossMood,
+  type Pose,
+} from "./Cast";
 import type { Mood } from "./face";
 
 /**
@@ -119,7 +129,7 @@ export function BossAvatar({
     const c = custom.data?.characters.find((x) => `custom:${x.id}` === v);
     if (c) return <CustomPicture c={c} size={size} pose={pose} mood={mood} />;
   }
-  const id = v === "inko" || v === "fogmo" || v === "rustle" ? v : bossFor(chapterKey);
+  const id = v in BOSSES ? (v as BossId) : bossFor(chapterKey);
   return <Boss id={id} mood={mood} size={size} pose={pose} />;
 }
 

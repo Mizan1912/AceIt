@@ -992,3 +992,82 @@ html[data-world="scout"] .hp-boss {
     color-mix(in srgb, var(--accent2) 70%, #000) 8px 12px
   );
 }
+
+/* ---- Scout cast idle animation (ScoutCast.tsx): blink, breathe, cloak, hair. ---- */
+@keyframes sc-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  95.5% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes sc-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-1.2px) scaleY(1.012);
+  }
+}
+@keyframes sc-cloak {
+  0%,
+  100% {
+    transform: skewX(0);
+  }
+  50% {
+    transform: skewX(-2.5deg);
+  }
+}
+@keyframes sc-hair {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  40% {
+    transform: rotate(-2.2deg);
+  }
+  70% {
+    transform: rotate(1deg);
+  }
+}
+@keyframes sc-wing {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.86) translateY(4px);
+  }
+}
+html[data-fx="full"] .sc-figure {
+  animation: sc-breathe 3.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+html[data-fx="full"] .sc-blink {
+  animation: sc-blink 4.8s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+html[data-fx="full"] .sc-cloak {
+  animation: sc-cloak 4.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: top center;
+}
+html[data-fx="full"] .sc-hair {
+  animation: sc-hair 3.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 30% 100%;
+}
+html[data-fx="full"] .sc-wing {
+  animation: sc-wing 0.9s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+html[data-fx="full"] .sc-eye-glow {
+  animation: eye-glow 2.2s ease-in-out infinite;
+}
