@@ -9,6 +9,8 @@ import "@fontsource/bebas-neue/latin-400.css";
 import "./index.css";
 import { router } from "./router";
 import { applyTheme, introduceScout, watchSystemTheme } from "./lib/appearance";
+import { isApp, needsServerAddress } from "./lib/server";
+import { ServerSetupPage } from "./components/ServerSetup";
 
 introduceScout();
 applyTheme();
@@ -19,16 +21,30 @@ const queryClient = new QueryClient({
 });
 
 // Lets the app open with no connection and be installed on a phone.
-if ("serviceWorker" in navigator) {
+// (The Android app carries its own copy of the pages, so it needs no service worker.)
+if ("serviceWorker" in navigator && !isApp()) {
   window.addEventListener("load", () => {
     void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   });
 }
 
+if (isApp())
+  void import("./lib/native").then((n) =>
+    n.startNative({
+      back: () => router.history.back(),
+      go: (to) => void router.navigate({ to }),
+      path: () => router.state.location.pathname,
+    }),
+  );
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    {needsServerAddress() ? (
+      <ServerSetupPage />
+    ) : (
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    )}
   </StrictMode>,
 );

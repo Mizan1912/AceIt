@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PageTitle, btnPrimary, btnSecondary, QuestionText } from "../components/ui";
 import { api } from "../lib/api";
+import { apiUrl, sessionHeaders } from "../lib/server";
 
 /*
  * Offline practice. Questions (with answers) are downloaded into this device's
@@ -87,7 +88,9 @@ export function OfflinePage() {
     setBusy("download");
     setMessage(null);
     try {
-      const res = await fetch("/api/offline/pack?count=100");
+      const res = await fetch(apiUrl("/api/offline/pack?count=100"), {
+        headers: sessionHeaders(),
+      });
       if (!res.ok) throw new Error(`StudyOS answered ${res.status}`);
       const p = (await res.json()) as Pack;
       store(PACK_KEY, p);

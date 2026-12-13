@@ -1,0 +1,56 @@
+# The cloud worker: heavy jobs for the free cloud server (reading scanned
+# papers, collecting papers, checking official pages). Started by the server
+# when something is queued (workflow_dispatch) and twice a day on a schedule.
+# Free on GitHub. Logs here are PUBLIC: the worker prints only "[worker]" lines
+# (job kind and counts), and everything else it prints is dropped below.
+name: Cloud worker
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 1,13 * * *" # 06:47 and 18:47 India time
+
+concurrency:
+  group: cloud-worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      STUDYOS_FILES: db
+      STUDYOS_STORAGE_DIR: /tmp/storage
+      STUDYOS_CHROMIUM_PATH: /usr/bin/google-chrome
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+    steps:
+      - name: Check the database secret is set
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL secret is not set yet (see docs/HOSTING.md). Nothing to do."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - if: env.SKIP != '1'
+        uses: actions/checkout@v4
+      - if: env.SKIP != '1'
+        uses: pnpm/action-setup@v4
+      - if: env.SKIP != '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: env.SKIP != '1'
+        run: pnpm install --frozen-lockfile --filter ./backend...
+      - if: env.SKIP != '1'
+        name: Run queued jobs
+        working-directory: backend
+        run: |
+          set -o pipefail
+          pnpm -s worker ${{ github.event_name == 'schedule' && '--scheduled' || '' }} 2>&1 \
+            | { grep --line-buffered '^\[worker\]' || true; }

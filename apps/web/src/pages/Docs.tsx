@@ -86,7 +86,7 @@ export function DocsPage() {
     mutationFn: (f: File) => api.uploadDoc(f, f.name.replace(/\.[a-z0-9]+$/i, "")),
     onSuccess: async (d) => {
       await qc.invalidateQueries({ queryKey: ["docs"] });
-      setPicked(d.id);
+      if (d.id) setPicked(d.id);
       if (fileRef.current) fileRef.current.value = "";
     },
   });
@@ -176,9 +176,17 @@ export function DocsPage() {
           <p className="mt-1 text-xs text-muted">
             {upload.isPending
               ? "Reading the file (photos take a little longer)…"
-              : `PDF, Word, text or photo. A copy stays on this computer${docs.data?.storedIn ? ` (${docs.data.storedIn})` : ""}. Up to 40 MB.`}
+              : docs.data?.storedIn
+                ? `PDF, Word, text or photo. A copy stays on this computer (${docs.data.storedIn}). Up to 40 MB.`
+                : "PDF, Word, text or photo. A copy is kept with your data. Up to 40 MB."}
           </p>
           {upload.error && <ErrorNote error={upload.error} />}
+          {upload.data?.queued && (
+            <p className="mt-2 text-sm">
+              Saved. The cloud worker reads “{upload.data.title}” and adds it here in about 5
+              minutes.
+            </p>
+          )}
         </Card>
 
         <Card>

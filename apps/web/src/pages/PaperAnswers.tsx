@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { mediaUrl } from "../lib/server";
 import { useEffect, useState } from "react";
 import {
   Card,
@@ -196,7 +197,7 @@ function Figure({ q, onDone }: { q: PyqQuestion; onDone: () => void }) {
     >
       {figure && (
         <img
-          src={`/api/figures/${figure}`}
+          src={mediaUrl(`/api/figures/${figure}`)}
           alt={`Figure for question ${q.number ?? ""}`}
           className="mb-1 max-h-60 max-w-full rounded-md border border-line bg-white object-contain"
         />

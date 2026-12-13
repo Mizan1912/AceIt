@@ -5,7 +5,7 @@
  */
 import type { FastifyInstance } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { loadFile, removeFile, saveFile } from "../lib/files";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Db } from "../db/client";
@@ -36,13 +36,12 @@ export function characterRoutes(app: FastifyInstance, db: Db) {
     const body = req.body as Buffer;
     const ext = imageExt(body);
     if (!ext) throw new HttpError(400, "not_image", "Choose a PNG, JPEG or WebP picture.");
-    mkdirSync(CHARACTER_DIR, { recursive: true });
     const [row] = await db
       .insert(customCharacters)
       .values({ userId: p.id, name, file: "pending" })
       .returning();
     const file = `${row!.id}.${ext}`;
-    writeFileSync(join(CHARACTER_DIR, file), body);
+    await saveFile(db, join(CHARACTER_DIR, file), body);
     await db.update(customCharacters).set({ file }).where(eq(customCharacters.id, row!.id));
     return { ...row!, file, url: `/api/characters/${row!.id}/image` };
   });
@@ -78,7 +77,7 @@ export function characterRoutes(app: FastifyInstance, db: Db) {
       .where(and(eq(customCharacters.id, id), eq(customCharacters.userId, p.id)))
       .returning();
     if (!row) throw notFound("Character");
-    rmSync(join(CHARACTER_DIR, row.file), { force: true });
+    await removeFile(db, join(CHARACTER_DIR, row.file));
     return { ok: true };
   });
 
@@ -90,12 +89,8 @@ export function characterRoutes(app: FastifyInstance, db: Db) {
       .from(customCharacters)
       .where(and(eq(customCharacters.id, id), eq(customCharacters.userId, p.id)));
     if (!row) throw notFound("Character");
-    let body: Buffer;
-    try {
-      body = readFileSync(join(CHARACTER_DIR, row.file));
-    } catch {
-      throw notFound("Character picture");
-    }
+    const body = await loadFile(db, join(CHARACTER_DIR, row.file));
+    if (!body) throw notFound("Character picture");
     const ext = row.file.split(".").pop()!;
     return reply
       .header("content-type", ext === "jpg" ? "image/jpeg" : `image/${ext}`)

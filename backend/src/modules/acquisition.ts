@@ -18,6 +18,10 @@ import { approveCandidate, rejectCandidate, runAcquisition } from "../acquire/pi
 import { TopicMapper } from "../acquire/topics";
 import { loadProfile } from "../acquire/profile";
 import { runRadar } from "../acquire/radar";
+import { createHash } from "node:crypto";
+import { basename, join } from "node:path";
+import { saveFile, STORAGE_DIR } from "../lib/files";
+import { heavyOnWorker, queueJob, recentJobs } from "../lib/heavy";
 
 let running: { kind: string; startedAt: Date; log: string[] } | null = null;
 
@@ -95,6 +99,15 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
       sourceStates: Object.fromEntries(states.map((s) => [s.state, s.n])),
       newChanges: changes?.n ?? 0,
       runs,
+      cloudJobs: heavyOnWorker()
+        ? (await recentJobs(db, 8)).map((j) => ({
+            kind: j.kind,
+            state: j.state,
+            message: j.message,
+            createdAt: j.createdAt,
+            title: typeof j.payload.title === "string" ? j.payload.title : null,
+          }))
+        : [],
       coverage: await coverage(db, examId),
     };
   });
@@ -122,6 +135,31 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
       throw new HttpError(400, "empty", "The file is empty.");
     try {
       const examId = await examIdOf(db);
+      if (heavyOnWorker()) {
+        // Small cloud server: keep the file and let the cloud worker read it.
+        const name = basename(q.filename).replace(/[^\w.\- ()]+/g, "_");
+        const hash = createHash("sha256").update(body).digest("hex");
+        const path = join(STORAGE_DIR, "uploads", examId, `${hash.slice(0, 16)}-${name}`);
+        await saveFile(db, path, body);
+        const job = await queueJob(db, "import-file", examId, {
+          path,
+          filename: q.filename,
+          title: q.title,
+          year: q.year,
+          session: q.session?.trim() || null,
+        });
+        return {
+          title: q.title?.trim() || name.replace(/\.[^.]+$/, ""),
+          found: 0,
+          added: 0,
+          duplicates: 0,
+          toReview: 0,
+          queued: true,
+          note: job.started
+            ? "Saved. The cloud worker is reading it now; its questions appear here in about 5 minutes."
+            : "Saved. The cloud worker reads it on its next run (within a few hours).",
+        };
+      }
       const r = await importFile(db, examId, {
         body,
         filename: q.filename,
@@ -162,6 +200,13 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
       }),
       req.body,
     );
+    if (heavyOnWorker()) {
+      const q = await queueJob(db, b.kind, await examIdOf(db), {
+        fetches: b.fetches,
+        queries: b.queries,
+      });
+      return { started: b.kind, queued: true, workerStarted: q.started };
+    }
     const job = startJob(db, await examIdOf(db), b.kind, b);
     return { started: job.kind };
   });

@@ -1,0 +1,35 @@
+# AceIt on a free cloud web service (Render free: 512 MB, disk wiped on restart).
+# One container: the API also serves the built web app (STUDYOS_WEB_DIR).
+# Files live in the database (STUDYOS_FILES=db); heavy jobs go to the cloud
+# worker on GitHub Actions (STUDYOS_HEAVY=worker). See docs/HOSTING.md.
+FROM node:24-bookworm-slim AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1
+RUN corepack enable
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY apps/web/package.json apps/web/
+COPY backend/package.json backend/
+COPY packages/content/package.json packages/content/
+COPY packages/scoring/package.json packages/scoring/
+COPY packages/shared/package.json packages/shared/
+RUN pnpm install --frozen-lockfile
+
+FROM deps AS web
+COPY packages packages
+COPY apps/web apps/web
+RUN pnpm --filter ./apps/web build
+
+FROM deps AS app
+COPY packages packages
+COPY backend backend
+COPY --from=web /app/apps/web/dist /app/apps/web/dist
+ENV NODE_ENV=production API_HOST=0.0.0.0 TRUST_PROXY=1 \
+    STUDYOS_AUTH=required STUDYOS_FILES=db STUDYOS_HEAVY=worker \
+    STUDYOS_WEB_DIR=/app/apps/web/dist STUDYOS_STORAGE_DIR=/tmp/storage \
+    NODE_OPTIONS=--max-old-space-size=300
+WORKDIR /app/backend
+# Render tells the app which port to use in $PORT.
+# One node process (no pnpm/tsx launcher processes): saves ~140 MB of the 512 MB.
+CMD ["sh", "-c", "pnpm -s db:migrate && pnpm -s db:seed && API_PORT=${PORT:-3001} exec node --import tsx src/server.ts"]

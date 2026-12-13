@@ -4,7 +4,7 @@
  * Uploaded files are labelled "user submitted"; a link keeps the label its
  * site earns (official or third party), so provenance stays honest.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { saveFile } from "../lib/files";
 import { basename, extname, join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client";
@@ -75,10 +75,8 @@ export async function importFile(
   const name = basename(file.filename).replace(/[^\w.\- ()]+/g, "_");
   const title = file.title?.trim() || name.replace(/\.[^.]+$/, "");
   const hash = sha256(file.body);
-  const dir = join(STORAGE_DIR, "uploads", examId);
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, `${hash.slice(0, 16)}-${name}`);
-  writeFileSync(path, file.body);
+  const path = join(STORAGE_DIR, "uploads", examId, `${hash.slice(0, 16)}-${name}`);
+  await saveFile(db, path, file.body);
 
   const p = new Pipeline(db, { examId, autoApprove: true });
   await p.init();

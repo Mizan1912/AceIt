@@ -2368,3 +2368,21 @@ html[data-world="scout"] .subject-card[aria-pressed="true"] .subject-rank {
   background: var(--glow);
   color: #1a140c;
 }
+
+/* Android app: the server cannot be reached. */
+.server-down {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--color-surface);
+  border-bottom: 2px solid var(--color-bad, #c2410c);
+  color: var(--color-ink, inherit);
+  font-size: 0.9rem;
+  font-weight: 600;
+}

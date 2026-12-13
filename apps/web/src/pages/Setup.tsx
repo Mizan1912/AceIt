@@ -11,6 +11,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Card, ErrorNote, Loading, PageTitle, btnPrimary } from "../components/ui";
 import { api } from "../lib/api";
+import { ServerAddressCard } from "../components/ServerSetup";
 
 export function SetupPage() {
   const qc = useQueryClient();
@@ -123,6 +124,7 @@ export function SetupPage() {
       {existing && <BackgroundsCard />}
       {existing && <AccountCard />}
       {existing && <BackupCard />}
+      <ServerAddressCard />
     </div>
   );
 }

@@ -17,7 +17,7 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { extname, join } from "node:path";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { loadFile, removeFile, saveFile } from "../lib/files";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { acqQuestions, acqSources, examPapers, questions, type AnswerOrigin } from "../db/schema";
@@ -385,10 +385,9 @@ export function answerRoutes(app: FastifyInstance, db: Db) {
       throw new HttpError(400, "not_image", "Send a PNG, JPEG or WebP picture of the figure.");
     const [q] = await db.select().from(acqQuestions).where(eq(acqQuestions.id, acqId));
     if (!q) throw notFound("Question");
-    mkdirSync(FIGURE_DIR, { recursive: true });
-    if (q.figure) rmSync(join(FIGURE_DIR, q.figure), { force: true });
+    if (q.figure) await removeFile(db, join(FIGURE_DIR, q.figure));
     const name = `${acqId}-${Date.now().toString(36)}.${ext}`;
-    writeFileSync(join(FIGURE_DIR, name), body);
+    await saveFile(db, join(FIGURE_DIR, name), body);
     // The figure was the missing part, so its "depends on a figure" warning goes.
     const warnings = q.parseWarnings.filter((w) => !/figure/i.test(w));
     await db
@@ -405,7 +404,7 @@ export function answerRoutes(app: FastifyInstance, db: Db) {
     const { acqId } = parse(z.object({ acqId: z.uuid() }), req.params);
     const [q] = await db.select().from(acqQuestions).where(eq(acqQuestions.id, acqId));
     if (!q) throw notFound("Question");
-    if (q.figure) rmSync(join(FIGURE_DIR, q.figure), { force: true });
+    if (q.figure) await removeFile(db, join(FIGURE_DIR, q.figure));
     await db.update(acqQuestions).set({ figure: null }).where(eq(acqQuestions.id, acqId));
     if (q.questionId)
       await db.update(questions).set({ figure: null }).where(eq(questions.id, q.questionId));
@@ -417,12 +416,8 @@ export function answerRoutes(app: FastifyInstance, db: Db) {
       z.object({ name: z.string().regex(/^[\w-]+\.(png|jpg|webp)$/) }),
       req.params,
     );
-    let body: Buffer;
-    try {
-      body = readFileSync(join(FIGURE_DIR, name));
-    } catch {
-      throw notFound("Figure");
-    }
+    const body = await loadFile(db, join(FIGURE_DIR, name));
+    if (!body) throw notFound("Figure");
     const ext = name.split(".").pop()!;
     return reply
       .header("content-type", ext === "jpg" ? "image/jpeg" : `image/${ext}`)

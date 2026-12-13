@@ -15,6 +15,7 @@ import type {
   Confidence,
   ProvenanceClass,
 } from "@studyos/shared";
+import { apiUrl, isApp, mediaUrl, serverAddress, sessionHeaders, setAppToken } from "./server";
 
 export class ApiError extends Error {
   constructor(
@@ -27,29 +28,34 @@ export class ApiError extends Error {
 }
 
 export const APP_HEADER = { "x-studyos": "1" };
+/** X-StudyOS plus, in the Android app, its session token. */
+const headers = (extra: Record<string, string> = {}) => ({
+  ...APP_HEADER,
+  ...sessionHeaders(),
+  ...extra,
+});
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   // A File/Blob goes as raw bytes; everything else as JSON.
   const raw = body instanceof Blob;
   try {
-    res = await fetch(path, {
+    res = await fetch(apiUrl(path), {
       method,
       // X-StudyOS marks requests from this app (the server refuses state changes without it).
       headers:
         body === undefined
-          ? APP_HEADER
-          : {
-              ...APP_HEADER,
-              "content-type": raw ? "application/octet-stream" : "application/json",
-            },
+          ? headers()
+          : headers({ "content-type": raw ? "application/octet-stream" : "application/json" }),
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(
       0,
       "offline",
-      "Can't reach the StudyOS server. Check that it is running (pnpm dev).",
+      isApp()
+        ? "Can't reach your AceIt server. Check your internet, or the server address in Setup."
+        : "Can't reach the StudyOS server. Check that it is running (pnpm dev).",
     );
   }
   const text = await res.text();
@@ -250,13 +256,19 @@ export const api = {
   deleteCustomTopic: (id: string) => req<{ ok: true }>("DELETE", `/api/custom-topics/${id}`),
   currentAffairs: () => req<CurrentAffairsDto>("GET", "/api/current-affairs"),
   refreshCurrentAffairs: () => req<{ started: true }>("POST", "/api/current-affairs/refresh", {}),
-  customBackgrounds: () => req<{ backgrounds: CustomBackgroundDto[] }>("GET", "/api/backgrounds"),
+  customBackgrounds: async () => {
+    const r = await req<{ backgrounds: CustomBackgroundDto[] }>("GET", "/api/backgrounds");
+    return { backgrounds: r.backgrounds.map((b) => ({ ...b, url: mediaUrl(b.url) })) };
+  },
   addCustomBackground: async (name: string, scene: string, file: Blob) => {
-    const res = await fetch(`/api/backgrounds?${new URLSearchParams({ name, scene })}`, {
-      method: "POST",
-      headers: { ...APP_HEADER, "content-type": "application/octet-stream" },
-      body: file,
-    });
+    const res = await fetch(
+      `${serverAddress()}/api/backgrounds?${new URLSearchParams({ name, scene })}`,
+      {
+        method: "POST",
+        headers: headers({ "content-type": "application/octet-stream" }),
+        body: file,
+      },
+    );
     const json = await res.json();
     if (!res.ok) throw new Error(json.message ?? "Upload failed");
     return json as CustomBackgroundDto;
@@ -266,11 +278,14 @@ export const api = {
     b: { name?: string; scene?: string; focusY?: number; dim?: number },
   ) => req<CustomBackgroundDto>("PATCH", `/api/backgrounds/${id}`, b),
   deleteCustomBackground: (id: string) => req<{ ok: true }>("DELETE", `/api/backgrounds/${id}`),
-  customCharacters: () => req<{ characters: CustomCharacterDto[] }>("GET", "/api/characters"),
+  customCharacters: async () => {
+    const r = await req<{ characters: CustomCharacterDto[] }>("GET", "/api/characters");
+    return { characters: r.characters.map((c) => ({ ...c, url: mediaUrl(c.url) })) };
+  },
   addCustomCharacter: async (name: string, file: Blob) => {
-    const res = await fetch(`/api/characters?${new URLSearchParams({ name })}`, {
+    const res = await fetch(`${serverAddress()}/api/characters?${new URLSearchParams({ name })}`, {
       method: "POST",
-      headers: { ...APP_HEADER, "content-type": "application/octet-stream" },
+      headers: headers({ "content-type": "application/octet-stream" }),
       body: file,
     });
     const json = await res.json();
@@ -284,12 +299,32 @@ export const api = {
   deleteCustomCharacter: (id: string) => req<{ ok: true }>("DELETE", `/api/characters/${id}`),
   authStatus: () =>
     req<{ required: boolean; passwordSet: boolean; loggedIn: boolean }>("GET", "/api/auth/status"),
-  login: (password: string) => req<{ ok: true }>("POST", "/api/auth/login", { password }),
-  setupPassword: (setupToken: string, password: string) =>
-    req<{ ok: true }>("POST", "/api/auth/setup", { setupToken, password }),
-  logout: () => req<{ ok: true }>("POST", "/api/auth/logout"),
-  changePassword: (current: string, password: string) =>
-    req<{ ok: true }>("POST", "/api/auth/password", { current, password }),
+  login: async (password: string) => {
+    const r = await req<{ ok: true; token?: string }>("POST", "/api/auth/login", { password });
+    if (r.token) setAppToken(r.token);
+    return r;
+  },
+  setupPassword: async (setupToken: string, password: string) => {
+    const r = await req<{ ok: true; token?: string }>("POST", "/api/auth/setup", {
+      setupToken,
+      password,
+    });
+    if (r.token) setAppToken(r.token);
+    return r;
+  },
+  logout: async () => {
+    const r = await req<{ ok: true }>("POST", "/api/auth/logout");
+    setAppToken(null);
+    return r;
+  },
+  changePassword: async (current: string, password: string) => {
+    const r = await req<{ ok: true; token?: string }>("POST", "/api/auth/password", {
+      current,
+      password,
+    });
+    if (r.token) setAppToken(r.token);
+    return r;
+  },
   patternDiff: () => req<PatternDiffDto>("GET", "/api/pyq/pattern-diff"),
   pyqPaper: (id: string) => req<PyqPaperDetail>("GET", `/api/pyq/papers/${encodeURIComponent(id)}`),
   keyPreview: (id: string, text: string) =>
@@ -456,19 +491,29 @@ export const api = {
   tagDoc: (id: string, b: { tags?: string[]; topicIds?: string[] }) =>
     req<{ ok: true }>("PATCH", `/api/docs/${id}`, b),
   uploadDoc: async (file: File, title: string) => {
-    const res = await fetch(`/api/docs?${new URLSearchParams({ title, filename: file.name })}`, {
-      method: "POST",
-      headers: { ...APP_HEADER, "content-type": "application/octet-stream" },
-      body: file,
-    });
+    const res = await fetch(
+      `${serverAddress()}/api/docs?${new URLSearchParams({ title, filename: file.name })}`,
+      {
+        method: "POST",
+        headers: headers({ "content-type": "application/octet-stream" }),
+        body: file,
+      },
+    );
     const json = await res.json();
     if (!res.ok) throw new Error(json.message ?? "Upload failed");
-    return json as { id: string; title: string; pageCount: number; warnings: string[] };
+    return json as {
+      id: string | null;
+      title: string;
+      pageCount: number;
+      warnings: string[];
+      /** Saved; the cloud worker reads it in a few minutes. */
+      queued?: boolean;
+    };
   },
   uploadFigure: async (acqId: string, file: Blob) => {
-    const res = await fetch(`/api/pyq/questions/${acqId}/figure`, {
+    const res = await fetch(`${serverAddress()}/api/pyq/questions/${acqId}/figure`, {
       method: "POST",
-      headers: { ...APP_HEADER, "content-type": "application/octet-stream" },
+      headers: headers({ "content-type": "application/octet-stream" }),
       body: file,
     });
     const json = await res.json();
@@ -693,6 +738,8 @@ export interface Candidate {
 }
 
 export interface ImportResult {
+  /** Saved; the cloud worker reads it in a few minutes (small cloud server). */
+  queued?: boolean;
   title: string;
   sourceId?: string;
   declared?: { paperId: string };

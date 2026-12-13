@@ -4,7 +4,16 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/drizzle/**", "**/routeTree.gen.ts"] },
+  {
+    ignores: [
+      "**/dist/**",
+      "**/node_modules/**",
+      "**/drizzle/**",
+      "**/routeTree.gen.ts",
+      // Capacitor copies the built web app here; generated, not source.
+      "apps/web/android/**",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -21,4 +30,7 @@ export default tseslint.config(
       "react-hooks/exhaustive-deps": "warn",
     },
   },
+  // Small Node helper scripts use require().
+  { files: ["scripts/**/*.{js,cjs}"], rules: { "@typescript-eslint/no-require-imports": "off" } },
 );
+

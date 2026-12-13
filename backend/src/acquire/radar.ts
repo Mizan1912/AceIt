@@ -6,7 +6,7 @@
  * does. A change creates an acq_changes record (history is never
  * overwritten) and queues new document links for the acquisition pipeline.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { loadFile, saveFile } from "../lib/files";
 import { join } from "node:path";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "../db/client";
@@ -84,12 +84,11 @@ export async function runRadar(
     const ex = await extract(res.body, res.contentType, res.finalUrl, { ocr: false });
     const fp = pageFingerprint(ex.pages.join("\n"), ex.links);
     const hash = sha256(JSON.stringify(fp));
-    const dir = join(STORAGE_DIR, "radar", examId);
-    mkdirSync(dir, { recursive: true });
-    const snapPath = join(dir, `${hash.slice(0, 40)}.json`);
-    writeFileSync(
+    const snapPath = join(STORAGE_DIR, "radar", examId, `${hash.slice(0, 40)}.json`);
+    await saveFile(
+      db,
       snapPath,
-      JSON.stringify({ url: s.canonicalUrl, checkedAt: now, ...fp }, null, 1),
+      Buffer.from(JSON.stringify({ url: s.canonicalUrl, checkedAt: now, ...fp }, null, 1)),
     );
 
     const [last] = await db
@@ -106,9 +105,8 @@ export async function runRadar(
         .where(eq(acqSources.id, s.id));
       continue;
     }
-    const prev: Fingerprint | null = last
-      ? JSON.parse(readFileSync(last.newSnapshot, "utf8"))
-      : null;
+    const prevBody = last ? await loadFile(db, last.newSnapshot) : null;
+    const prev: Fingerprint | null = prevBody ? JSON.parse(prevBody.toString("utf8")) : null;
     const d = diffFingerprints(prev, fp);
     const first = !last;
     const summary = first

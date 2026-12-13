@@ -1,6 +1,7 @@
 import cors from "@fastify/cors";
 import Fastify from "fastify";
 import type { Db } from "./db/client";
+import { serveWebApp } from "./lib/web-static";
 import { HttpError } from "./lib/http";
 import { acquisitionRoutes } from "./modules/acquisition";
 import { attemptRoutes } from "./modules/attempts";
@@ -44,11 +45,29 @@ import { profileRoutes } from "./modules/profile";
 export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   // Behind the HTTPS proxy in production (TRUST_PROXY=1): real client address and https.
   const app = Fastify({
-    logger: opts.logger ?? false,
+    // The Android app may put its session in ?access_token= on pictures: never log it.
+    logger: opts.logger
+      ? {
+          serializers: {
+            req: (r) => ({
+              method: r.method,
+              url: r.url.replace(/([?&]access_token=)[^&]*/g, "$1[hidden]"),
+            }),
+          },
+        }
+      : false,
     trustProxy: process.env.TRUST_PROXY === "1",
   });
-  // Local-first: only the dev web app on this machine talks to the API.
-  await app.register(cors, { origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/] });
+  // The dev web app on this machine, and the Android app (its pages are served
+  // from https://localhost inside the app). A website elsewhere is refused.
+  await app.register(cors, {
+    origin: [
+      /^http:\/\/localhost:\d+$/,
+      /^http:\/\/127\.0\.0\.1:\d+$/,
+      "https://localhost",
+      "capacitor://localhost",
+    ],
+  });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) {
@@ -65,6 +84,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   });
 
   app.get("/api/health", async () => ({ ok: true }));
+  serveWebApp(app);
   // Must come first: it guards every other route when sign-in is required.
   authRoutes(app, db);
   profileRoutes(app, db);

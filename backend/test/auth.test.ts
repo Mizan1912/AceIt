@@ -120,3 +120,56 @@ describe("sign-in required", () => {
     expect((await app.inject({ url: "/api/secret", headers: { cookie } })).statusCode).toBe(401);
   });
 });
+
+describe("the Android app (token instead of a cookie)", () => {
+  const H = { "x-studyos": "1", "content-type": "application/json" };
+  let token = "";
+  it("gets the session token only when it asks as the app", async () => {
+    const web = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      remoteAddress: "10.0.0.9", // the earlier tests used up the rate limit for 127.0.0.1
+      headers: H,
+      payload: { password: "a long enough password" },
+    });
+    expect(web.json().token).toBeUndefined();
+    const phone = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      remoteAddress: "10.0.0.9", // the earlier tests used up the rate limit for 127.0.0.1
+      headers: { ...H, "x-studyos-app": "1" },
+      payload: { password: "a long enough password" },
+    });
+    token = phone.json().token;
+    expect(token).toMatch(/^[\w-]{40,}$/);
+  });
+  it("is let in with Authorization: Bearer", async () => {
+    const auth = { authorization: `Bearer ${token}` };
+    expect((await app.inject({ url: "/api/secret", headers: auth })).statusCode).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/secret",
+          headers: { ...auth, "x-studyos": "1" },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (await app.inject({ url: "/api/secret", headers: { authorization: "Bearer wrong" } }))
+        .statusCode,
+    ).toBe(401);
+  });
+  it("accepts ?access_token= on pictures (GET) only", async () => {
+    expect((await app.inject({ url: `/api/secret?access_token=${token}` })).statusCode).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: `/api/secret?access_token=${token}`,
+          headers: { "x-studyos": "1" },
+        })
+      ).statusCode,
+    ).toBe(401);
+  });
+});

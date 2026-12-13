@@ -1,10 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, type ReminderSettings } from "../lib/api";
+import { isApp } from "../lib/server";
 import { Card, ErrorNote, btnPrimary, btnSecondary } from "./ui";
 
 const SENT_KEY = "studyos.reminded";
-const canNotify = () => typeof window !== "undefined" && "Notification" in window;
+const canNotify = () => isApp() || (typeof window !== "undefined" && "Notification" in window);
+const native = () => import("../lib/native");
+/** Browser permission, or the Android app's notification permission. */
+async function currentPermission(): Promise<NotificationPermission> {
+  if (isApp()) return (await native()).notificationPermission();
+  return canNotify() ? Notification.permission : "denied";
+}
 
 function sentIds(): string[] {
   try {
@@ -28,6 +35,7 @@ async function show(r: {
     r.source && r.confidence && r.confidence !== "high"
       ? `${r.body}\n${r.source} (${SURE[r.confidence]})`
       : r.body;
+  if (isApp()) return (await native()).showNotification(r.title, body, r.link);
   const opts = { body, icon: "/icon-192.png", data: { link: r.link }, tag: r.link };
   const reg = await navigator.serviceWorker?.getRegistration();
   if (reg) await reg.showNotification(r.title, opts);
@@ -49,24 +57,35 @@ export function useReminderNotifier(enabled: boolean) {
   });
   useEffect(() => {
     const d = rem.data;
-    if (!d?.notificationsOn || !canNotify() || Notification.permission !== "granted") return;
-    const sent = sentIds();
-    // Quiet hours hold study nudges, not the prayer times you asked for.
-    const fresh = d.reminders.filter(
-      (r) => !sent.includes(r.id) && (!d.quiet || r.category === "prayer"),
-    );
-    if (!fresh.length) return;
-    // Remember them first so a second tab does not repeat them.
-    localStorage.setItem(SENT_KEY, JSON.stringify([...sent, ...fresh.map((r) => r.id)].slice(-60)));
-    for (const r of fresh) void show(r).catch(() => undefined);
+    if (!d?.notificationsOn || !canNotify()) return;
+    void currentPermission().then((p) => {
+      if (p === "granted") showDue(d);
+    });
   }, [rem.data]);
+}
+
+function showDue(d: Awaited<ReturnType<typeof api.reminders>>) {
+  const sent = sentIds();
+  // Quiet hours hold study nudges, not the prayer times you asked for.
+  const fresh = d.reminders.filter(
+    (r) => !sent.includes(r.id) && (!d.quiet || r.category === "prayer"),
+  );
+  if (!fresh.length) return;
+  // Remember them first so a second tab does not repeat them.
+  localStorage.setItem(SENT_KEY, JSON.stringify([...sent, ...fresh.map((r) => r.id)].slice(-60)));
+  for (const r of fresh) void show(r).catch(() => undefined);
 }
 
 /** Settings: which reminders, when, quiet hours, and the browser permission (asked only here). */
 export function RemindersCard() {
   const qc = useQueryClient();
   const rem = useQuery({ queryKey: ["reminders"], queryFn: api.reminders });
-  const [permission, setPermission] = useState(canNotify() ? Notification.permission : "denied");
+  const [permission, setPermission] = useState<NotificationPermission>(
+    isApp() ? "default" : canNotify() ? Notification.permission : "denied",
+  );
+  useEffect(() => {
+    if (isApp()) void currentPermission().then(setPermission);
+  }, []);
   type Rem = Awaited<ReturnType<typeof api.reminders>>;
   const save = useMutation({
     mutationFn: api.setPreferences,
@@ -88,7 +107,9 @@ export function RemindersCard() {
 
   const turnOn = async () => {
     if (!canNotify()) return;
-    const p = await Notification.requestPermission();
+    const p = isApp()
+      ? await (await native()).askNotificationPermission()
+      : await Notification.requestPermission();
     setPermission(p);
     if (p === "granted") {
       save.mutate({ notificationsOn: true });

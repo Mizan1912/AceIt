@@ -4,6 +4,7 @@ import { currentProfile } from "./lib/user";
 import { startJob } from "./modules/acquisition";
 import { startTelegramBot } from "./modules/telegram";
 import { refreshCurrentAffairs } from "./modules/current-affairs";
+import { heavyOnWorker } from "./lib/heavy";
 
 const { db } = createDb();
 const app = await buildApp(db, { logger: true });
@@ -19,7 +20,8 @@ const hours = (name: string, def: number) => {
   return Number.isFinite(v) && v > 0 ? v : 0;
 };
 const schedule = (kind: "radar" | "acquire", h: number, firstDelayMin: number) => {
-  if (!h) return;
+  // On a small cloud server the cloud worker runs these on its own schedule.
+  if (!h || heavyOnWorker()) return;
   const tick = async () => {
     try {
       const examId = (await currentProfile(db))?.examId;

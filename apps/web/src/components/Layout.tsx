@@ -12,6 +12,7 @@ import { PageTransition } from "./Transitions";
 import { FxLayer } from "./Effects";
 import { PhoneNav, TopNav } from "./Nav";
 import { ScoutEmblem } from "./ScoutScenes";
+import { ServerStatus } from "./ServerSetup";
 
 export function Layout() {
   return (
@@ -63,6 +64,7 @@ function AppShell() {
         </header>
       )}
       {!focus && <PhoneNav />}
+      <ServerStatus />
       <PageTransition pathname={pathname} />
       <FxLayer />
       <main

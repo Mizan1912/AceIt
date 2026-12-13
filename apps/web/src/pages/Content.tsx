@@ -421,7 +421,10 @@ function AddOwn({ onReview }: { onReview: () => void }) {
                   <span className="break-all font-medium">{r.result?.title ?? r.label}</span>
                   {r.status === "working" && <Pill tone="info">Reading…</Pill>}
                   {r.status === "failed" && <Pill tone="bad">Not added</Pill>}
-                  {r.status === "done" && (
+                  {r.status === "done" && r.result?.queued && (
+                    <Pill tone="info">Saved, reading in the cloud</Pill>
+                  )}
+                  {r.status === "done" && !r.result?.queued && (
                     <Pill tone={r.result!.found ? "ok" : "warn"}>
                       {r.result!.found} question{r.result!.found === 1 ? "" : "s"} found
                     </Pill>
@@ -433,7 +436,11 @@ function AddOwn({ onReview }: { onReview: () => void }) {
                     {r.result.duplicates ? `, ${r.result.duplicates} already known` : ""}.
                   </p>
                 )}
-                {r.result?.note && <p className="mt-1 text-warn">{r.result.note}</p>}
+                {r.result?.note && (
+                  <p className={`mt-1 ${r.result.queued ? "text-muted" : "text-warn"}`}>
+                    {r.result.note}
+                  </p>
+                )}
                 {r.error && <p className="mt-1 text-bad">{r.error}</p>}
               </li>
             ))}

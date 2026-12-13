@@ -96,7 +96,8 @@ function UploadPaper() {
         </p>
       )}
       {up.error && <ErrorNote error={up.error} />}
-      {up.data && (
+      {up.data?.queued && <p className="mt-2 text-sm">{up.data.note}</p>}
+      {up.data && !up.data.queued && (
         <p className="mt-2 text-sm">
           Read {up.data.found} questions from “{up.data.title}”: {up.data.added} ready to practise,{" "}
           {up.data.toReview} need an answer or a check.{" "}

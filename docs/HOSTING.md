@@ -1,246 +1,213 @@
-# Hosting StudyOS for free (so it works when the laptop is off)
+# Hosting AceIt in the cloud, free, with no card
 
-Checked 13 Dec 2026 against the providers' own pages. Free tiers change, so check
-the live page before signing up.
+Checked 13 Dec 2026 against the providers' own pages ([Render free](https://render.com/docs/free),
+[Render pricing](https://render.com/pricing), [Neon pricing](https://neon.com/pricing),
+[Supabase pricing](https://supabase.com/pricing)). Free plans change, so look at
+those pages again before you sign up.
 
-## What StudyOS needs from a host
+Your laptop is not needed once this is set up. Everything runs in the cloud:
+the app, the database, your files, the Telegram bot, reminders, and the heavy
+jobs (reading scanned papers, collecting papers, checking official pages).
 
-- Node (Fastify API) running all the time: the Telegram bot, the 12-hour Exam
-  Radar and the daily current-affairs refresh are background jobs. A host that
-  sleeps stops them.
-- Postgres with pgvector, about 1 GB to start (database ~0.1 GB today).
-- A disk for files: about 320 MB today (fetched papers, uploads, figures,
-  characters), growing.
-- HTTPS and an address that does not change.
-- No surprise bills (PRD: zero spend, no paid fallback).
+## What runs where
 
-## The options
+| Part | Where | Free limits that matter |
+| --- | --- | --- |
+| The app and API (one service) | **Render**, free web service, Singapore | 512 MB memory, 0.1 CPU, 750 hours a month (a month has at most 744, so one service runs all month). Sleeps after 15 minutes without visits; waking takes about a minute. Disk is wiped on every restart. |
+| Database and your files | **Neon**, free Postgres, Singapore | 1 GB, never paused for being idle, no time limit, no card ("The Free plan is permanent (not a trial)"). 100 compute-hours a month; it pauses itself after 5 idle minutes and wakes on the next query. |
+| Heavy jobs (cloud worker) | **GitHub Actions** in this repository | Free for public repositories. Runs when you upload a scanned paper (within a minute or two) and twice a day on a schedule. |
+| Nightly backup | **GitHub Actions** | Locked with your passphrase, kept 30 days. |
+| Keep-awake ping | **cron-job.org**, free | Calls `/api/health` every 10 minutes so the server does not sleep. |
+| Android app | GitHub Actions builds it | See [ANDROID.md](ANDROID.md). |
 
-| Option | Always on? | Database | File storage | Card needed | Catch |
-| --- | --- | --- | --- | --- | --- |
-| **Oracle Cloud Always Free (Ampere A1 VM)** | Yes | Our own Postgres on the VM | 200 GB block storage | Yes (identity check) | Arm VM allowance was reported cut to 2 CPU / 12 GB from 18 Aug 2026 (Oracle's page still shows 4 / 24); sign-up often refused or "out of capacity"; stay on the free account type, not Pay As You Go |
-| **Google Cloud e2-micro (Always Free)** | Yes | Our own Postgres on the VM | 30 GB disk | Yes (billing account) | Only 1 GB RAM (needs a swap file); US regions only (us-west1, us-central1, us-east1), so slower from India; 1 GB/month outbound data free; anything outside the free shape is billed |
-| Render free | **No**, sleeps after 15 min idle (about 1 min to wake) | Free Postgres **deleted after 30 days**, 1 GB, no backups | Lost on every sleep | No | Bot and schedules stop when asleep |
-| Koyeb free | Free instance 512 MB, may scale to zero | Free Postgres only 5 compute-hours a month | No persistent disk | No | Too small for this app |
-| Fly.io | No free allowance for new accounts (trial only) | — | — | Yes | Not free |
-| Supabase free (database only) | Paused after 7 days of low activity | 500 MB | 1 GB files | No | Still needs a separate always-on app host |
+### Measured on this laptop (13 Dec 2026)
 
-Sources: [Oracle Always Free resources](https://docs.oracle.com/iaas/Content/FreeTier/resourceref.htm),
-[report of the Oracle A1 cut](https://linuxiac.com/?p=214114),
-[Google Cloud free e2-micro](https://cloud.google.com/free/docs/compute-getting-started),
-[Render free](https://render.com/docs/free),
-[Render Postgres 30-day expiry](https://render.com/changelog/free-postgresql-instances-now-expire-after-30-days-previously-90),
-[Koyeb databases](https://www.koyeb.com/docs/databases),
-[Fly.io billing](https://fly.io/docs/about/billing/),
-[Supabase pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
+- The API uses about 190 MB at rest in development, and 345 MB in the cloud
+  image while serving the app. The limit is 512 MB.
+- Database: 19 MB. Your files (fetched papers, uploads): about 320 MB. Both
+  together fit Neon's 1 GB with room to grow.
+- Reading a scanned 38-page paper (OCR) peaks at about 700 MB. That is more
+  than the free server has, so the cloud worker does it instead. A GitHub
+  runner has several GB of memory.
 
-## Recommendation
+### Why these pieces
 
-**One always-free virtual machine running the whole app with Docker.**
+- **Render's own free database is not used**: it is deleted 30 days after it is
+  created ("Free Render Postgres databases expire 30 days after creation").
+- **Files go into the database**, because Render's disk is wiped on every
+  restart, redeploy and sleep. Setting `STUDYOS_FILES=db` makes this happen.
+- **Supabase free** was the other database option. It pauses projects after 1
+  week of inactivity and gives 500 MB, so Neon fits better.
+- **Keep-awake pings**: Render's pages do not forbid them. They only warn about
+  services that themselves send unusually heavy traffic. One ping every 10
+  minutes keeps the server awake; 24 hours × 31 days = 744 hours is within the
+  750 free hours. Do not create a second free web service in the same Render
+  account, or the hours run out before the month ends.
 
-1. **First choice: Oracle Cloud Always Free, Ampere A1 VM** (2 CPU, 12 GB RAM,
-   Mumbai or Hyderabad region). It is plenty for StudyOS, it is in India, and it
-   never sleeps.
-2. **If Oracle refuses the sign-up or has no capacity: Google Cloud e2-micro**
-   in us-central1. It is small but works with a 2 GB swap file; pages will feel a
-   little slower from India.
+### What it cannot do for free (honest limits)
 
-Why not the app platforms: they either sleep (the Telegram bot and schedules
-stop), delete the free database after a month, or have no lasting disk for
-your files.
+- **Cold start**: if the ping stops, the first visit after a sleep waits about
+  a minute while the server wakes.
+- **Bandwidth**: about 5 GB a month on each of Render and Neon. That is plenty
+  for one person; heavy video backgrounds would use it up faster. On the online
+  server, background videos are limited to 25 MB each.
+- **Rules can change**: free plans are changed by providers from time to time.
+  If one goes away, the backup and the restore steps below move everything to
+  another host, or back to the laptop, in a few minutes.
+- **Render says free services are not for "production"**. For one student's
+  study app it is fine; Render may restart it at any time, which only costs a
+  minute.
+- **Scheduled GitHub jobs** stop if the repository has no activity for 60 days.
+  GitHub emails you first; one click on "Enable workflow" starts them again.
+- **New exams** added in the app are written to the content folder, which the
+  cloud server does not keep. Add new exams on the laptop and push them.
 
-**To stay at zero cost:** use only the always-free shapes above, keep Oracle on
-the free account type (do not upgrade to Pay As You Go), set a budget alert
-of ₹1 on either provider, and do not add paid extras (bigger VM, load
-balancer, extra disks, static IP on Google is free only while attached).
+## Your steps
 
-## What is in this repository for the server
+Accounts need only an email (or "Sign in with GitHub"). No card anywhere. Never
+paste a password, key or connection string in chat: they go only into the
+provider pages named below.
 
-- `deploy/docker-compose.prod.yml` runs four containers:
-  - **db**: Postgres 17 with pgvector, not reachable from the internet.
-  - **api**: the StudyOS server. On every start it applies database
-    migrations and the content files, then serves `/api`. Health check:
-    `/api/health`.
-  - **proxy**: Caddy. It serves the web app, passes `/api` to the API, and
-    gets and renews the HTTPS certificate by itself.
-  - **backup**: every 24 hours, a database dump and a copy of your files in a
-    `backups` volume, keeping 14 days.
-- `deploy/.env.example`: the settings. You copy it to `deploy/.env` on the
-  server and fill it in there. Secrets live only in that file.
-- `deploy/restore.sh`: loads the data from your laptop into the server.
-- `scripts/export-for-server.ps1`: makes the two export files on your laptop.
+### 1. Neon: the database (5 minutes)
 
-### Sign-in (on the server only)
-
-The server copy always requires a login (`STUDYOS_AUTH=required`):
-
-- First visit: you type the **setup code** (`STUDYOS_SETUP_TOKEN` from
-  `deploy/.env`) and choose a password of at least 12 characters. Without the
-  code, nobody who finds the address first can claim it.
-- The password is stored only as a salted scrypt hash.
-- Login tries are limited (5 per 15 minutes per address, 30 overall).
-- The session cookie is httpOnly, Secure and SameSite=Strict, valid 30 days.
-- Every request that changes something must come from the app itself (the
-  `X-StudyOS` header), which blocks cross-site request forgery.
-- Every `/api` route except health and sign-in needs the login.
-- AI and Telegram keys stay on the server and are never sent to the browser.
-- Setup has a "Sign-in" card to change the password (this signs out other
-  devices) and to sign out.
-
-On your PC nothing changes: sign-in stays off there.
-
-## Moving your data, and which copy is "the real one"
-
-Once the server is running, **the server is the only real copy.** Use the
-web address on your phone and on the laptop. Do not keep studying in the old
-laptop app, because the two copies do not sync; anything done on the laptop
-after the move stays on the laptop only.
-
-The move is one-time:
-
-1. On the laptop, run `scripts/export-for-server.ps1`. It makes
-   `exports/studyos-<date>.dump` (your database, ~1 MB) and
-   `exports/storage-<date>.tar.gz` (your files, ~170 MB).
-2. Copy both files to the server and run `deploy/restore.sh` (steps below).
-
-To move back later, use a nightly backup from the server the same way.
-
-## Your steps (only you can do these)
-
-I will not create accounts or deploy anything; each step below is yours, and
-you never need to paste a password or key into a chat.
-
-### A. Free address (DuckDNS, 2 minutes)
-
-1. Open https://www.duckdns.org and sign in with Google or GitHub.
-2. Type a name (for example `mizan-aceit`) and click **add domain**.
-   Your address is `mizan-aceit.duckdns.org`.
-3. Leave the page open; you will paste the server's IP there in step B7.
-
-### B. The server (Oracle Cloud Always Free)
-
-1. Open https://www.oracle.com/cloud/free/ and click **Start for free**.
-   Choose **India West (Mumbai)** or **India South (Hyderabad)** as home
-   region (this cannot be changed later). The card is only for an identity
-   check; keep the account on the Free Tier.
-2. In the console: **Billing & Cost Management → Budgets → Create Budget**,
-   amount 1, alert at 100%, your email.
-3. **Compute → Instances → Create instance.**
-   - Image: **Canonical Ubuntu 24.04**.
-   - Shape: **Ampere → VM.Standard.A1.Flex**, 2 OCPU, 12 GB memory (the badge
-     must say "Always Free-eligible").
-   - Networking: keep "Assign a public IPv4 address".
-   - SSH keys: **Generate a key pair** and click **Save private key**. Keep the
-     file safe; it is your key to the server.
-   - Boot volume: 100 GB is still free (up to 200 GB total).
-   - Click **Create**. If it says "Out of capacity", try another
-     availability domain or try again later, or use plan C below.
-4. Open the instance → **Subnet → Default security list → Add ingress
-   rules**: source `0.0.0.0/0`, TCP, destination ports `80,443`.
-5. Copy the **Public IP address** from the instance page.
-6. On your PC, connect (PowerShell):
+1. Open https://neon.com and click **Sign up**. Choose **Continue with GitHub**
+   and sign in as Mizan1912, or use your email.
+2. Create a project: name `aceit`, Postgres version as offered, region
+   **AWS Asia Pacific (Singapore)**. Click **Create project**.
+3. On the project page click **Connect**. Turn **Connection pooling off**, and
+   copy the connection string (it starts with `postgresql://` and ends with
+   `sslmode=require`).
+4. On the laptop, create the file `D:\AceIt\deploy\cloud.env` with one line:
+   `CLOUD_DATABASE_URL=` followed by that string. This file is never committed.
+   Then tell me "cloud.env is ready", and I copy your laptop data into Neon
+   (step 5). You can also run it yourself:
 
    ```powershell
-   ssh -i $HOME\Downloads\ssh-key-*.key ubuntu@YOUR_SERVER_IP
+   powershell -ExecutionPolicy Bypass -File D:\AceIt\deploy\move-to-cloud.ps1
    ```
 
-7. In DuckDNS, paste the IP into your domain and click **update ip**.
+### 2. GitHub secrets: for the worker, backups and the app (5 minutes)
 
-### C. Plan B: Google Cloud e2-micro (only if Oracle fails)
+On https://github.com/Mizan1912/AceIt go to **Settings → Secrets and variables
+→ Actions → New repository secret**, and add each of these (name exactly as
+written, value pasted into the box):
 
-1. https://cloud.google.com/free → **Get started for free**, create a billing
-   account, then **Billing → Budgets & alerts**: budget ₹1 with alerts.
-2. **Compute Engine → VM instances → Create**: region **us-central1**,
-   machine **e2-micro**, boot disk **Ubuntu 24.04, Standard persistent disk,
-   30 GB**, tick **Allow HTTP** and **Allow HTTPS**. Create.
-3. Click **SSH** next to the VM (opens in the browser). Copy the
-   **External IP** into DuckDNS.
-4. Add a 2 GB swap file first (the VM has only 1 GB memory):
+| Name | Value |
+| --- | --- |
+| `DATABASE_URL` | The same Neon connection string as in step 1 |
+| `BACKUP_PASSPHRASE` | A long sentence only you know, at least 12 characters. **Write it on paper**: without it no backup can be opened. |
+| `ANDROID_KEY_PASSPHRASE` | The one line in `D:\AceIt\storage\android-signing\passphrase.txt` |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Optional: the same AI keys as in the laptop's `.env`, so the worker can use AI |
 
-   ```sh
-   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-   ```
+### 3. A token so the server can start the worker right away (3 minutes, optional)
 
-### D. Install and start StudyOS on the server (copy-paste)
+Without it, uploaded scans are read at the next scheduled run (06:47 or 18:47
+India time). With it, within a couple of minutes.
 
-On the server (Ubuntu), run these one at a time:
+1. GitHub → your picture → **Settings → Developer settings → Personal access
+   tokens → Fine-grained tokens → Generate new token**.
+2. Name `aceit-worker`; expiration: the longest offered; **Repository access →
+   Only select repositories → Mizan1912/AceIt**.
+3. **Permissions → Repository permissions → Actions → Read and write**. Nothing
+   else.
+4. **Generate token** and copy it. It goes into Render in the next step, as
+   `GITHUB_DISPATCH_TOKEN`.
 
-```sh
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER && exit
-```
+### 4. Render: the server (10 minutes)
 
-Connect again (step B6), then:
+1. Open https://render.com, click **Get Started**, choose **GitHub** and sign in
+   as Mizan1912. If Render asks for a card, stop and tell me: the plan is meant
+   to need none.
+2. Click **New → Blueprint**, connect the **Mizan1912/AceIt** repository, and
+   click **Connect**. Render reads `render.yaml` and shows one free web service
+   called `aceit`.
+3. Fill in the values it asks for:
+   - `DATABASE_URL`: the Neon connection string.
+   - `GITHUB_DISPATCH_TOKEN`: the token from step 3 (or leave empty).
+   - `TELEGRAM_BOT_TOKEN`: the same as in the laptop's `.env` (or leave empty).
+   - `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`: the same as on the
+     laptop (or leave empty).
+   - `STUDYOS_SETUP_TOKEN` is made by Render itself.
+4. Click **Apply**. The first build takes about 5–8 minutes. When it says
+   **Live**, the address is at the top, like `https://aceit-xxxx.onrender.com`.
+5. Open **aceit → Environment**, click the eye next to `STUDYOS_SETUP_TOKEN` and
+   keep that page open: you need the code once, in step 7.
 
-```sh
-git clone https://github.com/Mizan1912/AceIt.git && cd AceIt
-cp deploy/.env.example deploy/.env
-echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> deploy/.env
-echo "STUDYOS_SETUP_TOKEN=$(openssl rand -hex 16)" >> deploy/.env
-nano deploy/.env
-```
+The laptop's own copy stops being the main one once you use the cloud. Use one
+copy at a time.
 
-In the editor: set `STUDYOS_DOMAIN=` to your DuckDNS address, and paste your AI
-and Telegram keys if you want them (the database password and setup code are
-already filled in at the bottom).
-Save with Ctrl+O, Enter, Ctrl+X. (If the GitHub repository is private, GitHub
-will ask you to sign in for the clone; use a GitHub token you create yourself.)
+### 5. Move your data (before the first sign-in)
 
-Start it (the first build takes about 5–10 minutes):
+Done by `deploy\move-to-cloud.ps1` (step 1.4). It copies the laptop database
+into Neon and then your files (`pnpm files:to-db`). Run it again only if you
+studied on the laptop in between; it replaces the cloud copy.
 
-```sh
-docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
-```
+### 6. cron-job.org: keep it awake (3 minutes)
 
-### E. Move your data (before you set the password)
+1. Open https://cron-job.org and sign up with your email (free, no card).
+2. **Create cronjob**: title `AceIt awake`, URL
+   `https://aceit-xxxx.onrender.com/api/health` (your address), schedule
+   **every 10 minutes**. Save.
 
-1. On the laptop, in PowerShell:
+### 7. First sign-in
 
-   ```powershell
-   cd D:\AceIt; .\scripts\export-for-server.ps1
-   ```
+Open your Render address in the browser. It asks for the **setup code** (the
+`STUDYOS_SETUP_TOKEN` from step 4.5) and a new password of at least 12
+characters. After that you sign in with the password only, on the web and in
+the Android app.
 
-2. Copy the two files to the server (replace the date and IP):
+## Backups and "what if a free plan disappears?"
 
-   ```powershell
-   scp -i $HOME\Downloads\ssh-key-*.key D:\AceIt\exports\studyos-2026-12-13.dump D:\AceIt\exports\storage-2026-12-13.tar.gz ubuntu@YOUR_SERVER_IP:AceIt/
-   ```
+- **Every night** (03:10 India time) GitHub saves the whole cloud database,
+  files included, locked with your `BACKUP_PASSPHRASE`: **Actions → Nightly
+  backup → the latest run → Artifacts → aceit-backup**. Kept 30 days.
+- **Any time**: in the app, **Setup → Your data → Download a backup** gives a
+  file with your own progress.
+- **Restore anywhere** (another free host, a new Neon project, or the laptop):
+  1. Download and unzip the artifact, then unlock it:
 
-3. On the server:
+     ```powershell
+     $env:BACKUP_PASSPHRASE = Read-Host "Backup passphrase"; node D:\AceIt\scripts\backup-crypt.mjs unlock aceit-2026-12-14.dump.enc aceit.dump
+     ```
 
-   ```sh
-   cd ~/AceIt && sh deploy/restore.sh studyos-2026-12-13.dump storage-2026-12-13.tar.gz
-   ```
+  2. Load it into the new database (Docker Desktop running):
 
-### F. First sign-in
+     ```powershell
+     docker run --rm -v "${PWD}:/in" postgres:18 pg_restore --clean --if-exists --no-owner --no-privileges -d "NEW_DATABASE_URL" /in/aceit.dump
+     ```
 
-1. On the server, show your setup code: `grep SETUP deploy/.env`
-2. Open `https://your-name.duckdns.org` on your phone. Type the setup code and
-   choose your password (12+ characters).
-3. On the phone's browser menu choose **Add to Home screen**.
-4. If you use the Telegram bot: stop StudyOS on the laptop first (only one copy
-   can run the bot), then send `/start` to the bot again.
+     For the laptop, `NEW_DATABASE_URL` is
+     `postgres://studyos:studyos@host.docker.internal:5433/studyos`. Then add
+     `STUDYOS_FILES=db` to the laptop's `.env`, so it reads the files from the
+     database as the cloud server did, and start it as usual with `pnpm dev`.
 
-### Updating later
+## Updating
 
-```sh
-cd ~/AceIt && git pull && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
-```
+Every push to `main` makes Render rebuild and restart by itself (about 5
+minutes). The database and files are untouched.
 
-### Getting a backup off the server
+## The files behind this
 
-```sh
-docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec backup ls -lh /backups
-```
+- `render.yaml`: the Render Blueprint (one free Docker web service).
+- `deploy/Dockerfile.cloud`: the image. One Node process serves the API and the
+  built web app (`STUDYOS_WEB_DIR`), with files in the database
+  (`STUDYOS_FILES=db`) and heavy jobs sent to the worker (`STUDYOS_HEAVY=worker`).
+  Migrations and content are applied on each start.
+- `backend/src/worker.ts` and `.github/workflows/cloud-worker.yml`: the cloud
+  worker. Its public log shows only `[worker]` lines with job kinds and counts.
+- `.github/workflows/backup.yml` and `scripts/backup-crypt.mjs`: nightly locked
+  backups (AES-256-GCM, key from your passphrase).
+- `deploy/move-to-cloud.ps1`: laptop → cloud, once.
+- The older single-server setup (`deploy/Dockerfile`, `deploy/docker-compose.prod.yml`)
+  still works on any always-on machine, but is not used in the plan above.
 
-Copy one to the laptop with `docker cp` and `scp` the same way as step E,
-in reverse.
+## Tested on this laptop
 
-## Tested on this PC
-
-The whole production setup was run on the laptop with `STUDYOS_DOMAIN=localhost`
-(Caddy's local certificate) and throwaway test values: HTTPS and the
-http→https redirect, health check, a backup run, sign-in required on every API
-route, first-run setup with the code, the secure cookie, sign-out, wrong
-password, the CSRF block, and a full restore of the laptop data (same row
-counts, all files).
+- The cloud image built and started against an empty database: migrations and
+  content applied, web app served, sign-in required, 345 MB in use.
+- Signed in as the Android app (token), uploaded a scanned 2023 paper: the
+  server saved it and queued it; the worker read it (22 s) and added its
+  questions.
+- The phone app's origin is allowed by CORS and a random website is refused.
+- Backup lock/unlock round trip, and a wrong passphrase is refused.
+- Backend tests: 130 passed.

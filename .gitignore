@@ -13,3 +13,7 @@ studyos-wifi-qr.png
 exports/
 backups/
 deploy/.env
+
+# Android icon/splash sources (big; made by scripts/app-icons.cjs)
+apps/web/assets/
+deploy/cloud.env

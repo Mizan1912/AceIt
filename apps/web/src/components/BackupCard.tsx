@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { api } from "../lib/api";
+import { isApp, mediaUrl } from "../lib/server";
 import { Card, ErrorNote, btnSecondary } from "./ui";
 
 /** Download everything you made as one file, or load such a file back. */
@@ -30,7 +31,12 @@ export function BackupCard() {
         copy somewhere safe, or move to another computer.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <a href="/api/backup" download className={`${btnSecondary} min-h-11`}>
+        <a
+          href={mediaUrl("/api/backup")}
+          // In the Android app the phone's browser saves the file.
+          {...(isApp() ? { target: "_blank", rel: "noreferrer" } : { download: true })}
+          className={`${btnSecondary} min-h-11`}
+        >
           Download a backup
         </a>
         <label htmlFor="restore-file" className={`${btnSecondary} min-h-11 cursor-pointer`}>

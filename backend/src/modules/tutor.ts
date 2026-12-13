@@ -11,7 +11,8 @@ import { questions, studyDocs } from "../db/schema";
 import { extract, ocrImage } from "../acquire/extract";
 import { STORAGE_DIR } from "../acquire/pipeline";
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { filesInDb, removeFile, saveFile } from "../lib/files";
+import { heavyOnWorker, queueJob } from "../lib/heavy";
 import { basename, extname, join } from "node:path";
 
 export const LIBRARY_DIR = join(STORAGE_DIR, "library");
@@ -202,7 +203,7 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
         topicIds: d.topicIds,
         createdAt: d.createdAt.toISOString(),
       })),
-      storedIn: LIBRARY_DIR,
+      storedIn: filesInDb() ? undefined : LIBRARY_DIR,
     };
   });
 
@@ -230,45 +231,17 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
         "file_type",
         "Add a PDF, a photo (JPG, PNG, WEBP), a Word file (.docx) or a text file.",
       );
-    let pages: string[];
-    let warnings: string[] = [];
-    if (mime.startsWith("image/")) {
-      pages = [await ocrImage(body)];
-      warnings = ["Read from a photo with OCR: some characters may be misread."];
-    } else if (mime === DOCX) {
-      const mammoth = await import("mammoth");
-      const r = await mammoth.extractRawText({ buffer: body });
-      // Word files have no pages: split into parts of about 3,000 characters for references.
-      pages = splitLong(r.value);
-    } else if (mime === "text/plain") {
-      pages = splitLong(body.toString("utf8"));
-    } else {
-      const ex = await extract(body, "application/pdf", filename);
-      pages = ex.pages;
-      warnings = ex.warnings;
+    // On a small cloud server, PDFs and photos are read by the cloud worker
+    // (reading a scan needs about 700 MB of memory; the free server has 512 MB).
+    if (heavyOnWorker() && (mime === "application/pdf" || mime.startsWith("image/"))) {
+      const hash = createHash("sha256").update(body).digest("hex");
+      const safe = basename(filename).replace(/[^\w.\- ()]+/g, "_");
+      const path = join(LIBRARY_DIR, "incoming", `${hash.slice(0, 16)}-${safe}`);
+      await saveFile(db, path, body);
+      await queueJob(db, "library-doc", null, { path, title: q.title, filename });
+      return { id: null, title: q.title, pageCount: 0, warnings: [], queued: true };
     }
-    const text = pages.join("").trim();
-    if (text.length < 20)
-      throw new HttpError(400, "no_text", "No readable text found in this file.");
-    const hash = createHash("sha256").update(body).digest("hex");
-    mkdirSync(LIBRARY_DIR, { recursive: true });
-    const safe = basename(filename).replace(/[^\w.\- ()]+/g, "_");
-    const storagePath = join(LIBRARY_DIR, `${hash.slice(0, 16)}-${safe}`);
-    writeFileSync(storagePath, body);
-    const [row] = await db
-      .insert(studyDocs)
-      .values({
-        title: q.title,
-        pages,
-        warnings,
-        filename: safe,
-        mimeType: mime,
-        sizeBytes: body.length,
-        sha256: hash,
-        storagePath,
-      })
-      .returning({ id: studyDocs.id });
-    return { id: row!.id, title: q.title, pageCount: pages.length, warnings };
+    return addStudyDoc(db, { title: q.title, filename, body });
   });
 
   /** Tags and syllabus topics on a document (LIB-04). */
@@ -299,7 +272,7 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
       .delete(studyDocs)
       .where(eq(studyDocs.id, id))
       .returning({ path: studyDocs.storagePath });
-    if (d?.path) rmSync(d.path, { force: true });
+    if (d?.path) await removeFile(db, d.path);
     return { ok: true };
   });
 
@@ -341,4 +314,56 @@ export function tutorRoutes(app: FastifyInstance, db: Db) {
       return { passages: found, answer: null, aiError: (e as Error).message };
     }
   });
+}
+
+/**
+ * Read a study file and add it to your library (LIB-01). Runs in the API on a PC,
+ * and in the cloud worker for PDFs and photos when the server is small.
+ */
+export async function addStudyDoc(db: Db, d: { title: string; filename?: string; body: Buffer }) {
+  const filename = d.filename || `${d.title}.pdf`;
+  const mime = mimeOf(filename, d.body);
+  if (!mime)
+    throw new HttpError(
+      400,
+      "file_type",
+      "Add a PDF, a photo (JPG, PNG, WEBP), a Word file (.docx) or a text file.",
+    );
+  let pages: string[];
+  let warnings: string[] = [];
+  if (mime.startsWith("image/")) {
+    pages = [await ocrImage(d.body)];
+    warnings = ["Read from a photo with OCR: some characters may be misread."];
+  } else if (mime === DOCX) {
+    const mammoth = await import("mammoth");
+    const r = await mammoth.extractRawText({ buffer: d.body });
+    // Word files have no pages: split into parts of about 3,000 characters for references.
+    pages = splitLong(r.value);
+  } else if (mime === "text/plain") {
+    pages = splitLong(d.body.toString("utf8"));
+  } else {
+    const ex = await extract(d.body, "application/pdf", filename);
+    pages = ex.pages;
+    warnings = ex.warnings;
+  }
+  const text = pages.join("").trim();
+  if (text.length < 20) throw new HttpError(400, "no_text", "No readable text found in this file.");
+  const hash = createHash("sha256").update(d.body).digest("hex");
+  const safe = basename(filename).replace(/[^\w.\- ()]+/g, "_");
+  const storagePath = join(LIBRARY_DIR, `${hash.slice(0, 16)}-${safe}`);
+  await saveFile(db, storagePath, d.body);
+  const [row] = await db
+    .insert(studyDocs)
+    .values({
+      title: d.title,
+      pages,
+      warnings,
+      filename: safe,
+      mimeType: mime,
+      sizeBytes: d.body.length,
+      sha256: hash,
+      storagePath,
+    })
+    .returning({ id: studyDocs.id });
+  return { id: row!.id, title: d.title, pageCount: pages.length, warnings };
 }

@@ -8,6 +8,7 @@
  */
 import {
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -1145,3 +1146,41 @@ export const unitMaps = pgTable("unit_maps", {
     .notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** bytea column: file contents kept in Postgres. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Files kept in the database (STUDYOS_FILES=db), for hosts whose disk is wiped
+ * on every restart. The key is the path under storage/ (e.g. "acquired/imu-cet/ab12.pdf").
+ */
+export const storedFiles = pgTable("stored_files", {
+  key: text("key").primaryKey(),
+  body: bytea("body").notNull(),
+  size: integer("size").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Heavy work waiting for the cloud worker (GitHub Actions), used when the API
+ * runs on a small free server (STUDYOS_HEAVY=worker): reading scanned papers
+ * (OCR), collecting papers, checking official pages.
+ */
+export const cloudJobs = pgTable(
+  "cloud_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** acquire | radar | import-file | library-doc */
+    kind: text("kind").notNull(),
+    examId: text("exam_id"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    /** queued | running | done | failed */
+    state: text("state").notNull().default("queued"),
+    /** One plain line for the app: what happened. */
+    message: text("message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("cloud_jobs_state_idx").on(t.state, t.createdAt)],
+);

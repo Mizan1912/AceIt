@@ -11,6 +11,11 @@
  * - Login attempts are rate-limited per address and overall.
  * - CSRF: every state-changing request must carry the X-StudyOS header, which
  *   another site cannot add without a CORS preflight that the server refuses.
+ * - The Android app runs from its own origin (https://localhost), where the
+ *   server's cookie is a third-party cookie. It asks for the session token in
+ *   the login answer (X-StudyOS-App: 1), keeps it on the phone and sends it as
+ *   "Authorization: Bearer". Pictures and videos (plain <img>/<video> GETs) may
+ *   carry it as ?access_token=, which the server's log hides.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
@@ -42,6 +47,12 @@ export async function checkPassword(pw: string, stored: string): Promise<boolean
 }
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 const tokenOf = (req: FastifyRequest) => {
+  const auth = req.headers.authorization;
+  if (auth?.startsWith("Bearer ")) return auth.slice(7).trim() || null;
+  if (req.method === "GET") {
+    const q = (req.query as Record<string, unknown> | undefined)?.access_token;
+    if (typeof q === "string" && q) return q;
+  }
   const raw = req.headers.cookie ?? "";
   for (const part of raw.split(";")) {
     const [k, ...v] = part.trim().split("=");
@@ -87,6 +98,8 @@ export function authRoutes(app: FastifyInstance, db: Db, required = authRequired
       "set-cookie",
       `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_DAYS * 86_400}${secure(req) ? "; Secure" : ""}`,
     );
+    // Only the Android app asks for the token itself (it cannot use the cookie).
+    return req.headers["x-studyos-app"] === "1" ? token : undefined;
   };
   const loggedIn = async (req: FastifyRequest) => {
     const t = tokenOf(req);
@@ -130,8 +143,7 @@ export function authRoutes(app: FastifyInstance, db: Db, required = authRequired
     )
       throw new HttpError(403, "bad_token", "That setup code is not right.");
     await db.insert(authSecret).values({ id: 1, passwordHash: await hashPassword(b.password) });
-    await startSession(req, reply);
-    return { ok: true };
+    return { ok: true, token: await startSession(req, reply) };
   });
 
   app.post("/api/auth/login", async (req, reply) => {
@@ -141,8 +153,7 @@ export function authRoutes(app: FastifyInstance, db: Db, required = authRequired
     const [s] = await db.select().from(authSecret);
     if (!s || !(await checkPassword(b.password, s.passwordHash)))
       throw new HttpError(401, "bad_password", "That password is not right.");
-    await startSession(req, reply);
-    return { ok: true };
+    return { ok: true, token: await startSession(req, reply) };
   });
 
   app.post("/api/auth/logout", async (req, reply) => {
@@ -165,7 +176,6 @@ export function authRoutes(app: FastifyInstance, db: Db, required = authRequired
       .set({ passwordHash: await hashPassword(b.password), updatedAt: new Date() })
       .where(eq(authSecret.id, 1));
     await db.delete(authSessions);
-    await startSession(req, reply);
-    return { ok: true };
+    return { ok: true, token: await startSession(req, reply) };
   });
 }

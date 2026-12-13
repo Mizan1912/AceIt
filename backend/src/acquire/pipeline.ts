@@ -6,9 +6,8 @@
  * Every step is logged to acq_events so failures are visible (U9). Raw
  * snapshots are kept on disk under storage/acquired/<exam>/ for re-parsing.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { loadFile, saveFile, STORAGE_DIR } from "../lib/files";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import type { AcqSourceState, ProvenanceClass } from "@studyos/shared";
 import type { Db } from "../db/client";
@@ -67,8 +66,7 @@ import { ensureUnsortedTopic, examTopics } from "./exam-topics";
 import { search, searchProviders } from "./search";
 import { TopicMapper, type TopicRef } from "./topics";
 
-export const STORAGE_DIR =
-  process.env.STUDYOS_STORAGE_DIR ?? fileURLToPath(new URL("../../../storage", import.meta.url));
+export { STORAGE_DIR } from "../lib/files";
 
 /** Below this topic-match score a question waits for review instead of joining the bank. */
 export const AUTO_APPROVE_MIN_TOPIC_SCORE = 30;
@@ -428,12 +426,10 @@ export class Pipeline {
     }
   }
 
-  private saveSnapshot(body: Buffer, ext: string) {
+  private async saveSnapshot(body: Buffer, ext: string) {
     const hash = sha256(body);
-    const dir = join(STORAGE_DIR, "acquired", this.examId);
-    mkdirSync(dir, { recursive: true });
-    const path = join(dir, `${hash.slice(0, 40)}.${ext}`);
-    writeFileSync(path, body);
+    const path = join(STORAGE_DIR, "acquired", this.examId, `${hash.slice(0, 40)}.${ext}`);
+    await saveFile(this.db, path, body);
     return { hash, path };
   }
 
@@ -510,7 +506,7 @@ export class Pipeline {
     }
     this.stats.fetched++;
     const isPdfDoc = ex.method.startsWith("pdf");
-    const snap = this.saveSnapshot(res.body, isPdfDoc ? "pdf" : "html");
+    const snap = await this.saveSnapshot(res.body, isPdfDoc ? "pdf" : "html");
     const text = ex.pages.join("\n");
     const title = src.title || ex.title || null;
 
@@ -1251,7 +1247,8 @@ export async function reparseAll(
     .where(and(eq(acqSources.examId, examId), inArray(acqSources.state, ["extracted", "parsed"])));
   for (const s of rows) {
     if (!s.snapshotPath) continue;
-    const body = readFileSync(s.snapshotPath);
+    const body = await loadFile(db, s.snapshotPath);
+    if (!body) continue;
     const ex = await extract(body, s.mimeType ?? "", s.canonicalUrl);
     const n = await p.parseSource(s.id, ex.pages, {
       sourceType: s.sourceType,

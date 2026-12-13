@@ -6,7 +6,7 @@
  */
 import type { FastifyInstance } from "fastify";
 import { and, desc, eq } from "drizzle-orm";
-import { mkdirSync, rmSync, statSync, createReadStream, writeFileSync } from "node:fs";
+import { filesInDb, loadFile, removeFile, saveFile } from "../lib/files";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Db } from "../db/client";
@@ -71,7 +71,9 @@ export function backgroundRoutes(app: FastifyInstance, db: Db) {
       );
     if (img && body.length > 12 * 1024 * 1024)
       throw new HttpError(400, "too_big", "Pictures can be up to 12 MB.");
-    mkdirSync(BACKGROUND_DIR, { recursive: true });
+    // On a cloud host files live in the 1 GB database, so videos stay small there.
+    if (filesInDb() && body.length > 25 * 1024 * 1024)
+      throw new HttpError(400, "too_big", "On the online server, videos can be up to 25 MB.");
     const [row] = await db
       .insert(customBackgrounds)
       .values({
@@ -83,7 +85,7 @@ export function backgroundRoutes(app: FastifyInstance, db: Db) {
       })
       .returning();
     const file = `${row!.id}.${img ?? vid}`;
-    writeFileSync(join(BACKGROUND_DIR, file), body);
+    await saveFile(db, join(BACKGROUND_DIR, file), body);
     const [done] = await db
       .update(customBackgrounds)
       .set({ file })
@@ -123,7 +125,7 @@ export function backgroundRoutes(app: FastifyInstance, db: Db) {
       .where(and(eq(customBackgrounds.id, id), eq(customBackgrounds.userId, p.id)))
       .returning();
     if (!row) throw notFound("Background");
-    rmSync(join(BACKGROUND_DIR, row.file), { force: true });
+    await removeFile(db, join(BACKGROUND_DIR, row.file));
     return { ok: true };
   });
 
@@ -136,13 +138,9 @@ export function backgroundRoutes(app: FastifyInstance, db: Db) {
       .from(customBackgrounds)
       .where(and(eq(customBackgrounds.id, id), eq(customBackgrounds.userId, p.id)));
     if (!row) throw notFound("Background");
-    const path = join(BACKGROUND_DIR, row.file);
-    let size: number;
-    try {
-      size = statSync(path).size;
-    } catch {
-      throw notFound("Background file");
-    }
+    const data = await loadFile(db, join(BACKGROUND_DIR, row.file));
+    if (!data) throw notFound("Background file");
+    const size = data.length;
     const type = MIME[row.file.split(".").pop()!] ?? "application/octet-stream";
     reply
       .header("content-type", type)
@@ -159,8 +157,8 @@ export function backgroundRoutes(app: FastifyInstance, db: Db) {
         .code(206)
         .header("content-range", `bytes ${start}-${end}/${size}`)
         .header("content-length", end - start + 1)
-        .send(createReadStream(path, { start, end }));
+        .send(data.subarray(start, end + 1));
     }
-    return reply.header("content-length", size).send(createReadStream(path));
+    return reply.header("content-length", size).send(data);
   });
 }

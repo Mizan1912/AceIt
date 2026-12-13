@@ -1,0 +1,30 @@
+# Render Blueprint: New → Blueprint → pick this repository. Free plan, no card.
+# Secrets marked "sync: false" are typed into Render's page during setup,
+# never committed. Full steps: docs/HOSTING.md.
+services:
+  - type: web
+    name: aceit
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/Dockerfile.cloud
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: STUDYOS_SETUP_TOKEN
+        generateValue: true
+      - key: GITHUB_DISPATCH_TOKEN
+        sync: false
+      - key: GITHUB_REPO
+        value: Mizan1912/AceIt
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
