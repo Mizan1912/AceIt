@@ -47,7 +47,7 @@ export const MOVE_AT = 0.85;
 const KEYWORD_MIN = 25;
 const REVIEWER = "Sorter (in app)";
 const PACE_MS = Number(process.env.STUDYOS_SORT_PACE_MS ?? 1500);
-const PAUSE_MIN = 30;
+const PAUSE_MIN = 15;
 const SUBJECTS_WITH_TOPICS = new Set(["physics", "chemistry", "mathematics", "english"]);
 
 type Row = {
@@ -306,7 +306,7 @@ async function ask(
     const err = e as Error & { code?: string };
     if (err.code === "ai_off" || allowed.length === 0)
       return { kind: "limit", why: "No AI service is allowed in Setup → AI providers." };
-    if (/free limit|resting|rate.?limit|429|quota/i.test(err.message))
+    if (/every ai provider you allowed is at its free limit|429|quota exceeded/i.test(err.message))
       return { kind: "limit", why: "The free AI limit is used up for now." };
     return { kind: "error", why: err.message.slice(0, 160) };
   }
@@ -455,7 +455,12 @@ async function work(db: Db, run: typeof sortRuns.$inferSelect, until: number) {
       pending.shift();
       continue;
     }
-    const a = await ask(db, q, c, refs, allowed);
+    let a = await ask(db, q, c, refs, allowed);
+    // Free services sometimes send an empty answer: one more try before counting it.
+    if (a.kind === "error") {
+      await new Promise((r) => setTimeout(r, 3000));
+      a = await ask(db, q, c, refs, allowed);
+    }
     if (a.kind === "limit" || (a.kind === "error" && errorsInRow >= 2)) {
       const at = new Date(Date.now() + PAUSE_MIN * 60_000);
       await save({
