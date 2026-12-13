@@ -12,12 +12,15 @@ import { Card, btnPrimary, btnSecondary } from "./ui";
 
 /** Ask the server at this address whether it is an AceIt server. */
 async function check(address: string): Promise<string | null> {
+  const lan = address.startsWith("http://");
   try {
     const res = await fetch(`${address}/api/health`, { signal: AbortSignal.timeout(75_000) });
     const json = (await res.json()) as { ok?: boolean };
     return res.ok && json.ok ? null : "That address answered, but it is not an AceIt server.";
   } catch {
-    return "Can't reach that address. Check the spelling and your internet. A sleeping free server can take a minute to wake: try again.";
+    return lan
+      ? "Can't reach your laptop. Check: the phone and laptop are on the same Wi-Fi, the laptop is awake with AceIt running, and the address (it changes if your Wi-Fi gives the laptop a new one: run ipconfig)."
+      : "Can't reach that address. Check the spelling and your internet. A sleeping free server can take a minute to wake: try again.";
   }
 }
 
@@ -26,13 +29,15 @@ async function check(address: string): Promise<string | null> {
  * Form pattern: one labelled field, one action.
  */
 export function ServerAddressForm({ onSaved }: { onSaved: () => void }) {
-  const [value, setValue] = useState(serverAddress().replace(/^https:\/\//, ""));
+  const [value, setValue] = useState(serverAddress().replace(/^https?:\/\//, ""));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {
     const address = normaliseAddress(value);
     if (!address) {
-      setError("Type the address of your server, like aceit-xxxx.onrender.com.");
+      setError(
+        "Type an address like aceit-xxxx.onrender.com, or your laptop's like 192.168.1.10:5173.",
+      );
       return;
     }
     setBusy(true);
@@ -55,7 +60,8 @@ export function ServerAddressForm({ onSaved }: { onSaved: () => void }) {
       <label className="block text-sm">
         <span className="font-medium">Server address</span>
         <span className="block text-xs text-muted">
-          The address Render gave your AceIt server, for example aceit-xxxx.onrender.com.
+          Online server: the address Render gave you, like aceit-xxxx.onrender.com. Your laptop on
+          the same Wi-Fi: its address and port, like 192.168.1.10:5173.
         </span>
         <input
           value={value}

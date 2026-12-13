@@ -37,11 +37,12 @@ const store = {
 export function normaliseAddress(raw: string): string | null {
   let s = raw.trim();
   if (!s) return null;
-  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
+  // A laptop on your own Wi-Fi (192.168.x.x and friends) speaks plain http.
+  const lan = /^(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+  if (!/^https?:\/\//i.test(s)) s = `${lan.test(s) ? "http" : "https"}://${s}`;
   try {
     const u = new URL(s);
-    if (u.protocol !== "https:" && !/^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(u.hostname))
-      return null;
+    if (u.protocol !== "https:" && !lan.test(u.hostname)) return null;
     return `${u.protocol}//${u.host}`;
   } catch {
     return null;

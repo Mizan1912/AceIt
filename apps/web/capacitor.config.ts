@@ -10,8 +10,10 @@ const config: CapacitorConfig = {
   appName: "AceIt",
   webDir: "dist",
   android: {
-    // Your server must use https (Render does); no plain-http traffic.
-    allowMixedContent: false,
+    // The app page is https://localhost; a laptop on your own Wi-Fi answers on
+    // plain http (http://192.168.x.x:5173), so the WebView must allow that.
+    // The app accepts http only for private addresses (src/lib/server.ts).
+    allowMixedContent: true,
   },
   plugins: {
     SplashScreen: {

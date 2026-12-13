@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is allowed so the app can talk to your laptop on your own Wi-Fi
+  (like http://192.168.1.10:5173). Android cannot limit this to private
+  address ranges, so it is allowed in general; the app itself only accepts
+  http for private addresses (src/lib/server.ts) and https for everything else.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
