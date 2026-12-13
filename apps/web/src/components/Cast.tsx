@@ -118,6 +118,7 @@ function ArtPortrait({
         width={size}
         height={size}
         decoding="async"
+        loading="lazy"
         style={flip ? { transform: "scaleX(-1)" } : undefined}
       />
     </span>

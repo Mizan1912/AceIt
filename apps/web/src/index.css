@@ -1560,3 +1560,483 @@ html[data-fx="full"] .art-portrait::after {
     transform: translateX(120%);
   }
 }
+
+/* ===================================================================== */
+/* Navigation (Nav.tsx): all worlds, with Scout styling further down.    */
+/* ===================================================================== */
+.brand-mark {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-brand);
+}
+.brand-emblem {
+  display: none;
+}
+html[data-world="scout"] .brand-emblem {
+  display: block;
+}
+.brand-word {
+  font-family: var(--font-display, inherit);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+html[data-world="scout"] .brand-word {
+  font-size: 1.6rem;
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.nav-top {
+  align-items: center;
+  gap: 0.125rem;
+  flex-wrap: wrap;
+}
+.nav-link {
+  position: relative;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.6rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  transition:
+    color 150ms,
+    background-color 150ms;
+}
+.nav-link:hover {
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-canvas) 70%, transparent);
+}
+.nav-link[data-active="true"] {
+  color: var(--color-brand);
+  font-weight: 600;
+}
+.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0.6rem;
+  right: 0.6rem;
+  bottom: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-brand);
+  transform: scaleX(0);
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nav-link[data-active="true"]::after {
+  transform: scaleX(1);
+}
+.nav-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: 15rem;
+  padding: 0.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 12px 30px -12px rgb(0 0 0 / 0.45);
+  animation: menu-in 160ms ease-out both;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.nav-group {
+  margin: 0.5rem 0.5rem 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.nav-menu-link,
+.nav-drawer-link {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.6rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+.nav-menu-link:hover,
+.nav-drawer-link:hover {
+  background: var(--color-canvas);
+}
+.nav-menu-link[data-active="true"],
+.nav-drawer-link[data-active="true"] {
+  color: var(--color-brand);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--color-brand) 12%, transparent);
+}
+.nav-profile {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 2px solid var(--color-line);
+  font-weight: 700;
+  color: var(--color-brand);
+}
+.nav-profile:hover {
+  border-color: var(--color-brand);
+}
+/* Phone bottom bar. */
+.nav-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  border-top: 1px solid var(--color-line);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.nav-tab {
+  display: flex;
+  min-height: 56px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  transition:
+    color 150ms,
+    transform 120ms;
+}
+.nav-tab:active {
+  transform: scale(0.94);
+}
+.nav-tab[data-active="true"] {
+  color: var(--color-brand);
+}
+.nav-tab[data-active="true"] svg {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-brand) 60%, transparent));
+}
+/* Phone drawer. */
+.nav-drawer-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 0.55);
+  animation: fade-in 160ms ease-out both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.nav-drawer {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(92vw, 380px);
+  overflow-y: auto;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  background: var(--color-surface);
+  border-left: 3px solid var(--color-brand);
+  animation: drawer-in 260ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+.nav-drawer-title {
+  font-family: var(--font-display, inherit);
+  font-size: 1.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.nav-close {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+}
+.nav-drawer-link {
+  border: 1px solid var(--color-line);
+  font-size: 0.85rem;
+}
+
+/* Scout: inked bar, slanted active tag, ember glow. */
+html[data-world="scout"] .nav-link {
+  font-family: var(--font-title);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.82rem;
+}
+html[data-world="scout"] .nav-link::after {
+  height: 4px;
+  bottom: 4px;
+  background: linear-gradient(90deg, var(--accent2), var(--glow));
+  transform-origin: left;
+  clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%);
+}
+html[data-world="scout"] .nav-menu,
+html[data-world="scout"] .nav-drawer {
+  border: 2.5px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 5px 5px 0 var(--panel-shadow);
+}
+html[data-world="scout"] .nav-drawer {
+  border-width: 0 0 0 4px;
+  border-left-color: var(--glow);
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--ink) 18%, transparent) 1px, transparent 1.5px)
+      0 0 / 7px 7px,
+    var(--color-surface);
+}
+html[data-world="scout"] .nav-drawer-link,
+html[data-world="scout"] .nav-menu-link {
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-radius: 3px;
+}
+html[data-world="scout"] .nav-drawer-link[data-active="true"],
+html[data-world="scout"] .nav-menu-link[data-active="true"] {
+  background: var(--color-brand);
+  color: var(--color-surface);
+  box-shadow: 3px 3px 0 var(--panel-shadow);
+}
+html[data-world="scout"] .nav-tabs {
+  border-top: 3px solid var(--ink);
+  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+}
+html[data-world="scout"] .nav-tab {
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+html[data-world="scout"] .nav-tab[data-active="true"] {
+  color: var(--glow);
+}
+html[data-world="scout"] .nav-tab[data-active="true"] span {
+  border-bottom: 2px solid var(--glow);
+}
+html[data-world="scout"] .nav-profile {
+  border-radius: 4px;
+  border: 2.5px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--panel-shadow);
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  background: var(--color-surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-menu,
+  .nav-drawer,
+  .nav-drawer-wrap {
+    animation: none;
+  }
+}
+
+/* ---- Scout: text colours, form controls, focus, tables, loaders, empty states ---- */
+html[data-world="scout"] {
+  --color-ink: #1d1a14;
+  --color-muted: #5e5747;
+}
+html[data-world="scout"][data-theme="dark"] {
+  --color-ink: #ece6d6;
+  --color-muted: #b3ab96;
+}
+html[data-world="scout"] body {
+  color: var(--color-ink);
+}
+html[data-world="scout"] :focus-visible {
+  outline: 3px solid var(--glow);
+  outline-offset: 2px;
+}
+html[data-world="scout"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+html[data-world="scout"] select,
+html[data-world="scout"] textarea {
+  border: 2px solid color-mix(in srgb, var(--ink) 70%, var(--color-line));
+  border-radius: 3px;
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+}
+html[data-world="scout"][data-theme="dark"]
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+html[data-world="scout"][data-theme="dark"] select,
+html[data-world="scout"][data-theme="dark"] textarea {
+  border-color: #4a5046;
+}
+html[data-world="scout"] input:focus,
+html[data-world="scout"] select:focus,
+html[data-world="scout"] textarea:focus {
+  border-color: var(--glow);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--glow) 25%, transparent);
+  outline: none;
+}
+html[data-world="scout"] input[type="range"],
+html[data-world="scout"] input[type="checkbox"],
+html[data-world="scout"] input[type="radio"] {
+  accent-color: var(--glow);
+}
+html[data-world="scout"] th {
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.78rem;
+  border-bottom: 2px solid var(--ink);
+}
+html[data-world="scout"][data-theme="dark"] th {
+  border-bottom-color: #4a5046;
+}
+html[data-world="scout"] .btn-fx:not(.bg-brand) {
+  border-radius: 3px;
+}
+html[data-world="scout"] .btn-fx.border {
+  border-width: 2px;
+  border-color: color-mix(in srgb, var(--ink) 60%, var(--color-line));
+}
+html[data-world="scout"][data-theme="dark"] .btn-fx.border {
+  border-color: #4a5046;
+}
+html[data-world="scout"][data-fx="full"] .btn-fx.border:not(:disabled):hover {
+  border-color: var(--glow);
+  box-shadow: 3px 3px 0 var(--panel-shadow);
+  transform: translate(-1px, -1px);
+}
+html[data-world="scout"] .empty {
+  border: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
+  background: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--ink) 12%, transparent) 1px,
+      transparent 1.5px
+    )
+    0 0 / 8px 8px;
+}
+html[data-world="scout"] .empty > p:first-child {
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+/* Scrollbars. */
+html[data-world="scout"] {
+  scrollbar-color: color-mix(in srgb, var(--glow) 70%, var(--ink)) transparent;
+}
+/* Loader: an ink ring with an ember spark. */
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.loader {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--color-muted) 35%, transparent);
+  border-top-color: var(--glow, var(--color-brand));
+  animation: spin 800ms linear infinite;
+}
+html[data-world="scout"] .loader {
+  border-radius: 3px;
+  border-color: var(--ink);
+  border-top-color: var(--glow);
+  border-width: 3px;
+  animation: spin-step 1s steps(4) infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes spin-step {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Page titles: a title card with an ember slash. */
+html[data-world="scout"] .page-title h1::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.8em;
+  margin-right: 0.35em;
+  background: var(--glow);
+  clip-path: polygon(30% 0, 100% 0, 70% 100%, 0 100%);
+  vertical-align: -0.05em;
+}
+html[data-world="scout"][data-fx="full"] .page-title > div:first-child {
+  animation: title-in 420ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+@keyframes title-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader {
+    animation-duration: 3s;
+  }
+}
+/* Bottom bar and drawer are phone/tablet only; the top bar takes over at 1024 px. */
+.nav-top {
+  flex-wrap: nowrap;
+}
+@media (min-width: 1024px) {
+  .nav-tabs,
+  .nav-drawer-wrap {
+    display: none;
+  }
+}
+/* Bottom bar and drawer are phone/tablet only; the top bar takes over at 1024 px. */
+.nav-top {
+  flex-wrap: nowrap;
+}
+@media (min-width: 1024px) {
+  .nav-tabs,
+  .nav-drawer-wrap {
+    display: none;
+  }
+}
+/* Scout dialogs: an inked panel that drops in. */
+html[data-world="scout"] [role="dialog"][aria-modal="true"] > div:not(.nav-drawer) {
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 6px 6px 0 var(--panel-shadow);
+}
+html[data-world="scout"][data-theme="dark"]
+  [role="dialog"][aria-modal="true"]
+  > div:not(.nav-drawer) {
+  border-color: #4a5046;
+}
+html[data-world="scout"][data-fx="full"] [role="dialog"][aria-modal="true"] > div:not(.nav-drawer) {
+  animation: dialog-in 220ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-world="scout"] [role="dialog"] > div {
+    animation: none !important;
+  }
+}

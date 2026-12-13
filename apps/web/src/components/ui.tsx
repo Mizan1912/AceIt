@@ -148,12 +148,17 @@ export function ErrorNote({ error }: { error: unknown }) {
 }
 
 export function Loading({ what = "Loading" }: { what?: string }) {
-  return <p className="text-sm text-muted">{what}…</p>;
+  return (
+    <p className="loading text-sm text-muted" role="status">
+      <span className="loader" aria-hidden />
+      {what}…
+    </p>
+  );
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-line p-8 text-center">
+    <div className="empty rounded-lg border border-dashed border-line p-8 text-center">
       <p className="font-medium">{title}</p>
       {children && <div className="mt-2 text-sm text-muted">{children}</div>}
     </div>

@@ -10,12 +10,18 @@ import type { Mood } from "../components/face";
 export const ART_SCENES: Partial<Record<SceneId, { file: string; focusY: number }>> = {
   garden: { file: "bg-garden.webp", focusY: 55 },
   arena: { file: "bg-arena.webp", focusY: 55 },
+  deck: { file: "bg-deck.webp", focusY: 50 },
+  lair: { file: "bg-lair.webp", focusY: 45 },
+  stars: { file: "bg-stars.webp", focusY: 40 },
+  archive: { file: "bg-archive.webp", focusY: 55 },
+  harbor: { file: "bg-harbor.webp", focusY: 45 },
 };
 
 export type Expression = "neutral" | "smile" | "battle";
 /** Portraits per character and expression. */
 export const ART_PORTRAITS: Record<string, Partial<Record<Expression, string>>> = {
   aya: { neutral: "aya-neutral.webp", smile: "aya-smile.webp", battle: "aya-battle.webp" },
+  tobin: { neutral: "tobin-neutral.webp", smile: "tobin-smile.webp", battle: "tobin-battle.webp" },
 };
 export const ART_GIANTS: Record<string, string> = { grimhorn: "giant-grimhorn.webp" };
 export const ART_CUTINS: Record<string, string> = { aya: "cutin-aya.webp" };
