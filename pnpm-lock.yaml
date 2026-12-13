@@ -44,6 +44,9 @@ importers:
       '@capacitor/app':
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
+      '@capacitor/background-runner':
+        specifier: 4.1.0
+        version: 4.1.0(@capacitor/core@9.2.0)
       '@capacitor/core':
         specifier: ^9.2.0
         version: 9.2.0
@@ -305,6 +308,11 @@ packages:
     resolution: {integrity: sha512-6fi6bYunaawAZ9kkbJheB1Kon7AbqS3AYblQ2ocAnHGyO7YQX3gsgcH7hptklrpbcLT8B6KMyuBZqfDgChCyrw==}
     engines: {node: '>=20.9.0'}
     hasBin: true
+
+  '@capacitor/background-runner@4.1.0':
+    resolution: {integrity: sha512-ZllnWZuTkNIftH4zH4Ad2LJkkOtsZhp3roGYmEbmsrkBwTIDSHX6ugwdteiOhJDDb4YIu0VYpb13ujWOcK3u9w==}
+    peerDependencies:
+      '@capacitor/core': '>=9.0.0'
 
   '@capacitor/cli@9.2.0':
     resolution: {integrity: sha512-/TOfn66hinspi23kd/7+aVCDsW2R/SJ/J4Dm+sdhLPHx7GFEYePxwf3/BWsDHmIYlKNPbbke7AaZiQDaV5uzag==}
@@ -3215,6 +3223,10 @@ snapshots:
       - '@types/node'
       - encoding
       - supports-color
+
+  '@capacitor/background-runner@4.1.0(@capacitor/core@9.2.0)':
+    dependencies:
+      '@capacitor/core': 9.2.0
 
   '@capacitor/cli@9.2.0':
     dependencies:

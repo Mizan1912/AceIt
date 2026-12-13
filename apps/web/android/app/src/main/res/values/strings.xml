@@ -4,4 +4,8 @@
     <string name="title_activity_main">AceIt</string>
     <string name="package_name">app.aceit.study</string>
     <string name="custom_url_scheme">app.aceit.study</string>
+    <string name="sc_focus">Focus</string>
+    <string name="sc_practise">Practise</string>
+    <string name="sc_mistakes">Mistakes</string>
+    <string name="sc_test">Mock test</string>
 </resources>

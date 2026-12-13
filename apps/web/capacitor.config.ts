@@ -1,3 +1,4 @@
+/// <reference types="@capacitor/background-runner" />
 import type { CapacitorConfig } from "@capacitor/cli";
 
 /**
@@ -16,6 +17,16 @@ const config: CapacitorConfig = {
     allowMixedContent: true,
   },
   plugins: {
+    // Background check every 30 min, also with the app closed:
+    // prayer times, Exam Radar changes, study reminders (public/runners/background.js).
+    BackgroundRunner: {
+      label: "app.aceit.study.check",
+      src: "runners/background.js",
+      event: "check",
+      repeat: true,
+      interval: 30,
+      autoStart: true,
+    },
     SplashScreen: {
       launchShowDuration: 2000,
       launchAutoHide: false,

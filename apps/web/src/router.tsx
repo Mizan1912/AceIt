@@ -26,6 +26,7 @@ import { AiCheckPage } from "./pages/AiCheck";
 import { SkillsPage } from "./pages/Skills";
 import { NewsPage } from "./pages/News";
 import { PaperAnswersPage } from "./pages/PaperAnswers";
+import { FocusModePage } from "./pages/FocusMode";
 
 const root = createRootRoute({ component: Layout });
 const r = <P extends string>(path: P, component: () => React.ReactNode) =>
@@ -80,6 +81,7 @@ const routeTree = root.addChildren([
   r("/check-ai", AiCheckPage),
   r("/skills", SkillsPage),
   r("/news", NewsPage),
+  r("/focus", FocusModePage),
   paperRoute,
 ]);
 

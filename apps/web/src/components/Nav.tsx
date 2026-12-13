@@ -23,6 +23,7 @@ export const GROUPS: { title: string; items: Item[]; tools?: boolean }[] = [
     title: "Study",
     items: [
       { to: "/plan", label: "My plan", icon: "map" },
+      { to: "/focus", label: "Focus mode", icon: "clock" },
       { to: "/cards", label: "Flashcards", icon: "cards" },
       { to: "/papers", label: "Past papers", icon: "scroll" },
       { to: "/tutor", label: "AI tutor", icon: "spark" },

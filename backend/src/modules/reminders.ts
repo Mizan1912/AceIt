@@ -9,7 +9,9 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "../db/client";
 import type { ReminderPrefs } from "../db/schema";
 import { preferencesOf } from "./ai-tutor";
-import { prayerReminder, prayerWindowAt } from "./prayer";
+import { prayerDay, prayerReminder, prayerWindowAt } from "./prayer";
+import { and, desc, eq, gte } from "drizzle-orm";
+import { acqChanges, acqSources } from "../db/schema";
 import { milestoneReminders } from "./milestones";
 import { currentProfile } from "../lib/user";
 import { buildToday, type TodayDto } from "./today";
@@ -123,6 +125,76 @@ export function reminderRoutes(app: FastifyInstance, db: Db) {
       settings: { ...DEFAULT_REMINDERS, ...prefs.reminders },
       notificationsOn: !!prefs.notificationsOn,
       ...r,
+    };
+  });
+
+  /**
+   * Android app, background check (every 15–60 min, app closed): what to show
+   * as phone notifications. Prayer times for the next 3 days (scheduled on the
+   * phone at the exact minute), new Exam Radar changes, and due study reminders.
+   * The phone remembers which ids it already showed.
+   */
+  app.get("/api/phone/alerts", async () => {
+    const [today, prefs] = await Promise.all([buildToday(db), preferencesOf(db)]);
+    const now = new Date();
+    const r = remindersFor(today, prefs.reminders, now);
+    if (prayerWindowAt(prefs.prayer, now))
+      r.reminders = r.reminders.filter((x) => x.category === "exam");
+    const examId = (await currentProfile(db))?.examId;
+    if (examId && (prefs.reminders?.exam ?? true))
+      r.reminders.push(...(await milestoneReminders(db, examId, now)));
+    const prayers =
+      prefs.prayer?.on && prefs.prayer.remind !== false
+        ? [0, 1, 2].flatMap((d) =>
+            (prayerDay(prefs.prayer, now, d)?.times ?? [])
+              .filter((t) => t.name !== "sunrise" && new Date(t.at).getTime() > now.getTime())
+              .map((t) => ({
+                id: `prayer-${t.at}`,
+                at: t.at,
+                title: `${t.label} ${t.time}`,
+                body: `It's time for ${t.label}.`,
+              })),
+          )
+        : [];
+    const radar = examId
+      ? await db
+          .select({
+            id: acqChanges.id,
+            summary: acqChanges.summary,
+            title: acqSources.title,
+            url: acqSources.canonicalUrl,
+          })
+          .from(acqChanges)
+          .innerJoin(acqSources, eq(acqSources.id, acqChanges.sourceId))
+          .where(
+            and(
+              eq(acqChanges.examId, examId),
+              eq(acqChanges.status, "new"),
+              gte(acqChanges.detectedAt, new Date(now.getTime() - 7 * 86_400_000)),
+            ),
+          )
+          .orderBy(desc(acqChanges.detectedAt))
+          .limit(5)
+      : [];
+    return {
+      prayers,
+      radar: radar
+        .filter((c) => !c.summary.startsWith("Started watching"))
+        .map((c) => ({
+          id: `radar-${c.id}`,
+          title: "Exam Radar: something changed",
+          body: `${c.title ?? c.url}: ${c.summary}`.slice(0, 200),
+          link: "/content",
+        })),
+      reminders: (r.quiet ? r.reminders.filter((x) => x.category === "exam") : r.reminders).map(
+        (x) => ({
+          id: `rem-${x.id}-${now.toISOString().slice(0, 10)}`,
+          title: x.title,
+          body: x.body,
+          link: x.link,
+        }),
+      ),
+      notificationsOn: !!prefs.notificationsOn,
     };
   });
 }

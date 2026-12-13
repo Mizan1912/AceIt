@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the AceIt icon: jump straight in. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="focus" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_focus">
+        <intent android:action="android.intent.action.VIEW" android:data="aceit://focus"
+            android:targetPackage="app.aceit.study" android:targetClass="app.aceit.study.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="practise" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_practise">
+        <intent android:action="android.intent.action.VIEW" android:data="aceit://syllabus"
+            android:targetPackage="app.aceit.study" android:targetClass="app.aceit.study.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="mistakes" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_mistakes">
+        <intent android:action="android.intent.action.VIEW" android:data="aceit://mistakes"
+            android:targetPackage="app.aceit.study" android:targetClass="app.aceit.study.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="test" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_test">
+        <intent android:action="android.intent.action.VIEW" android:data="aceit://exam"
+            android:targetPackage="app.aceit.study" android:targetClass="app.aceit.study.MainActivity" />
+    </shortcut>
+</shortcuts>

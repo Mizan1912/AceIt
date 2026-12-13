@@ -7,8 +7,18 @@
  * - Splash screen: hidden once the app has drawn.
  * - Effects: phones with few cores or little memory start on Light effects
  *   (still scenes), which you can switch back to Full in Setup → Appearance.
- * - Notifications: real Android notifications (Local Notifications plugin).
+ * - Notifications: real Android notifications (Local Notifications plugin),
+ *   in three channels you can tune in Android settings: Prayer (with the
+ *   prayer sound), Exam Radar, Study reminders.
+ * - Background check (Background Runner, public/runners/background.js): every
+ *   ~30 minutes, also with the app closed, it asks your server for prayer
+ *   times, Exam Radar changes and reminders.
+ * - Shortcuts (long-press the icon) and aceit:// links open the right page.
+ * - Focus mode: when it pulls you back from another app, you land on /focus.
  */
+import { BackgroundRunner } from "@capacitor/background-runner";
+import { Focus } from "./focus";
+import { appToken, serverAddress } from "./server";
 import { App } from "@capacitor/app";
 import { Keyboard, KeyboardResize } from "@capacitor/keyboard";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -45,6 +55,58 @@ export async function startNative(nav: Nav) {
     if (link?.startsWith("/")) nav.go(link);
   });
   setTimeout(() => void SplashScreen.hide(), 300);
+
+  void Promise.allSettled([
+    LocalNotifications.createChannel({
+      id: "prayer",
+      name: "Prayer times",
+      description: "A call at each prayer time",
+      importance: 5,
+      sound: "prayer_chime.wav",
+      vibration: true,
+      visibility: 1,
+    }),
+    LocalNotifications.createChannel({ id: "radar", name: "Exam Radar", importance: 4 }),
+    LocalNotifications.createChannel({ id: "study", name: "Study reminders", importance: 3 }),
+  ]);
+  // Android 13+: prayer calls and alerts need the notification permission (asked once).
+  void LocalNotifications.checkPermissions().then((p) =>
+    p.display === "prompt" ? LocalNotifications.requestPermissions() : p,
+  );
+  void syncBackground();
+
+  // Long-press shortcuts and aceit://page links.
+  void App.addListener("appUrlOpen", ({ url }) => {
+    const m = /^aceit:\/\/([a-z/-]*)/i.exec(url);
+    if (m) nav.go(`/${m[1]}`);
+  });
+  // Coming back to the app: refresh the background check; during focus, show the timer.
+  const onResume = async () => {
+    void syncBackground();
+    try {
+      const s = await Focus.status();
+      if (s.active && nav.path() !== "/focus") nav.go("/focus");
+    } catch {
+      /* focus plugin missing in an older build */
+    }
+  };
+  void App.addListener("resume", () => void onResume());
+  void onResume();
+}
+
+/** Give the background check the server address and sign-in, then run it once now. */
+export async function syncBackground() {
+  const label = "app.aceit.study.check";
+  try {
+    await BackgroundRunner.dispatchEvent({
+      label,
+      event: "configure",
+      details: { server: serverAddress(), token: appToken() ?? "" },
+    });
+    await BackgroundRunner.dispatchEvent({ label, event: "check", details: {} });
+  } catch {
+    /* not signed in yet, or offline: the next run tries again */
+  }
 }
 
 export async function notificationPermission(): Promise<NotificationPermission> {
