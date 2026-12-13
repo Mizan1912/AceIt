@@ -8,6 +8,7 @@ import { ErrorNote, Loading } from "./ui";
 import { SceneBackground, sceneFor } from "./Scene";
 import { battleOn } from "../lib/appearance";
 import { SignInGate } from "./SignIn";
+import { PageTransition } from "./Transitions";
 
 const NAV = [
   { to: "/", label: "Today" },
@@ -163,7 +164,11 @@ function AppShell() {
           </div>
         </header>
       )}
-      <main className={`mx-auto px-4 py-6 ${focus ? "max-w-6xl" : "max-w-5xl"}`}>
+      <PageTransition pathname={pathname} />
+      <main
+        key={pathname.startsWith("/attempt") ? "/attempt" : pathname}
+        className={`page-enter mx-auto px-4 py-6 ${focus ? "max-w-6xl" : "max-w-5xl"}`}
+      >
         {pathname === "/offline" ? (
           // Offline practice must work when StudyOS cannot be reached.
           <Outlet />
