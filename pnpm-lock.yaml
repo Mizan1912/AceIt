@@ -41,6 +41,12 @@ importers:
       '@fontsource-variable/nunito':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/oswald':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/bebas-neue':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/mochiy-pop-one':
         specifier: ^5.3.1
         version: 5.3.1
@@ -778,6 +784,12 @@ packages:
 
   '@fontsource-variable/nunito@5.3.1':
     resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
+
+  '@fontsource-variable/oswald@5.3.1':
+    resolution: {integrity: sha512-UDeUPQDpMDP9V1PKDAcbP7YOtdy/9Uu3Zardqx9ZOXsqEnlM2zPO0eMyN9M/OTJEGb8M4vkNGyWA63SigYvHhA==}
+
+  '@fontsource/bebas-neue@5.3.1':
+    resolution: {integrity: sha512-HGNIidfZwrosUnhuajVMR76AsXsvCXqIAs4/dHcNri/kWXmKBKu08304SgqAIx3FVhLAimwpioSsBgNQGEFC8w==}
 
   '@fontsource/mochiy-pop-one@5.3.1':
     resolution: {integrity: sha512-Rk+4eb+NXAsP4RGpL+3nfAedQvLfZWB/XfGcp8T5ZCGFwN26EiVybfGBLGeLG3t5ZEINyZq+dB+5IB10oF7fEQ==}
@@ -2853,6 +2865,10 @@ snapshots:
       ipaddr.js: 2.5.0
 
   '@fontsource-variable/nunito@5.3.1': {}
+
+  '@fontsource-variable/oswald@5.3.1': {}
+
+  '@fontsource/bebas-neue@5.3.1': {}
 
   '@fontsource/mochiy-pop-one@5.3.1': {}
 

@@ -151,7 +151,7 @@ export function CompanionCard() {
               aria-valuemax={100}
             >
               <div
-                className="h-2.5 rounded-full bg-gradient-to-r from-pink-400 to-violet-500"
+                className="xp-fill h-2.5 rounded-full bg-gradient-to-r from-pink-400 to-violet-500"
                 style={{ width: `${pctToNext}%` }}
               />
             </div>

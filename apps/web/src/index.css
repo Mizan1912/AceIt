@@ -711,3 +711,284 @@ html[data-fx="full"] .aura::after {
   pointer-events: none;
   animation: float-up 1100ms ease-out forwards;
 }
+
+/* ===================================================================== */
+/* Scout Regiment world (default): original dark-fantasy look. Ink        */
+/* outlines, manga panels with hard shadows, halftone corners, a          */
+/* desaturated palette with olive, rust, steel blue and ember accents.    */
+/* ===================================================================== */
+html[data-world="scout"] {
+  --font-display: "Bebas Neue", "Oswald Variable", Impact, sans-serif;
+  --font-title: "Oswald Variable", "Bebas Neue", Impact, sans-serif;
+  --sky1: #bdb59c;
+  --sky2: #e6dbc2;
+  --far: #93a19d;
+  --mid: #b2a98d;
+  --near: #8a8670;
+  --wall: #a9a089;
+  --giant: #8a6656;
+  --giant2: #614d43;
+  --mask: #dcd1b6;
+  --dust: #d3c7a9;
+  --ink: #1b1915;
+  --accent: #4f6b3a;
+  --bloom: #e2711d;
+  --trunk: #6b5a48;
+  --glow: #e2711d;
+  --sun: #f2d48a;
+  --star: #fff3d6;
+  --emblem-bg: #4f6b3a;
+  --emblem-fg: #e9e4d4;
+  --panel-shadow: #1b1915;
+  --color-brand: #3f5a2e;
+  --color-brand-dark: #2c4120;
+  --accent2: #a4442a;
+  --color-canvas: #efe7d6;
+  --color-surface: #fbf7ee;
+  --color-line: #b9ad8e;
+  --color-blue-50: #e9eadb;
+  --color-blue-200: #c9cfb0;
+}
+html[data-world="scout"][data-theme="dark"] {
+  --sky1: #0f1316;
+  --sky2: #2b221c;
+  --far: #1f2b31;
+  --mid: #2a2e2b;
+  --near: #181a18;
+  --wall: #3a3b35;
+  --giant: #4d3028;
+  --giant2: #34241f;
+  --mask: #8f8471;
+  --dust: #3e3731;
+  --ink: #050505;
+  --accent: #6f8f4e;
+  --bloom: #ff8a2a;
+  --glow: #ff8a2a;
+  --sun: #f5c46b;
+  --star: #ffe2b0;
+  --emblem-bg: #3f5a2e;
+  --emblem-fg: #e9e4d4;
+  --panel-shadow: #000000;
+  --color-brand: #a6c77f;
+  --color-brand-dark: #c6e0a3;
+  --accent2: #ec7a46;
+  --color-canvas: #121413;
+  --color-surface: #1c1f1c;
+  --color-line: #3a4038;
+  --color-blue-50: #222a22;
+  --color-blue-200: #3b4a35;
+}
+
+/* Cinematic grade: vignette and a warm haze over the scene. */
+html[data-world="scout"] .scene::after {
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 45%, rgb(20 14 8 / 0.35) 100%),
+    linear-gradient(180deg, rgb(255 240 210 / 0.08), rgb(255 250 240 / 0.35));
+}
+html[data-world="scout"][data-theme="dark"] .scene::after {
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 40%, rgb(0 0 0 / 0.6) 100%),
+    linear-gradient(180deg, rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.45));
+}
+html[data-world="scout"] .scene-svg {
+  filter: saturate(0.85) contrast(1.05);
+}
+
+/* Headings: condensed, uppercase, with an ink drop. */
+html[data-world="scout"] h1,
+html[data-world="scout"] .font-display {
+  font-family: var(--font-display);
+  font-weight: 400 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  line-height: 1;
+}
+html[data-world="scout"] h1 {
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  color: var(--color-brand);
+  text-shadow: 2px 2px 0 color-mix(in srgb, var(--accent2) 45%, transparent);
+}
+html[data-world="scout"] h2,
+html[data-world="scout"] h3 {
+  font-family: var(--font-title);
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Manga panels: ink border, hard offset shadow, halftone in the corner. */
+html[data-world="scout"]:not([data-fx="off"]) .card,
+html[data-world="scout"]:not([data-fx="off"]) .glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 2.5px solid var(--ink);
+  border-radius: 6px;
+  background:
+    linear-gradient(225deg, transparent 0, transparent 14%, var(--color-surface) 38%),
+    radial-gradient(
+        circle,
+        color-mix(in srgb, var(--ink) 30%, transparent) 1.3px,
+        transparent 1.7px
+      )
+      0 0 / 7px 7px,
+    var(--color-surface);
+  box-shadow: 5px 5px 0 var(--panel-shadow);
+}
+html[data-world="scout"][data-theme="dark"]:not([data-fx="off"]) .card,
+html[data-world="scout"][data-theme="dark"]:not([data-fx="off"]) .glass {
+  border-color: #000;
+  background:
+    linear-gradient(225deg, transparent 0, transparent 14%, var(--color-surface) 38%),
+    radial-gradient(
+        circle,
+        color-mix(in srgb, var(--glow) 35%, transparent) 1.3px,
+        transparent 1.7px
+      )
+      0 0 / 7px 7px,
+    var(--color-surface);
+  box-shadow:
+    5px 5px 0 #000,
+    inset 0 0 0 1px color-mix(in srgb, var(--glow) 18%, transparent);
+}
+html[data-world="scout"]:not([data-fx="off"]) .page-title > div:first-child {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  border-left: 6px solid var(--accent2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-world="scout"]:not([data-fx="off"]) header.app-header {
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  border-bottom: 3px solid var(--ink);
+}
+
+/* Buttons: inked, squared, a hard shadow that presses in. */
+html[data-world="scout"] .btn-fx {
+  border-radius: 4px;
+}
+html[data-world="scout"] .btn-fx.bg-brand {
+  background-image: linear-gradient(
+    160deg,
+    var(--color-brand) 0 60%,
+    color-mix(in srgb, var(--color-brand) 70%, var(--accent2)) 100%
+  );
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--panel-shadow);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+}
+html[data-world="scout"][data-fx="full"] .btn-fx.bg-brand:not(:disabled):hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--panel-shadow);
+}
+html[data-world="scout"][data-fx="full"] .btn-fx.bg-brand:not(:disabled):active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--panel-shadow);
+}
+html[data-world="scout"][data-theme="dark"] .btn-fx.bg-brand {
+  color: #0f140b;
+}
+
+/* Embers rise, ash drifts down. */
+html[data-world="scout"] .particle {
+  top: auto;
+  bottom: -5%;
+  border-radius: 1px;
+  width: calc(var(--size) * 0.45);
+  height: calc(var(--size) * 0.45);
+  background: var(--glow);
+  box-shadow:
+    0 0 10px var(--glow),
+    0 0 2px #fff3c0;
+  animation-name: ember;
+}
+html[data-world="scout"] .particle:nth-child(3n) {
+  top: -5%;
+  bottom: auto;
+  background: color-mix(in srgb, var(--ink) 55%, var(--dust));
+  box-shadow: none;
+  border-radius: 40% 60% 50% 50%;
+  animation-name: fall;
+}
+@keyframes ember {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift), -110vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+/* Scene motion for the Scout world. */
+@keyframes breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+@keyframes eye-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes flag {
+  0%,
+  100% {
+    transform: skewY(0) scaleX(1);
+  }
+  50% {
+    transform: skewY(-4deg) scaleX(0.94);
+  }
+}
+@keyframes drift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(26px);
+  }
+}
+.scene-moving .scene-breathe {
+  animation: breathe 6s ease-in-out infinite;
+}
+.scene-moving .scene-eye {
+  animation: eye-glow 2.6s ease-in-out infinite;
+}
+.scene-moving .scene-flag {
+  animation: flag 2.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+.scene-moving .scene-drift {
+  animation: drift 9s ease-in-out infinite;
+}
+.scene-moving .scene-blink-soft {
+  animation: eye-glow 3.4s ease-in-out infinite;
+}
+/* Bars: olive to ember, inked. */
+html[data-world="scout"] .xp-fill,
+html[data-world="scout"] .hp-you {
+  background-image: linear-gradient(90deg, var(--accent), var(--glow));
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.25);
+}
+html[data-world="scout"] .hp-boss {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--accent2) 0 8px,
+    color-mix(in srgb, var(--accent2) 70%, #000) 8px 12px
+  );
+}

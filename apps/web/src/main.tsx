@@ -4,10 +4,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/mochiy-pop-one/latin-400.css";
 import "@fontsource-variable/nunito";
+import "@fontsource-variable/oswald";
+import "@fontsource/bebas-neue/latin-400.css";
 import "./index.css";
 import { router } from "./router";
-import { applyTheme, watchSystemTheme } from "./lib/appearance";
+import { applyTheme, introduceScout, watchSystemTheme } from "./lib/appearance";
 
+introduceScout();
 applyTheme();
 watchSystemTheme();
 

@@ -35,7 +35,7 @@ function HpBar({
         aria-valuemax={max}
       >
         <div
-          className={`h-full rounded-full transition-[width] duration-500 ${tone === "you" ? "bg-gradient-to-r from-emerald-400 to-teal-500" : "bg-gradient-to-r from-rose-500 to-fuchsia-500"}`}
+          className={`hp-fill hp-${tone} h-full rounded-full transition-[width] duration-500 ${tone === "you" ? "bg-gradient-to-r from-emerald-400 to-teal-500" : "bg-gradient-to-r from-rose-500 to-fuchsia-500"}`}
           style={{ width: `${pct}%` }}
         />
       </div>

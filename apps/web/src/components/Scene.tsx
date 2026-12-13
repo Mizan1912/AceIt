@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { effectLevel, getWorld, type Intensity, type World } from "../lib/appearance";
+import { SCOUT_SCENES, ScoutDefs } from "./ScoutScenes";
 
 /** Re-render when Setup changes the world, effects or plain mode. */
 export function useFx(): { level: Intensity; world: World } {
@@ -40,7 +41,8 @@ const PARTICLES = 12;
  * Battle mode, so nothing moves near the questions).
  */
 export function SceneBackground({ scene, calm }: { scene: SceneId; calm?: boolean }) {
-  const { level } = useFx();
+  const { level, world } = useFx();
+  const set = world === "scout" ? SCOUT_SCENES : SCENES;
   const moving = level === "full" && !calm;
   useEffect(() => {
     if (!moving || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -75,11 +77,12 @@ export function SceneBackground({ scene, calm }: { scene: SceneId; calm?: boolea
             <stop offset="0" stopColor="var(--glow)" stopOpacity="0.9" />
             <stop offset="1" stopColor="var(--glow)" stopOpacity="0" />
           </radialGradient>
+          {world === "scout" && <ScoutDefs />}
         </defs>
         <rect width="1600" height="900" fill="url(#sky)" />
-        <g className="layer layer-far">{SCENES[scene].far}</g>
-        <g className="layer layer-mid">{SCENES[scene].mid}</g>
-        <g className="layer layer-near">{SCENES[scene].near}</g>
+        <g className="layer layer-far">{set[scene].far}</g>
+        <g className="layer layer-mid">{set[scene].mid}</g>
+        <g className="layer layer-near">{set[scene].near}</g>
       </svg>
       {moving && (
         <div className="particles">

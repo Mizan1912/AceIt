@@ -2,7 +2,8 @@
  * Look and feel, kept on this device.
  *
  * - Theme: light / dark / same as device.
- * - World: the anime look and its palette (Sakura, Night harbor, Cyber arena) or Classic.
+ * - World: the anime look and its palette (Scout Regiment, the default; Sakura,
+ *   Night harbor, Cyber arena) or Classic.
  * - Effects: Full (animated scenes, glass, glow), Light (still scenes, no motion) or Off.
  * - Character: who cheers you on.
  * - Sound: little game sounds, off by default.
@@ -11,7 +12,7 @@
  * The page reads these from <html data-world data-fx data-style data-theme>.
  */
 export type Theme = "system" | "light" | "dark";
-export type World = "sakura" | "harbor" | "arena" | "classic";
+export type World = "scout" | "sakura" | "harbor" | "arena" | "classic";
 export type Intensity = "full" | "light" | "off";
 /** Kept for older code: anime is every world except Classic. */
 export type Style = "anime" | "classic";
@@ -26,6 +27,7 @@ const SOUND_KEY = "studyos.sound";
 const BATTLE_KEY = "studyos.battle";
 
 export const WORLDS: { id: World; label: string; sub: string }[] = [
+  { id: "scout", label: "Scout Regiment", sub: "Ink, embers, walls and giants" },
   { id: "sakura", label: "Sakura", sub: "Pink skies, falling petals" },
   { id: "harbor", label: "Night harbor", sub: "Lanterns, stars, calm sea" },
   { id: "arena", label: "Cyber arena", sub: "Neon grid and sparks" },
@@ -38,7 +40,7 @@ export const getWorld = (): World => {
   const w = localStorage.getItem(WORLD_KEY) as World | null;
   if (w && WORLDS.some((x) => x.id === w)) return w;
   // Someone who picked Classic before worlds existed keeps it.
-  return localStorage.getItem(STYLE_KEY) === "classic" ? "classic" : "sakura";
+  return localStorage.getItem(STYLE_KEY) === "classic" ? "classic" : "scout";
 };
 export const getIntensity = (): Intensity => {
   const v = localStorage.getItem(FX_KEY) as Intensity | null;
@@ -79,9 +81,9 @@ export function setWorld(w: World) {
   applyTheme();
   fire("studyos-style");
 }
-/** Older callers: anime means the Sakura world. */
+/** Older callers: anime means the default world. */
 export function setStyle(s: Style) {
-  setWorld(s === "classic" ? "classic" : getWorld() === "classic" ? "sakura" : getWorld());
+  setWorld(s === "classic" ? "classic" : getWorld() === "classic" ? "scout" : getWorld());
 }
 export function setIntensity(v: Intensity) {
   localStorage.setItem(FX_KEY, v);
@@ -103,6 +105,16 @@ export function setSound(on: boolean) {
 export function setBattle(on: boolean) {
   localStorage.setItem(BATTLE_KEY, on ? "1" : "0");
   fire("studyos-style");
+}
+
+/**
+ * Scout Regiment became the default in Dec 2026. Switch to it once (anyone on
+ * Classic stays there); after that, the world picked in Setup is kept.
+ */
+export function introduceScout() {
+  if (localStorage.getItem("studyos.scoutIntro")) return;
+  localStorage.setItem("studyos.scoutIntro", "1");
+  if (getWorld() !== "classic") localStorage.setItem(WORLD_KEY, "scout");
 }
 
 /** Follow the system setting live while the theme is "system". */
