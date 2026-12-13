@@ -12,9 +12,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { api, type CustomBackgroundDto } from "../lib/api";
 import type { SceneId } from "./Scene";
+import { ART_SCENES, artUrl } from "../lib/art";
+import type { World } from "../lib/appearance";
 
 /** The picture for this screen: one made for this scene first, then one for "all". */
-export function useBackgroundFor(scene: SceneId, enabled: boolean): CustomBackgroundDto | null {
+export function useBackgroundFor(
+  scene: SceneId,
+  enabled: boolean,
+  world?: World,
+): CustomBackgroundDto | null {
   const q = useQuery({
     queryKey: ["backgrounds"],
     queryFn: api.customBackgrounds,
@@ -23,7 +29,21 @@ export function useBackgroundFor(scene: SceneId, enabled: boolean): CustomBackgr
     retry: false,
   });
   const list = q.data?.backgrounds ?? [];
-  return list.find((b) => b.scene === scene) ?? list.find((b) => b.scene === "all") ?? null;
+  const own = list.find((b) => b.scene === scene) ?? list.find((b) => b.scene === "all");
+  if (own) return own;
+  // Then the built-in art pack in the Scout world.
+  const art = world === "scout" ? ART_SCENES[scene] : undefined;
+  if (!art) return null;
+  return {
+    id: `art-${scene}`,
+    name: scene,
+    kind: "image",
+    scene,
+    focusY: art.focusY,
+    dim: 0.3,
+    url: artUrl(art.file),
+    createdAt: "",
+  };
 }
 
 export function IllustratedBackdrop({ bg, moving }: { bg: CustomBackgroundDto; moving: boolean }) {

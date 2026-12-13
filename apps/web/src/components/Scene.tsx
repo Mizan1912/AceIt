@@ -44,7 +44,7 @@ const PARTICLES = 12;
 export function SceneBackground({ scene, calm }: { scene: SceneId; calm?: boolean }) {
   const { level, world } = useFx();
   const set = world === "scout" ? SCOUT_SCENES : SCENES;
-  const picture = useBackgroundFor(scene, level !== "off");
+  const picture = useBackgroundFor(scene, level !== "off", world);
   const moving = level === "full" && !calm;
   useEffect(() => {
     if (!moving || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

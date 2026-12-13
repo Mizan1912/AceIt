@@ -3,6 +3,7 @@ import { Mira } from "./Mira";
 import { Blush, Extras, Eyes, Mouth, type Mood } from "./face";
 import { GIANTS, SCOUT_CAST, giantArt, scoutArt, type GiantId, type ScoutId } from "./ScoutCast";
 import { getWorld } from "../lib/appearance";
+import { ART_GIANTS, artUrl, portraitFor } from "../lib/art";
 
 /**
  * StudyOS's original cast, drawn here in SVG (no outside artwork):
@@ -85,6 +86,40 @@ function Frame({
       >
         {children}
       </svg>
+    </span>
+  );
+}
+
+/** An illustrated portrait from the art pack, framed like a manga panel. */
+function ArtPortrait({
+  src,
+  size,
+  pose,
+  label,
+  flip,
+  tone,
+}: {
+  src: string;
+  size: number;
+  pose: Pose;
+  label: string;
+  flip?: boolean;
+  tone?: string;
+}) {
+  return (
+    <span
+      className={`cast-pose cast-${pose} art-portrait inline-block shrink-0`}
+      data-tone={tone}
+      style={{ width: size, height: size }}
+    >
+      <img
+        src={src}
+        alt={label}
+        width={size}
+        height={size}
+        decoding="async"
+        style={flip ? { transform: "scaleX(-1)" } : undefined}
+      />
     </span>
   );
 }
@@ -262,6 +297,8 @@ export function Character({
       </span>
     );
   const label = `${CAST[id].name}, looking ${mood}`;
+  const art = getWorld() === "scout" ? portraitFor(id, mood) : null;
+  if (art) return <ArtPortrait src={art} size={size} pose={pose} label={label} flip={flip} />;
   if (id in SCOUT_CAST)
     return (
       <Frame size={size} label={label} pose={pose} flip={flip}>
@@ -329,6 +366,17 @@ export function Boss({
         strokeWidth="3"
         fill="none"
         strokeLinecap="round"
+      />
+    );
+  const giantArt_ = getWorld() === "scout" ? ART_GIANTS[id] : undefined;
+  if (giantArt_)
+    return (
+      <ArtPortrait
+        src={artUrl(giantArt_)}
+        size={size}
+        pose={pose}
+        label={`${BOSSES[id].name}, ${mood}`}
+        tone={mood}
       />
     );
   if (id in GIANTS)

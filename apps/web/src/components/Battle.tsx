@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fx } from "./Effects";
 import { useFx } from "./Scene";
 import { Avatar, BossAvatar, useFighterName, useSlot, useCustomCharacters } from "./Avatar";
 import { BOSSES, bossFor, type BossMood, type Pose } from "./Cast";
@@ -114,7 +115,7 @@ export function BattleStage({
       : shown.kind === "hurt"
         ? "lunge"
         : "idle";
-  const size = level === "off" ? 64 : 92;
+  const size = level === "off" ? 64 : 112;
   return (
     <div
       className={`card mb-3 overflow-hidden rounded-2xl border border-line bg-surface p-3 ${level === "off" ? "" : "action-bg"}`}
@@ -232,8 +233,12 @@ export function BattleDemo() {
   const [you, setYou] = useState(4);
   const [event, setEvent] = useState<BattleEvent>({ kind: "start", n: 0 });
   const hit = (kind: "hit" | "hurt") => {
-    if (kind === "hit") setBoss((b) => Math.max(0, b - 1));
-    else setYou((y) => Math.max(0, y - 1));
+    if (kind === "hit") {
+      fx({ type: "impact", strong: boss <= 2 });
+      if (boss === 1)
+        fx({ type: "cutin", tone: "hit", text: "Giant down!", sub: "Preview: nothing saved." });
+      setBoss((b) => Math.max(0, b - 1));
+    } else setYou((y) => Math.max(0, y - 1));
     setEvent((e) => ({ kind, n: e.n + 1 }));
   };
   return (

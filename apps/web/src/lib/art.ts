@@ -1,0 +1,36 @@
+/**
+ * The built-in Scout Regiment art pack: original illustrations generated on
+ * Mizan's own PC with an open anime model (see docs/ASSETS.md), stored in
+ * apps/web/public/art. Lists only files that exist.
+ */
+import type { SceneId } from "../components/Scene";
+import type { Mood } from "../components/face";
+
+/** Background picture per screen, and which part to keep in view on phones. */
+export const ART_SCENES: Partial<Record<SceneId, { file: string; focusY: number }>> = {
+  garden: { file: "bg-garden.webp", focusY: 55 },
+  arena: { file: "bg-arena.webp", focusY: 55 },
+};
+
+export type Expression = "neutral" | "smile" | "battle";
+/** Portraits per character and expression. */
+export const ART_PORTRAITS: Record<string, Partial<Record<Expression, string>>> = {
+  aya: { neutral: "aya-neutral.webp", smile: "aya-smile.webp", battle: "aya-battle.webp" },
+};
+export const ART_GIANTS: Record<string, string> = { grimhorn: "giant-grimhorn.webp" };
+export const ART_CUTINS: Record<string, string> = { aya: "cutin-aya.webp" };
+
+export const artUrl = (file: string) => `/art/${file}`;
+
+export function expressionFor(mood: Mood): Expression {
+  if (mood === "fight" || mood === "hurt") return "battle";
+  if (mood === "happy" || mood === "cheer" || mood === "victory") return "smile";
+  return "neutral";
+}
+
+export function portraitFor(id: string, mood: Mood): string | null {
+  const set = ART_PORTRAITS[id];
+  if (!set) return null;
+  const f = set[expressionFor(mood)] ?? set.neutral ?? Object.values(set)[0];
+  return f ? artUrl(f) : null;
+}

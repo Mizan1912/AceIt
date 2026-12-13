@@ -9,7 +9,9 @@
  */
 import { useEffect, useState } from "react";
 import { effectLevel } from "../lib/appearance";
-import { Avatar } from "./Avatar";
+import { Avatar, useSlot } from "./Avatar";
+import { ART_CUTINS, artUrl } from "../lib/art";
+import { getWorld } from "../lib/appearance";
 
 export type FxEvent =
   | { type: "cutin"; text: string; sub?: string; tone?: "win" | "hit" | "level" }
@@ -34,6 +36,8 @@ function shake(strong?: boolean) {
 }
 
 export function FxLayer() {
+  const companion = useSlot("companion");
+  const action = getWorld() === "scout" ? ART_CUTINS[companion] : undefined;
   const [cut, setCut] = useState<(FxEvent & { type: "cutin"; key: number }) | null>(null);
   const [flash, setFlash] = useState<{ key: number; strong?: boolean } | null>(null);
   useEffect(() => {
@@ -76,8 +80,9 @@ export function FxLayer() {
           aria-live="polite"
         >
           <div className="fx-band">
+            {action && <img className="fx-art" src={artUrl(action)} alt="" aria-hidden />}
             <div className="fx-lines" aria-hidden />
-            <div className="fx-portrait" aria-hidden>
+            <div className={`fx-portrait ${action ? "hidden" : ""}`} aria-hidden>
               <Avatar
                 slot="companion"
                 mood={cut.tone === "hit" ? "fight" : "victory"}
