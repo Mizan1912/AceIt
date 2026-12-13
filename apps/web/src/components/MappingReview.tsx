@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type MappingReviewItem } from "../lib/api";
 import { useTopicOptions } from "../pages/Library";
 import { AiTag } from "./AiExplain";
+import { SortQuestions } from "./SortQuestions";
 import { Card, btnPrimary, btnSecondary, QuestionText } from "./ui";
 
 const BAND_TONE: Record<string, string> = {
@@ -158,6 +159,7 @@ export function MappingReview() {
   });
   return (
     <>
+      <SortQuestions />
       <Card className="mb-4">
         <h2 className="font-semibold">Topic mapping review</h2>
         <p className="mt-1 text-sm text-muted">

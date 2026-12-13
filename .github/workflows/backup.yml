@@ -25,7 +25,7 @@ jobs:
             echo "SKIP=1" >> "$GITHUB_ENV"
           fi
       - if: env.SKIP != '1'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - if: env.SKIP != '1'
         name: Dump the database
         run: |
@@ -38,7 +38,7 @@ jobs:
           node scripts/backup-crypt.mjs lock aceit.dump "aceit-$(date -u +%Y-%m-%d).dump.enc"
           rm aceit.dump
       - if: env.SKIP != '1'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: aceit-backup
           path: aceit-*.dump.enc

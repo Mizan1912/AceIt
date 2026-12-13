@@ -47,3 +47,12 @@ if (newsHours) {
   setTimeout(news, 5 * 60_000).unref();
   setInterval(news, newsHours * 3_600_000).unref();
 }
+
+// Question sorting (Content → Topic mapping → Sort questions): continue queued
+// runs and runs paused for the free AI limit. Light enough for the small server.
+const sorts = () =>
+  void import("./modules/sorting").then(({ pumpSorts }) =>
+    pumpSorts(db, 9).catch((e) => app.log.info(`Sorting skipped: ${(e as Error).message}`)),
+  );
+setTimeout(sorts, 60_000).unref();
+setInterval(sorts, 10 * 60_000).unref();

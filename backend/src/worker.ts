@@ -21,6 +21,7 @@ import { currentProfile } from "./lib/user";
 import { runAcquisition } from "./acquire/pipeline";
 import { runRadar } from "./acquire/radar";
 import { importFile } from "./acquire/import";
+import { autoSort, pumpSorts } from "./modules/sorting";
 
 const say = (m: string) => console.log(`[worker] ${m}`);
 const quiet = () => {};
@@ -34,6 +35,7 @@ async function runOne(db: ReturnType<typeof createDb>["db"], job: Job): Promise<
   switch (job.kind) {
     case "acquire": {
       if (!examId) throw new Error("No exam chosen yet.");
+      const since = new Date();
       await runAcquisition(db, {
         examId,
         maxFetches: typeof p.fetches === "number" ? p.fetches : 40,
@@ -41,6 +43,7 @@ async function runOne(db: ReturnType<typeof createDb>["db"], job: Job): Promise<
         autoApprove: true,
         log: quiet,
       });
+      await autoSort(db, examId, since, "collection", { pump: false });
       return "Collection run finished.";
     }
     case "radar": {
@@ -52,6 +55,7 @@ async function runOne(db: ReturnType<typeof createDb>["db"], job: Job): Promise<
       if (!examId) throw new Error("No exam chosen yet.");
       const body = await loadFile(db, String(p.path));
       if (!body) throw new Error("The uploaded file is missing.");
+      const since = new Date();
       const r = await importFile(db, examId, {
         body,
         filename: String(p.filename),
@@ -64,6 +68,7 @@ async function runOne(db: ReturnType<typeof createDb>["db"], job: Job): Promise<
           session: typeof p.session === "string" ? p.session : null,
         });
       }
+      if (r.added + r.toReview > 0) await autoSort(db, examId, since, "upload", { pump: false });
       const counts = `${r.found} questions found: ${r.added} added to practice, ${r.toReview} waiting for review.`;
       return r.note ? `${counts} ${r.note}` : counts;
     }
@@ -141,6 +146,9 @@ try {
       say(`${job!.kind}: failed`);
     }
   }
+  // Question sorting (light, but it may have waited for the free AI limit).
+  const left = STOP_AFTER_MS - (Date.now() - began);
+  if (left > 60_000) await pumpSorts(db, Math.floor(left / 60_000), () => say("sorting questions"));
   say(`finished: ${done} done, ${failed} failed, ${Math.round((Date.now() - began) / 1000)} s`);
 } finally {
   await close();

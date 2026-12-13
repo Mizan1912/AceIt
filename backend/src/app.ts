@@ -20,6 +20,7 @@ import { insightRoutes } from "./modules/insights";
 import { xpRoutes } from "./modules/xp";
 import { telegramRoutes } from "./modules/telegram";
 import { classifyRoutes } from "./modules/classify";
+import { sortingRoutes } from "./modules/sorting";
 import { analyticsRoutes } from "./modules/analytics";
 import { paperRoutes } from "./modules/papers";
 import { examSummaryRoutes } from "./modules/exam-summary";
@@ -108,6 +109,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   xpRoutes(app, db);
   telegramRoutes(app, db);
   classifyRoutes(app, db);
+  sortingRoutes(app, db);
   analyticsRoutes(app, db);
   paperRoutes(app, db);
   examSummaryRoutes(app, db);

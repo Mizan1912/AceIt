@@ -159,6 +159,13 @@ export const api = {
       "POST",
       "/api/ai/providers/check",
     ),
+  sortRuns: () => req<SortOverview>("GET", "/api/intel/sort"),
+  sortRun: (id: string) => req<SortRunDetail>("GET", `/api/intel/sort/${id}`),
+  startSort: (b: { scope: SortScope; dry: boolean }) =>
+    req<{ run: SortRunSummary }>("POST", "/api/intel/sort", b),
+  applySort: (id: string) => req<{ ok: true }>("POST", `/api/intel/sort/${id}/apply`),
+  stopSort: (id: string) => req<{ ok: true }>("POST", `/api/intel/sort/${id}/stop`),
+  resumeSort: (id: string) => req<{ ok: true }>("POST", `/api/intel/sort/${id}/resume`),
   intelClassify: (b: { questionIds?: string[]; sample?: number }) =>
     req<{ results: unknown[] }>("POST", "/api/intel/classify", b),
   intelReviewQueue: () => req<{ items: MappingReviewItem[] }>("GET", "/api/intel/review"),
@@ -1545,4 +1552,51 @@ export interface PlanTopicDto {
   accuracy: number | null;
   reason?: string;
   pinned?: boolean;
+}
+
+export interface SortScope {
+  subjectIds?: string[];
+  chapterIds?: string[];
+  intoChapterIds?: string[];
+}
+export interface SortRunSummary {
+  id: string;
+  scope: SortScope & { since?: string };
+  dry: boolean;
+  trigger: string;
+  state: "queued" | "running" | "paused" | "done" | "failed" | "applied";
+  total: number;
+  done: number;
+  moved: number;
+  toReview: number;
+  stayed: number;
+  failed: number;
+  message: string | null;
+  resumeAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface SortDecision {
+  id: string;
+  kind: "bank" | "waiting";
+  stem: string;
+  from: string;
+  to: string | null;
+  confidence: number;
+  decision: "move" | "review" | "stay" | "failed";
+  note?: string;
+}
+export interface SortRunDetail extends SortRunSummary {
+  items: SortDecision[];
+  left: number;
+}
+export interface SortOverview {
+  runs: SortRunSummary[];
+  moveAt: number;
+  accuracy: {
+    checked: number;
+    right: number;
+    share: number | null;
+    bands: { band: string; checked: number; right: number; share: number | null }[];
+  };
 }

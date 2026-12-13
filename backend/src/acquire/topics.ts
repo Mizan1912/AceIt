@@ -207,6 +207,13 @@ export class TopicMapper {
     return best ? best[0] : null;
   }
 
+  /** The topic a hand-written rule fixes for this text (strong evidence), if any. */
+  ruleTopic(text: string, subjectId: string | string[] | null): string | null {
+    const subs = allowedSubjects(subjectId ?? this.guessSubject(text));
+    const rule = RULES.find((r) => r.re.test(text) && (!subs || subs.has(r.subjectId)));
+    return rule && this.index.some((x) => x.topic.id === rule.topicId) ? rule.topicId : null;
+  }
+
   /** The n most likely topics, best first, each with a 0-100 confidence. */
   rank(
     text: string,

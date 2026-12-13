@@ -7,9 +7,6 @@
  *   radar    [--exam imu-cet]       Check official pages for new notices.
  *   reparse  [--exam imu-cet]       Re-run the parser over saved snapshots.
  *   remap-all [--exam imu-cet]      Re-place every collected question in a topic (subject codes, rules).
- *   class11  [--exam imu-cet] [--limit N] [--dry]  Careful move of questions into the Class 11
- *                                   chapters: keywords find candidates, the AI decides, unsure ones
- *                                   go to the review queue (CSV of every decision in backups/).
  *   classify [--exam imu-cet] [--limit 150]  Ask the AI to place questions in "Not sorted yet";
  *                                   proposals go to Content → Topic mapping for review.
  *   rebuild  [--exam imu-cet]       Retire the collected bank and rebuild it from every stored source
@@ -86,13 +83,6 @@ async function main() {
       const p = new Pipeline(db, { examId: exam });
       await p.init();
       console.log(JSON.stringify(await p.remapAll(), null, 1));
-    } else if (cmd === "class11") {
-      const { resortClass11 } = await import("./class11");
-      const r = await resortClass11(db, exam, {
-        limit: flags.limit ? Number(flags.limit) : undefined,
-        dry: flags.dry === true,
-      });
-      console.log(JSON.stringify(r, null, 1));
     } else if (cmd === "classify") {
       const { classifyQuestion, loadTaxonomy } = await import("../modules/classify");
       const { questions } = await import("../db/schema");

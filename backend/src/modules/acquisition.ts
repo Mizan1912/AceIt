@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
 import { saveFile, STORAGE_DIR } from "../lib/files";
 import { heavyOnWorker, queueJob, recentJobs } from "../lib/heavy";
+import { autoSort } from "./sorting";
 
 let running: { kind: string; startedAt: Date; log: string[] } | null = null;
 
@@ -42,6 +43,7 @@ export function startJob(
     job.log.push(m);
     if (job.log.length > 300) job.log.shift();
   };
+  const since = new Date();
   const p =
     kind === "radar"
       ? runRadar(db, examId, log)
@@ -53,9 +55,11 @@ export function startJob(
           autoApprove: true,
           log,
         });
-  p.catch((e) => log(`Run failed: ${(e as Error).message}`)).finally(() => {
-    running = null;
-  });
+  p.then(() => (kind === "acquire" ? autoSort(db, examId, since, "collection") : null))
+    .catch((e) => log(`Run failed: ${(e as Error).message}`))
+    .finally(() => {
+      running = null;
+    });
   return job;
 }
 
@@ -160,11 +164,13 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
             : "Saved. The cloud worker reads it on its next run (within a few hours).",
         };
       }
+      const since = new Date();
       const r = await importFile(db, examId, {
         body,
         filename: q.filename,
         title: q.title,
       });
+      if (r.added + r.toReview > 0) void autoSort(db, examId, since, "upload");
       if (q.year && r.sourceId) {
         const { declarePaper } = await import("./papers");
         const d = await declarePaper(db, examId, r.sourceId, {
@@ -185,7 +191,11 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
       req.body,
     );
     try {
-      return await importLink(db, await examIdOf(db), b.url, b.title);
+      const examId = await examIdOf(db);
+      const since = new Date();
+      const r = await importLink(db, examId, b.url, b.title);
+      if (r.added + r.toReview > 0) void autoSort(db, examId, since, "upload");
+      return r;
     } catch (e) {
       throw new HttpError(400, "import_failed", (e as Error).message);
     }

@@ -1184,3 +1184,64 @@ export const cloudJobs = pgTable(
   },
   (t) => [index("cloud_jobs_state_idx").on(t.state, t.createdAt)],
 );
+
+/**
+ * One "Sort questions" run (in-app sorting of questions into syllabus topics).
+ * Keywords pick candidates, the AI decides, only confident answers move and the
+ * rest go to the review queue. A run pauses when the free AI limit is used up
+ * and continues by itself at resumeAt.
+ */
+export const sortRuns = pgTable(
+  "sort_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: text("exam_id").notNull(),
+    /** What to check: subject / chapter ids, "only into these chapters", new questions since. */
+    scope: jsonb("scope").$type<SortScope>().notNull().default({}),
+    /** Preview: decide and show, change nothing (until applied). */
+    dry: boolean("dry").notNull().default(false),
+    /** Why it started: you | upload | collection | schedule */
+    trigger: text("trigger").notNull().default("you"),
+    /** queued | running | paused | done | failed | applied */
+    state: text("state").notNull().default("queued"),
+    total: integer("total").notNull().default(0),
+    done: integer("done").notNull().default(0),
+    moved: integer("moved").notNull().default(0),
+    toReview: integer("to_review").notNull().default(0),
+    stayed: integer("stayed").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+    /** Candidates still to ask about (ids), then the decisions made. */
+    pending: jsonb("pending").$type<SortCandidate[]>().notNull().default([]),
+    items: jsonb("items").$type<SortDecision[]>().notNull().default([]),
+    message: text("message"),
+    resumeAt: timestamp("resume_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("sort_runs_state_idx").on(t.state, t.createdAt)],
+);
+export interface SortScope {
+  subjectIds?: string[];
+  chapterIds?: string[];
+  /** Only offer topics of these chapters as new homes (e.g. newly added Class 11 chapters). */
+  intoChapterIds?: string[];
+  /** Only questions added after this time (automatic runs after an upload or collection). */
+  since?: string;
+}
+export interface SortCandidate {
+  id: string;
+  kind: "bank" | "waiting";
+  from: string;
+  options: string[];
+  strongRule: string | null;
+}
+export interface SortDecision {
+  id: string;
+  kind: "bank" | "waiting";
+  stem: string;
+  from: string;
+  to: string | null;
+  confidence: number;
+  decision: "move" | "review" | "stay" | "failed";
+  note?: string;
+}
