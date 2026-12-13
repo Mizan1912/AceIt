@@ -10,14 +10,16 @@
 import { useEffect, useState } from "react";
 import { effectLevel } from "../lib/appearance";
 import { Avatar, useSlot } from "./Avatar";
-import { ART_CUTINS, artUrl } from "../lib/art";
+import { ART_CUTINS, ART_LAYERS, artUrl } from "../lib/art";
 import { getWorld } from "../lib/appearance";
 
 export type FxEvent =
   | { type: "cutin"; text: string; sub?: string; tone?: "win" | "hit" | "level" }
-  | { type: "impact"; strong?: boolean };
+  | { type: "impact"; strong?: boolean }
+  | { type: "hurt" };
 
-const EVENT = "studyos-fx";
+/** Window event name; the backdrop listens too, so giants recoil on a hit. */
+export const EVENT = "studyos-fx";
 
 export function fx(e: FxEvent) {
   if (effectLevel() !== "full") return;
@@ -40,6 +42,8 @@ export function FxLayer() {
   const action = getWorld() === "scout" ? ART_CUTINS[companion] : undefined;
   const [cut, setCut] = useState<(FxEvent & { type: "cutin"; key: number }) | null>(null);
   const [flash, setFlash] = useState<{ key: number; strong?: boolean } | null>(null);
+  const [hurt, setHurt] = useState<number | null>(null);
+  const slash = getWorld() === "scout" ? ART_LAYERS.slash : undefined;
   useEffect(() => {
     let n = 0;
     const on = (ev: Event) => {
@@ -48,6 +52,9 @@ export function FxLayer() {
       if (e.type === "impact") {
         setFlash({ key: n, strong: e.strong });
         shake(e.strong);
+      } else if (e.type === "hurt") {
+        setHurt(n);
+        shake(false);
       } else setCut({ ...e, key: n });
     };
     window.addEventListener(EVENT, on);
@@ -58,6 +65,11 @@ export function FxLayer() {
     const t = window.setTimeout(() => setCut(null), 1500);
     return () => window.clearTimeout(t);
   }, [cut]);
+  useEffect(() => {
+    if (hurt === null) return;
+    const t = window.setTimeout(() => setHurt(null), 520);
+    return () => window.clearTimeout(t);
+  }, [hurt]);
   useEffect(() => {
     if (!flash) return;
     const t = window.setTimeout(() => setFlash(null), 420);
@@ -72,6 +84,10 @@ export function FxLayer() {
           className={`fx-flash ${flash.strong ? "fx-flash-strong" : ""}`}
         />
       )}
+      {flash && slash && (
+        <img key={`s${flash.key}`} className="fx-slash" src={artUrl(slash)} alt="" aria-hidden />
+      )}
+      {hurt !== null && <div key={hurt} aria-hidden className="fx-hurt" />}
       {cut && (
         <div
           key={cut.key}

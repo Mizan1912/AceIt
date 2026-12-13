@@ -65,7 +65,7 @@ export function Pill({
   };
   return (
     <span
-      className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${tones[tone]}`}
+      className={`pill inline-block rounded-full border px-2.5 py-0.5 text-[13px] font-semibold ${tones[tone]}`}
     >
       {children}
     </span>

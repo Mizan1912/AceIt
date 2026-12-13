@@ -49,6 +49,16 @@ html[data-theme="dark"] {
   --color-purple-50: #2a1d40;
   --color-purple-200: #4b3575;
   --color-purple-700: #c9b1ff;
+  /* Dark text on the dark tints above was unreadable: light versions instead. */
+  --color-amber-700: #f2c463;
+  --color-amber-800: #f5cc72;
+  --color-amber-900: #f8d686;
+  --color-green-700: #79dc9c;
+  --color-green-800: #7fe0a3;
+  --color-red-700: #ff9a90;
+  --color-red-800: #ffa69d;
+  --color-blue-700: #9cc3ff;
+  --color-blue-800: #a8caff;
 }
 html[data-theme="dark"] .bg-brand {
   color: #0d1420;
@@ -466,7 +476,7 @@ html[data-world="arena"] .particle {
 /* Glass cards with a soft glow. */
 html:not([data-fx="off"]) .card,
 html:not([data-fx="off"]) .glass {
-  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
   backdrop-filter: blur(14px) saturate(140%);
   border-color: color-mix(in srgb, #ffffff 55%, var(--color-line));
@@ -477,7 +487,7 @@ html:not([data-fx="off"]) .glass {
 }
 html[data-theme="dark"]:not([data-fx="off"]) .card,
 html[data-theme="dark"]:not([data-fx="off"]) .glass {
-  background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
   border-color: color-mix(in srgb, var(--glow) 30%, var(--color-line));
   box-shadow:
     0 10px 30px -12px color-mix(in srgb, var(--glow) 45%, transparent),
@@ -486,7 +496,7 @@ html[data-theme="dark"]:not([data-fx="off"]) .glass {
 html:not([data-fx="off"]) .page-title > div:first-child {
   border-radius: 1rem;
   padding: 0.5rem 0.9rem;
-  background: color-mix(in srgb, var(--color-surface) 62%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
@@ -852,7 +862,7 @@ html[data-world="scout"][data-theme="dark"]:not([data-fx="off"]) .glass {
 }
 html[data-world="scout"]:not([data-fx="off"]) .page-title > div:first-child {
   border-radius: 4px;
-  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
   border-left: 6px solid var(--accent2);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -2039,4 +2049,235 @@ html[data-world="scout"][data-fx="full"] [role="dialog"][aria-modal="true"] > di
   html[data-world="scout"] [role="dialog"] > div {
     animation: none !important;
   }
+}
+
+/* ---- Battle backdrops: distant cannon flashes, ember pulse, flare on a hit ---- */
+.ill-battle {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.ill-cannon {
+  position: absolute;
+  width: 38vmax;
+  height: 38vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(255 190 110 / 0.55),
+    rgb(255 120 40 / 0.18) 35%,
+    transparent 65%
+  );
+  opacity: 0;
+  animation: cannon 7s ease-out infinite;
+}
+.ill-cannon-1 {
+  left: 8%;
+  top: 30%;
+}
+.ill-cannon-2 {
+  right: 4%;
+  top: 12%;
+  animation-delay: 2.6s;
+  animation-duration: 9s;
+}
+.ill-cannon-3 {
+  left: 42%;
+  bottom: -10%;
+  animation-delay: 4.9s;
+  animation-duration: 11s;
+}
+@keyframes cannon {
+  0%,
+  80% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  83% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+.ill-flare {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 60% 40%, rgb(255 200 120 / 0.7), transparent 60%);
+  animation: fx-hurt 650ms ease-out both;
+}
+/* A sword slash flashes across on a hit; a red edge pulse when you take one. */
+.fx-slash {
+  position: fixed;
+  inset: 0;
+  z-index: 71;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  animation: fx-slash 460ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+@keyframes fx-slash {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  35% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 0 0 0);
+  }
+}
+.fx-hurt {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  box-shadow: inset 0 0 120px 30px rgb(200 20 20 / 0.6);
+  animation: fx-hurt 500ms ease-out both;
+}
+@keyframes fx-hurt {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* Tap your partner: a hop and a ring of light. */
+.companion-tap {
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+html[data-fx="full"] .companion-tap.poked {
+  animation: poke-hop 520ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+html[data-fx="full"] .companion-tap.poked::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 14px;
+  border: 3px solid var(--glow, var(--color-brand));
+  animation: poke-ring 600ms ease-out both;
+  pointer-events: none;
+}
+.companion-tap {
+  position: relative;
+}
+@keyframes poke-hop {
+  30% {
+    transform: translateY(-10px) rotate(-3deg);
+  }
+  60% {
+    transform: translateY(0) rotate(2deg);
+  }
+}
+@keyframes poke-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ill-battle,
+  .fx-slash,
+  .fx-hurt {
+    display: none;
+  }
+  .companion-tap.poked,
+  .companion-tap.poked::after {
+    animation: none !important;
+  }
+}
+
+/* ---- Readability pass: small badges, muted text and copy over art ---- */
+/* Small rounded badges anywhere: at least 13 px and semi-bold. */
+main .rounded-full.border.text-xs {
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-world="scout"][data-theme="dark"] {
+  --color-muted: #c9c1ad;
+}
+html[data-world="scout"]:not([data-theme="dark"]) {
+  --color-muted: #4f483a;
+}
+html[data-world="scout"] .page-title > div:first-child {
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+}
+html[data-world="scout"] th {
+  color: var(--color-ink);
+}
+/* Six slots in the phone bar (five places + More). */
+.nav-tabs {
+  grid-template-columns: repeat(6, 1fr);
+}
+.nav-tab span {
+  font-size: 0.7rem;
+}
+.nav-show-tools {
+  width: 100%;
+  margin-top: 0.5rem;
+  color: var(--color-muted);
+  border-style: dashed !important;
+}
+.nav-menu-link.nav-show-tools {
+  border: 1px dashed var(--color-line);
+}
+/* Text that sits straight on a picture (outside a card) gets a soft shadow. */
+html[data-world="scout"][data-theme="dark"]:not([data-fx="off"]) main {
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.75);
+}
+html[data-world="scout"][data-theme="dark"]:not([data-fx="off"]) main .card,
+html[data-world="scout"][data-theme="dark"]:not([data-fx="off"]) main .glass {
+  text-shadow: none;
+}
+/* "Show more" sections: a full-width row you can tap. */
+.disclosure > summary {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure > summary::after {
+  content: "Show";
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--color-brand);
+}
+.disclosure[open] > summary::after {
+  content: "Hide";
+}
+html[data-world="scout"] .disclosure > summary {
+  border: 2.5px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 4px 4px 0 var(--panel-shadow);
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+html[data-world="scout"][data-theme="dark"] .disclosure > summary {
+  border-color: #000;
 }

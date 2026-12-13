@@ -22,9 +22,27 @@ export type Expression = "neutral" | "smile" | "battle";
 export const ART_PORTRAITS: Record<string, Partial<Record<Expression, string>>> = {
   aya: { neutral: "aya-neutral.webp", smile: "aya-smile.webp", battle: "aya-battle.webp" },
   tobin: { neutral: "tobin-neutral.webp", smile: "tobin-smile.webp", battle: "tobin-battle.webp" },
+  vera: { neutral: "vera-neutral.webp", smile: "vera-smile.webp", battle: "vera-battle.webp" },
+  pip: { neutral: "pip-neutral.webp", smile: "pip-smile.webp", battle: "pip-battle.webp" },
 };
-export const ART_GIANTS: Record<string, string> = { grimhorn: "giant-grimhorn.webp" };
-export const ART_CUTINS: Record<string, string> = { aya: "cutin-aya.webp" };
+export const ART_GIANTS: Record<string, string> = {
+  grimhorn: "giant-grimhorn.webp",
+  hollowjaw: "giant-hollowjaw.webp",
+  ashwarden: "giant-ashwarden.webp",
+};
+export const ART_CUTINS: Record<string, string> = {
+  aya: "cutin-aya.webp",
+  tobin: "cutin-tobin.webp",
+  vera: "cutin-vera.webp",
+  pip: "cutin-pip.webp",
+};
+
+/** A sword-slash picture (light on black) screened over the page on a hit. */
+export const ART_LAYERS: { slash?: string } = { slash: "layer-slash.webp" };
+/** Backdrops that get distant cannon flashes and a pulsing ember glow. */
+export const BATTLE_SCENES: SceneId[] = ["arena", "lair"];
+/** Extra battle backdrops; the Tests screen rotates through them by day. */
+export const ARENA_ROTATION = ["bg-clash.webp", "bg-arena.webp", "bg-battle.webp"];
 
 export const artUrl = (file: string) => `/art/${file}`;
 

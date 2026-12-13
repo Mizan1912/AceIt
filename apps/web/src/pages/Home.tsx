@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { TOPIC_STATUS_LABELS, TOPIC_STATUSES } from "@studyos/shared";
 import {
@@ -24,6 +25,7 @@ import { TodayPlan } from "./Today";
 export function HomePage() {
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
   const companion = useCompanionOn();
+  const [allResume, setAllResume] = useState(false);
   if (dash.isLoading) return <Loading />;
   if (dash.error) return <ErrorNote error={dash.error} />;
   const d = dash.data!;
@@ -42,7 +44,7 @@ export function HomePage() {
         <Card className="mb-4 border-brand">
           <h2 className="font-semibold">Pick up where you left off</h2>
           <ul className="mt-2 space-y-2">
-            {d.inProgress.map((a) => (
+            {(allResume ? d.inProgress : d.inProgress.slice(0, 2)).map((a) => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm">
                   {a.title} <span className="text-muted">· started {when(a.startedAt)}</span>
@@ -53,6 +55,15 @@ export function HomePage() {
               </li>
             ))}
           </ul>
+          {d.inProgress.length > 2 && !allResume && (
+            <button
+              type="button"
+              className="mt-2 min-h-11 text-sm text-brand underline"
+              onClick={() => setAllResume(true)}
+            >
+              Show {d.inProgress.length - 2} more
+            </button>
+          )}
         </Card>
       )}
 
@@ -80,8 +91,9 @@ export function HomePage() {
           </div>
         </Card>
       ) : (
-        <>
-          <Card className="mb-4">
+        <details className="disclosure mb-4">
+          <summary>My numbers so far</summary>
+          <Card className="mb-4 mt-3">
             <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
               <Stat label="Questions answered" value={d.totals.questionsAttempted} />
               <Stat label="Accuracy" value={pct(d.totals.accuracy)} />
@@ -166,7 +178,7 @@ export function HomePage() {
               </Link>
             </Card>
           )}
-        </>
+        </details>
       )}
 
       {d.totals.openMistakes > 0 && (

@@ -9,10 +9,11 @@
  * frame; with effects Off nothing is shown.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type CustomBackgroundDto } from "../lib/api";
 import type { SceneId } from "./Scene";
-import { ART_SCENES, artUrl } from "../lib/art";
+import { ARENA_ROTATION, ART_SCENES, BATTLE_SCENES, artUrl } from "../lib/art";
+import { EVENT, type FxEvent } from "./Effects";
 import type { World } from "../lib/appearance";
 
 /** The picture for this screen: one made for this scene first, then one for "all". */
@@ -40,8 +41,12 @@ export function useBackgroundFor(
     kind: "image",
     scene,
     focusY: art.focusY,
-    dim: 0.3,
-    url: artUrl(art.file),
+    dim: 0.45,
+    url: artUrl(
+      scene === "arena"
+        ? ARENA_ROTATION[Math.floor(Date.now() / 86_400_000) % ARENA_ROTATION.length]!
+        : art.file,
+    ),
     createdAt: "",
   };
 }
@@ -55,6 +60,19 @@ export function IllustratedBackdrop({ bg, moving }: { bg: CustomBackgroundDto; m
     else v.pause();
   }, [moving, bg.id]);
   const pos = `50% ${bg.focusY}%`;
+  // Built-in battle backdrops get distant cannon flashes and flare up on a hit;
+  // your own pictures are left as they are.
+  const battle = moving && bg.id.startsWith("art-") && BATTLE_SCENES.includes(bg.scene as never);
+  const [hit, setHit] = useState(0);
+  useEffect(() => {
+    if (!battle) return;
+    const on = (ev: Event) => {
+      const e = (ev as CustomEvent<FxEvent>).detail;
+      if (e.type === "impact") setHit((h) => h + 1);
+    };
+    window.addEventListener(EVENT, on);
+    return () => window.removeEventListener(EVENT, on);
+  }, [battle]);
   return (
     <div className={`ill ${moving ? "ill-moving" : ""}`} data-kind={bg.kind}>
       <div className="ill-cam">
@@ -82,6 +100,14 @@ export function IllustratedBackdrop({ bg, moving }: { bg: CustomBackgroundDto; m
           />
         )}
       </div>
+      {battle && (
+        <div aria-hidden className="ill-battle">
+          <span className="ill-cannon ill-cannon-1" />
+          <span className="ill-cannon ill-cannon-2" />
+          <span className="ill-cannon ill-cannon-3" />
+          {hit > 0 && <span key={hit} className="ill-flare" />}
+        </div>
+      )}
       <div className="ill-light" />
       <div className="ill-tone" />
       <div className="ill-dim" style={{ opacity: bg.dim }} />

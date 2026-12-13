@@ -1,68 +1,103 @@
 /**
- * Navigation: a top bar on laptops (main links + a grouped "More" menu) and,
- * on phones, a bottom tab bar with the five daily places plus a "More" drawer
- * that slides in with every destination grouped by purpose.
+ * Navigation, kept small on purpose: five main places (Today, Practise,
+ * Tests, Mistakes, Progress) in the laptop top bar and the phone bottom bar,
+ * and one "More" menu with a few plain groups. Rarely used tools sit behind
+ * "Show tools" inside More, so nothing is lost but little is in the way.
  * Styled per world in index.css (.nav-*); all targets are at least 44 px.
  */
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-type Item = { to: string; label: string; icon: IconName };
-export const GROUPS: { title: string; items: Item[] }[] = [
+type Item = { to: string; label: string; icon: IconName; also?: string[] };
+/** The five main places. "also" lists pages that count as being there. */
+export const PRIMARY: Item[] = [
+  { to: "/", label: "Today", icon: "home" },
+  { to: "/syllabus", label: "Practise", icon: "list", also: ["/topic", "/chapter", "/cards"] },
+  { to: "/exam", label: "Tests", icon: "sword", also: ["/papers", "/attempt"] },
+  { to: "/mistakes", label: "Mistakes", icon: "flame" },
+  { to: "/progress", label: "Progress", icon: "chart", also: ["/skills", "/history"] },
+];
+/** Everything else, in "More". */
+export const GROUPS: { title: string; items: Item[]; tools?: boolean }[] = [
   {
     title: "Study",
     items: [
-      { to: "/", label: "Today", icon: "home" },
-      { to: "/plan", label: "Plan", icon: "map" },
-      { to: "/syllabus", label: "Syllabus", icon: "list" },
+      { to: "/plan", label: "My plan", icon: "map" },
       { to: "/cards", label: "Flashcards", icon: "cards" },
-      { to: "/bank", label: "Question bank", icon: "box" },
-    ],
-  },
-  {
-    title: "Tests",
-    items: [
-      { to: "/exam", label: "My exam", icon: "sword" },
       { to: "/papers", label: "Past papers", icon: "scroll" },
-      { to: "/mistakes", label: "Mistakes", icon: "flame" },
+      { to: "/tutor", label: "AI tutor", icon: "spark" },
     ],
   },
   {
-    title: "Insight",
+    title: "Know the exam",
     items: [
-      { to: "/progress", label: "Progress", icon: "chart" },
+      { to: "/intel", label: "What papers ask", icon: "eye" },
       { to: "/skills", label: "Skill tree", icon: "tree" },
-      { to: "/intel", label: "Exam intelligence", icon: "eye" },
-      { to: "/history", label: "History", icon: "clock" },
+      { to: "/news", label: "Current affairs", icon: "news" },
     ],
   },
   {
-    title: "Library",
+    title: "My files",
     items: [
       { to: "/library", label: "Library", icon: "book" },
       { to: "/docs", label: "Ask my PDF", icon: "doc" },
-      { to: "/news", label: "Current affairs", icon: "news" },
-      { to: "/content", label: "Content", icon: "box" },
     ],
   },
   {
     title: "Tools",
+    tools: true,
     items: [
-      { to: "/tutor", label: "AI tutor", icon: "spark" },
-      { to: "/offline", label: "Offline", icon: "cloud" },
       { to: "/setup", label: "Setup", icon: "gear" },
+      { to: "/history", label: "History", icon: "clock" },
+      { to: "/bank", label: "Question bank", icon: "box" },
+      { to: "/content", label: "Content", icon: "box" },
+      { to: "/offline", label: "Offline", icon: "cloud" },
     ],
   },
 ];
-/** Shown in the laptop top bar; the rest live under More. */
-const TOP = ["/", "/syllabus", "/plan", "/exam", "/papers", "/mistakes", "/progress", "/tutor"];
-/** Phone bottom bar. */
-const TABS = ["/", "/syllabus", "/mistakes", "/progress"];
-const ALL = GROUPS.flatMap((g) => g.items);
-const item = (to: string) => ALL.find((i) => i.to === to)!;
+const MORE_ITEMS = GROUPS.flatMap((g) => g.items);
 
-const isActive = (pathname: string, to: string) =>
+const under = (pathname: string, to: string) =>
   to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+const isActive = (pathname: string, i: Item) =>
+  under(pathname, i.to) || (i.also ?? []).some((a) => under(pathname, a));
+const primaryHere = (pathname: string) => PRIMARY.some((i) => isActive(pathname, i));
+
+/** The groups inside More; tools stay folded until asked for (or you are on one). */
+function MoreGroups({ pathname, link }: { pathname: string; link: string }) {
+  const onTool = GROUPS.some((g) => g.tools && g.items.some((i) => isActive(pathname, i)));
+  const [tools, setTools] = useState(onTool);
+  return (
+    <>
+      {GROUPS.map((g) =>
+        g.tools && !tools ? (
+          <button
+            key={g.title}
+            type="button"
+            className={`${link} nav-show-tools`}
+            aria-expanded={false}
+            onClick={() => setTools(true)}
+          >
+            <Icon name="gear" />
+            Show tools and settings
+          </button>
+        ) : (
+          <section key={g.title}>
+            <p className="nav-group">{g.title}</p>
+            <div className={link === "nav-drawer-link" ? "grid grid-cols-2 gap-2" : ""}>
+              {g.items.map((i) => (
+                <Link key={i.to} to={i.to} className={link} data-active={isActive(pathname, i)}>
+                  <Icon name={i.icon} />
+                  {i.label}
+                </Link>
+              ))}
+            </div>
+          </section>
+        ),
+      )}
+    </>
+  );
+}
 
 export function TopNav({ pathname }: { pathname: string }) {
   const [more, setMore] = useState(false);
@@ -79,17 +114,15 @@ export function TopNav({ pathname }: { pathname: string }) {
       window.removeEventListener("mousedown", click);
     };
   }, [more]);
-  const inMore = ALL.some((i) => !TOP.includes(i.to) && isActive(pathname, i.to));
+  const inMore = !primaryHere(pathname) && MORE_ITEMS.some((i) => isActive(pathname, i));
   return (
     <nav aria-label="Main" className="nav-top hidden lg:flex">
-      {TOP.map((to) => {
-        const i = item(to);
-        return (
-          <Link key={to} to={to} className="nav-link" data-active={isActive(pathname, to)}>
-            {i.label}
-          </Link>
-        );
-      })}
+      {PRIMARY.map((i) => (
+        <Link key={i.to} to={i.to} className="nav-link" data-active={isActive(pathname, i)}>
+          <Icon name={i.icon} size={16} />
+          {i.label}
+        </Link>
+      ))}
       <div className="relative" ref={box}>
         <button
           type="button"
@@ -103,26 +136,7 @@ export function TopNav({ pathname }: { pathname: string }) {
         </button>
         {more && (
           <div id="more-nav" className="nav-menu">
-            {GROUPS.map((g) => {
-              const rest = g.items.filter((i) => !TOP.includes(i.to));
-              if (!rest.length) return null;
-              return (
-                <div key={g.title}>
-                  <p className="nav-group">{g.title}</p>
-                  {rest.map((i) => (
-                    <Link
-                      key={i.to}
-                      to={i.to}
-                      className="nav-menu-link"
-                      data-active={isActive(pathname, i.to)}
-                    >
-                      <Icon name={i.icon} />
-                      {i.label}
-                    </Link>
-                  ))}
-                </div>
-              );
-            })}
+            <MoreGroups pathname={pathname} link="nav-menu-link" />
           </div>
         )}
       </div>
@@ -130,7 +144,7 @@ export function TopNav({ pathname }: { pathname: string }) {
   );
 }
 
-/** Phone: bottom tabs and the "More" drawer. */
+/** Phone: the same five places as bottom tabs, plus the "More" drawer. */
 export function PhoneNav() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -164,24 +178,20 @@ export function PhoneNav() {
       (prev ?? back)?.focus();
     };
   }, [open]);
-  const inTabs = TABS.some((t) => isActive(pathname, t));
   return (
     <>
-      <nav aria-label="Quick" className="nav-tabs">
-        {TABS.map((to) => {
-          const i = item(to);
-          return (
-            <Link key={to} to={to} className="nav-tab" data-active={isActive(pathname, to)}>
-              <Icon name={i.icon} size={22} />
-              <span>{i.label === "Syllabus" ? "Practice" : i.label}</span>
-            </Link>
-          );
-        })}
+      <nav aria-label="Main" className="nav-tabs">
+        {PRIMARY.map((i) => (
+          <Link key={i.to} to={i.to} className="nav-tab" data-active={isActive(pathname, i)}>
+            <Icon name={i.icon} size={22} />
+            <span>{i.label}</span>
+          </Link>
+        ))}
         <button
           ref={opener}
           type="button"
           className="nav-tab"
-          data-active={!inTabs}
+          data-active={!primaryHere(pathname)}
           aria-expanded={open}
           aria-controls="phone-menu"
           onClick={() => setOpen(true)}
@@ -197,35 +207,18 @@ export function PhoneNav() {
             ref={panel}
             role="dialog"
             aria-modal="true"
-            aria-label="All places"
+            aria-label="More places"
             className="nav-drawer"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <p className="nav-drawer-title">All places</p>
+              <p className="nav-drawer-title">More</p>
               <button type="button" className="nav-close" onClick={() => setOpen(false)}>
                 <Icon name="close" size={20} />
                 <span className="sr-only">Close menu</span>
               </button>
             </div>
-            {GROUPS.map((g) => (
-              <section key={g.title}>
-                <p className="nav-group">{g.title}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {g.items.map((i) => (
-                    <Link
-                      key={i.to}
-                      to={i.to}
-                      className="nav-drawer-link"
-                      data-active={isActive(pathname, i.to)}
-                    >
-                      <Icon name={i.icon} />
-                      {i.label}
-                    </Link>
-                  ))}
-                </div>
-              </section>
-            ))}
+            <MoreGroups pathname={pathname} link="nav-drawer-link" />
           </div>
         </div>
       )}

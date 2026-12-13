@@ -153,6 +153,7 @@ function Runner({ a }: { a: AttemptDetailDto }) {
             const boss = a.title.startsWith(BOSS_PREFIX);
             streak.current = res.feedback.correct ? streak.current + 1 : 0;
             if (res.feedback.correct && boss) fx({ type: "impact", strong: streak.current >= 3 });
+            if (!res.feedback.correct && boss) fx({ type: "hurt" });
             if ([3, 5, 10, 15].includes(streak.current))
               fx({
                 type: "cutin",

@@ -238,7 +238,10 @@ export function BattleDemo() {
       if (boss === 1)
         fx({ type: "cutin", tone: "hit", text: "Giant down!", sub: "Preview: nothing saved." });
       setBoss((b) => Math.max(0, b - 1));
-    } else setYou((y) => Math.max(0, y - 1));
+    } else {
+      fx({ type: "hurt" });
+      setYou((y) => Math.max(0, y - 1));
+    }
     setEvent((e) => ({ kind, n: e.n + 1 }));
   };
   return (

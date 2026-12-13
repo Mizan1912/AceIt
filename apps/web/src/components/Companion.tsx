@@ -29,6 +29,14 @@ export function useCompanionOn() {
 }
 
 const LEVEL_KEY = "studyos.companion.level";
+/** What your partner says when you tap them. */
+const POKES = [
+  "Ready when you are. One question at a time.",
+  "Hands steady, eyes on the next question!",
+  "Blades out! Let's take a chunk out of that syllabus.",
+  "You've got this. The wall holds because we train.",
+  "Ha! Again? Fine. Ten more questions and we rest.",
+];
 
 /** Today's companion panel: Mira, what to do next from real data, level and quests. */
 export function CompanionCard() {
@@ -37,6 +45,12 @@ export function CompanionCard() {
   const today = useQuery({ queryKey: ["today"], queryFn: api.today });
   const intel = useQuery({ queryKey: ["intel-summary"], queryFn: api.examSummary });
   const [levelUp, setLevelUp] = useState<number | null>(null);
+  const [poke, setPoke] = useState(0);
+  useEffect(() => {
+    if (!poke) return;
+    const t = window.setTimeout(() => setPoke(0), 1600);
+    return () => window.clearTimeout(t);
+  }, [poke]);
   const name = useFighterName("companion");
   const practise = useMutation({
     mutationFn: (c: { pyqIds: string[]; chapter: string }) =>
@@ -88,6 +102,10 @@ export function CompanionCard() {
     line =
       "Nothing started today yet. Pick a topic from the syllabus and I'll keep count with you.";
   }
+  if (poke) {
+    mood = poke % 3 === 0 ? "fight" : "cheer";
+    line = POKES[(poke - 1) % POKES.length]!;
+  }
   const span = Math.max(1, x.next - x.floor);
   const pctToNext = Math.round(((x.xp - x.floor) / span) * 100);
   const doneQuests = x.quests.filter((q) => q.progress >= q.goal).length;
@@ -106,9 +124,15 @@ export function CompanionCard() {
         </div>
       )}
       <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-        <span className="aura">
-          <Avatar slot="companion" mood={mood} pose={levelUp ? "jump" : "idle"} />
-        </span>
+        <button
+          type="button"
+          className={`aura companion-tap ${poke ? "poked" : ""}`}
+          aria-label={`Cheer with ${name}`}
+          onClick={() => setPoke((p) => p + 1)}
+          key={poke ? `p${poke}` : "rest"}
+        >
+          <Avatar slot="companion" mood={mood} pose={levelUp ? "jump" : poke ? "jump" : "idle"} />
+        </button>
         <div className="w-full min-w-0 flex-1">
           <div className="relative rounded-2xl border border-line bg-surface p-3 text-sm shadow-sm">
             <span className="mb-1 block text-xs font-semibold text-brand">{name}</span>

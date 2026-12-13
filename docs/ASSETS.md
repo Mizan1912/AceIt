@@ -17,6 +17,11 @@ from any show, game or artist.
   dark-fantasy military anime style. They never name existing series,
   characters or logos. The script and prompts are in `scripts/art/`.
 - **Cost:** zero.
+- **Contents:** 8 screen backdrops, 4 partners (Aya, Tobin, Captain Vera,
+  Pip the falcon) with neutral, smile and battle faces, 3 giants, 4 action
+  cut-ins, and 3 moving layers (a giant silhouette, flying soldiers, sword
+  slashes) that are blended over the backdrops. Full-size PNGs stay on the
+  PC in D:\ai\art-gen\out; the app ships WebP copies (27 to 220 KB each).
 
 ## Fonts
 
