@@ -351,47 +351,44 @@ export async function runTriage(db: Db, examId: string, opts: { dry: boolean }) 
 
   // Write the log; apply unless this is a preview.
   const byId = new Map(pending.map((p) => [p.id, p]));
+  // The log row is written before the change, so a run cut off midway can still be undone.
   for (const it of items) {
     const q = byId.get(it.candidateId)!;
-    let questionId: string | null = null;
-    if (!opts.dry && it.rule !== "unsure") {
-      if (it.toState === "approved") {
-        questionId = await approveCandidate(db, q.id, {
-          topicId: it.toTopicId ?? undefined,
-          verified: false,
-        });
-      } else if (it.toState === "needs_answer") {
-        const topicId = it.toTopicId ?? (await ensureUnsortedTopic(db, examId, q.subjectId));
-        await db
-          .update(acqQuestions)
-          .set({ state: "needs_answer", topicId })
-          .where(eq(acqQuestions.id, q.id));
-        it.toTopicId = topicId;
-      } else {
-        await db
-          .update(acqQuestions)
-          .set({
-            state: it.toState as "duplicate" | "rejected" | "on_hold",
-            topicId: it.toTopicId,
-            duplicateOf: it.duplicateOf ?? q.duplicateOf,
-            reviewedAt: null,
-          })
-          .where(eq(acqQuestions.id, q.id));
-      }
+    const act = !opts.dry && it.rule !== "unsure";
+    if (act && it.toState === "needs_answer" && !it.toTopicId)
+      it.toTopicId = await ensureUnsortedTopic(db, examId, q.subjectId);
+    const [log] = await db
+      .insert(triageLog)
+      .values({
+        runId,
+        candidateId: q.id,
+        fromState: q.state,
+        toState: it.toState,
+        fromTopicId: q.topicId,
+        toTopicId: it.toTopicId,
+        rule: it.rule,
+        reason: it.reason,
+        confidence: it.confidence,
+        dry: opts.dry,
+      })
+      .returning({ id: triageLog.id });
+    if (!act) continue;
+    if (it.toState === "approved") {
+      const questionId = await approveCandidate(db, q.id, {
+        topicId: it.toTopicId ?? undefined,
+        verified: false,
+      });
+      await db.update(triageLog).set({ questionId }).where(eq(triageLog.id, log!.id));
+    } else {
+      await db
+        .update(acqQuestions)
+        .set({
+          state: it.toState as "needs_answer" | "duplicate" | "rejected" | "on_hold",
+          topicId: it.toTopicId,
+          ...(it.rule === "duplicate" ? { duplicateOf: it.duplicateOf ?? q.duplicateOf } : {}),
+        })
+        .where(eq(acqQuestions.id, q.id));
     }
-    await db.insert(triageLog).values({
-      runId,
-      candidateId: q.id,
-      fromState: q.state,
-      toState: it.toState,
-      fromTopicId: q.topicId,
-      toTopicId: it.toTopicId,
-      rule: it.rule,
-      reason: it.reason,
-      confidence: it.confidence,
-      questionId,
-      dry: opts.dry,
-    });
   }
   return { runId, ...summarise(items.map((i) => i.rule)), dry: opts.dry };
 }
