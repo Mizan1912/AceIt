@@ -46,7 +46,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - if: env.SKIP != '1'
-        run: pnpm install --frozen-lockfile --filter ./backend...
+        run: pnpm install --frozen-lockfile --filter "./backend..." --filter "./packages/*"
       - if: env.SKIP != '1'
         name: Run queued jobs
         working-directory: backend

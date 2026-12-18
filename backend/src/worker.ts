@@ -92,7 +92,7 @@ async function runOne(db: ReturnType<typeof createDb>["db"], job: Job): Promise<
 process.on("uncaughtException", (e) => {
   const err = e as Error & { code?: string };
   say(
-    `crashed: ${err.code ?? err.name}: ${err.message.replace(/postgres(ql)?:\/\/\S+/g, "<database>").slice(0, 160)}`,
+    `crashed: ${err.code ?? err.name}: ${err.message.split("\n")[0]!.replace(/postgres(ql)?:\/\/\S+/g, "<database>").slice(0, 160)}`,
   );
   process.exit(1);
 });
@@ -161,7 +161,7 @@ try {
   // Public log: the kind of error only, never the connection string or data.
   const err = e as Error & { code?: string };
   say(
-    `stopped with an error: ${err.code ?? err.name}: ${err.message.replace(/postgres(ql)?:\/\/\S+/g, "<database>").slice(0, 160)}`,
+    `stopped with an error: ${err.code ?? err.name}: ${err.message.split("\n")[0]!.replace(/postgres(ql)?:\/\/\S+/g, "<database>").slice(0, 160)}`,
   );
   process.exitCode = 1;
 } finally {
