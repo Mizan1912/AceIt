@@ -504,6 +504,7 @@ function Review() {
           : "Questions the engine found that are not in your practice bank yet. Pick a suggested topic or leave it: a question without a topic goes to “Not sorted yet”, and one without an answer waits under “Answer needed”. The source label always stays."}
       </p>
       {state === "pending_review" && <AutoTriage />}
+      {state === "needs_answer" && <FindAnswers />}
       {state === "on_hold" && (
         <p className="mb-3 text-sm text-muted">
           These copies lost maths symbols, options or words when they were read. They stay out of
@@ -1047,6 +1048,61 @@ function AutoTriage() {
       )}
       {undo.data && <p className="mt-2 text-sm">Put {undo.data.undone} questions back.</p>}
       {(run.error || undo.error) && <ErrorNote error={run.error ?? undo.error} />}
+    </Card>
+  );
+}
+
+/** Answers for questions whose paper printed none: your bank first, then two AIs that must agree. */
+function FindAnswers() {
+  const qc = useQueryClient();
+  const info = useQuery({
+    queryKey: ["content", "answers"],
+    queryFn: api.content.answers,
+    refetchInterval: 30_000,
+  });
+  const start = useMutation({
+    mutationFn: api.content.fillAnswers,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content"] }),
+  });
+  const undo = useMutation({
+    mutationFn: (id: string) => api.content.undoAnswers(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content"] }),
+  });
+  const d = info.data;
+  return (
+    <Card className="mb-4">
+      <h3 className="font-semibold">Find the missing answers</h3>
+      <p className="mt-1 text-sm text-muted">
+        First the script looks for the same question already answered in your bank. If there is
+        none, two different free AI services solve it separately, and the answer is kept only when
+        both agree. These questions then join practice, labelled “answer worked out by AI, not from
+        the paper” and unverified. When they disagree, the question stays here. This runs by itself
+        every 30 minutes within the free AI limits.
+      </p>
+      {d && (
+        <p className="mt-2 text-sm">
+          So far: {d.fromBank} answered from your bank, {d.byAi} answered by two AIs that agreed,{" "}
+          {d.unsure} left here because the AIs disagreed or could not tell.
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className={btnPrimary} disabled={start.isPending} onClick={() => start.mutate()}>
+          {start.data ? "Working in the background…" : "Find answers now"}
+        </button>
+        {d?.lastRunId && (
+          <button
+            className={btnSecondary}
+            disabled={undo.isPending}
+            onClick={() => undo.mutate(d.lastRunId!)}
+          >
+            Undo the last batch
+          </button>
+        )}
+      </div>
+      {undo.data && (
+        <p className="mt-2 text-sm">Took the answer off {undo.data.undone} questions.</p>
+      )}
+      {(start.error || undo.error) && <ErrorNote error={start.error ?? undo.error} />}
     </Card>
   );
 }

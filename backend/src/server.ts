@@ -50,10 +50,19 @@ if (newsHours) {
 
 // Question sorting (Content → Topic mapping → Sort questions): continue queued
 // runs and runs paused for the free AI limit. Light enough for the small server.
+// Then answers for questions whose paper printed none (your bank first, then two
+// AIs that must agree), a batch at a time within the free AI limits.
 const sorts = () =>
-  void import("./modules/sorting").then(({ pumpSorts }) =>
-    pumpSorts(db, 25).catch((e) => app.log.info(`Sorting skipped: ${(e as Error).message}`)),
-  );
+  void import("./modules/sorting").then(async ({ pumpSorts }) => {
+    await pumpSorts(db, 25).catch((e) => app.log.info(`Sorting skipped: ${(e as Error).message}`));
+    if (process.env.STUDYOS_AUTO_ANSWERS === "0") return;
+    const examId = (await currentProfile(db).catch(() => null))?.examId;
+    if (!examId) return;
+    const { fillAnswers } = await import("./acquire/answer-fill");
+    await fillAnswers(db, examId, { limit: 25 }).catch((e) =>
+      app.log.info(`Answers skipped: ${(e as Error).message}`),
+    );
+  });
 setTimeout(sorts, 60_000).unref();
 // Every 30 min, not more: each check wakes the free database (Neon counts awake hours).
 setInterval(sorts, 30 * 60_000).unref();

@@ -852,7 +852,9 @@ export const examPapers = pgTable("exam_papers", {
   declaredAt: timestamp("declared_at", { withTimezone: true }),
 });
 
-export type AnswerOrigin = "printed" | "official_key" | "uploaded_key" | "manual";
+/** ai_agreed: two different AI services worked out the same answer (not from the paper; stays unverified). */
+export type AnswerOrigin =
+  "printed" | "official_key" | "uploaded_key" | "manual" | "ai_agreed" | "bank_match";
 
 export type VerificationMethod = "official_key" | "second_source" | "manual_check";
 

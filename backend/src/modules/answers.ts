@@ -34,6 +34,8 @@ const ORIGIN_TEXT: Record<AnswerOrigin, string> = {
   official_key: "official answer key",
   uploaded_key: "answer key you uploaded",
   manual: "set by you",
+  ai_agreed: "worked out by two AI services that agreed (not from the paper)",
+  bank_match: "same question already answered in your bank",
 };
 
 const num = (s: string | null) => Number((s ?? "").replace(/\D/g, "")) || 0;

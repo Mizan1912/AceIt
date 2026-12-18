@@ -31,6 +31,7 @@ import { basename, join } from "node:path";
 import { saveFile, STORAGE_DIR } from "../lib/files";
 import { heavyOnWorker, queueJob, recentJobs } from "../lib/heavy";
 import { autoSort } from "./sorting";
+import { fillAnswers, undoAnswers } from "../acquire/answer-fill";
 import { TRIAGE_SURE, runTriage, sorterAccuracy, triageRuns, undoTriage } from "../acquire/triage";
 
 let running: { kind: string; startedAt: Date; log: string[] } | null = null;
@@ -367,6 +368,42 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
   app.post("/api/content/triage", async (req) => {
     const b = parse(z.object({ dry: z.boolean().default(true) }), req.body ?? {});
     return runTriage(db, await examIdOf(db), { dry: b.dry });
+  });
+  /** Answers for questions whose paper printed none: start a batch, see results, undo. */
+  app.post("/api/content/answers/fill", async () => {
+    const examId = await examIdOf(db);
+    void fillAnswers(db, examId, { limit: 60 }).catch(() => null);
+    return { started: true };
+  });
+  app.get("/api/content/answers", async () => {
+    const rows = await db
+      .select({
+        rule: triageLog.rule,
+        n: sql<number>`count(*)::int`,
+        last: sql<string>`max(${triageLog.at})`,
+      })
+      .from(triageLog)
+      .where(and(sql`${triageLog.rule} like 'answer_%'`, sql`${triageLog.undoneAt} is null`))
+      .groupBy(triageLog.rule);
+    const c = (r: string) => rows.find((x) => x.rule === r)?.n ?? 0;
+    const [lastRun] = await db
+      .select({ runId: triageLog.runId })
+      .from(triageLog)
+      .where(
+        sql`${triageLog.rule} in ('answer_ai','answer_bank') and ${triageLog.undoneAt} is null`,
+      )
+      .orderBy(desc(triageLog.at))
+      .limit(1);
+    return {
+      byAi: c("answer_ai"),
+      fromBank: c("answer_bank"),
+      unsure: c("answer_unsure"),
+      lastRunId: lastRun?.runId ?? null,
+    };
+  });
+  app.post("/api/content/answers/:runId/undo", async (req) => {
+    const { runId } = parse(z.object({ runId: z.uuid() }), req.params);
+    return undoAnswers(db, runId);
   });
   app.post("/api/content/triage/:runId/undo", async (req) => {
     const { runId } = parse(z.object({ runId: z.uuid() }), req.params);

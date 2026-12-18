@@ -642,6 +642,14 @@ export const api = {
       ),
     runTriage: (dry: boolean) =>
       req<TriageCounts & { runId: string; dry: boolean }>("POST", "/api/content/triage", { dry }),
+    answers: () =>
+      req<{ byAi: number; fromBank: number; unsure: number; lastRunId: string | null }>(
+        "GET",
+        "/api/content/answers",
+      ),
+    fillAnswers: () => req<{ started: boolean }>("POST", "/api/content/answers/fill", {}),
+    undoAnswers: (runId: string) =>
+      req<{ undone: number }>("POST", `/api/content/answers/${runId}/undo`, {}),
     undoTriage: (runId: string) =>
       req<{ undone: number }>("POST", `/api/content/triage/${runId}/undo`, {}),
     reject: (id: string) => req("POST", `/api/content/candidates/${id}/reject`, {}),
