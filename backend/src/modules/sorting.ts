@@ -20,6 +20,7 @@
  * out the run pauses and continues by itself later.
  */
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { TRIAGE_SURE, buildClassifier, runTriage } from "../acquire/triage";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { examTopics } from "../acquire/exam-topics";
@@ -207,6 +208,9 @@ export async function autoSort(
   opts: { pump?: boolean } = {},
 ) {
   if (process.env.STUDYOS_AUTO_SORT === "0") return null;
+  // First the triage script files the new waiting questions (no AI), then
+  // the sorter checks the topics of what joined the bank.
+  await runTriage(db, examId, { dry: false }).catch(() => null);
   try {
     return await queueSort(
       db,
@@ -430,6 +434,8 @@ export async function pumpSorts(db: Db, minutes = 50, log: (m: string) => void =
 async function work(db: Db, run: typeof sortRuns.$inferSelect, until: number) {
   const refs = new Map((await topicRefs(db, run.examId)).map((r) => [r.id, r as TopicRef]));
   const allowed = allowedProviders(await preferencesOf(db));
+  // The script decides first; the AI is asked only when the script is unsure.
+  const { classifier } = await buildClassifier(db, run.examId);
   const pending = [...run.pending];
   const items = [...run.items];
   const n = { moved: run.moved, toReview: run.toReview, stayed: run.stayed, failed: run.failed };
@@ -455,9 +461,20 @@ async function work(db: Db, run: typeof sortRuns.$inferSelect, until: number) {
       pending.shift();
       continue;
     }
-    let a = await ask(db, q, c, refs, allowed);
+    const local = classifier.classify(
+      `${q.stem} ${q.options.map((o) => o.text).join(" ")}`,
+      q.subjectId,
+      { only: [c.from, ...c.options], options: q.options.map((o) => o.text) },
+    );
+    const byScript =
+      local.topicId &&
+      ((local.topicId === c.from && local.confidence >= TRIAGE_SURE) ||
+        (local.topicId !== c.from && local.confidence >= MOVE_AT));
+    let a: AiAnswer = byScript
+      ? { kind: "ok", choice: local.topicId, conf: local.confidence }
+      : await ask(db, q, c, refs, allowed);
     // Free services sometimes send an empty answer: one more try before counting it.
-    if (a.kind === "error") {
+    if (a.kind === "error" && !byScript) {
       await new Promise((r) => setTimeout(r, 3000));
       a = await ask(db, q, c, refs, allowed);
     }
@@ -497,7 +514,7 @@ async function work(db: Db, run: typeof sortRuns.$inferSelect, until: number) {
         to: r.to,
         confidence: a.conf,
         decision: r.decision,
-        note: r.note,
+        note: byScript ? `Sorted by script: ${local.why}` : r.note,
       };
       if (r.decision === "move") n.moved++;
       else if (r.decision === "review") n.toReview++;
@@ -506,7 +523,7 @@ async function work(db: Db, run: typeof sortRuns.$inferSelect, until: number) {
     }
     items.push(d);
     await save();
-    await new Promise((r) => setTimeout(r, PACE_MS));
+    if (!byScript) await new Promise((r) => setTimeout(r, PACE_MS));
   }
   await save({
     state: "done",

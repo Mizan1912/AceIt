@@ -199,5 +199,7 @@ export const ACQ_CANDIDATE_STATES = [
   "rejected",
   "disputed",
   "duplicate",
+  /** The copy looks damaged (lost maths, missing options, OCR noise): out of the queue until a cleaner copy or a fix. */
+  "on_hold",
 ] as const;
 export type AcqCandidateState = (typeof ACQ_CANDIDATE_STATES)[number];

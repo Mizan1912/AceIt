@@ -21,7 +21,7 @@ const STOP = new Set(
   ),
 );
 
-const words = (s: string) =>
+export const words = (s: string) =>
   normalise(s)
     .split(" ")
     .filter((w) => w.length > 2 && !STOP.has(w));
@@ -36,7 +36,7 @@ const stem1 = (w: string) =>
         .replace(/(s|x|z|ch|sh)es$/, "$1")
         .replace(/s$/, "");
 /** Applied until stable, so "lens" and "lenses" (or "mass" and "masses") end up the same. */
-const stem = (w: string) => {
+export const stem = (w: string) => {
   let a = w;
   for (let i = 0; i < 3; i++) {
     const b = stem1(a);

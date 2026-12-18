@@ -25,6 +25,7 @@ import {
   type ContentOverview,
   type ImportResult,
   type TopicOption,
+  type TriageCounts,
 } from "../lib/api";
 import { when } from "../lib/format";
 import { MappingReview } from "../components/MappingReview";
@@ -458,6 +459,7 @@ const REVIEW_STATES = [
   { id: "approved", label: "In question bank" },
   { id: "rejected", label: "Rejected" },
   { id: "duplicate", label: "Duplicates" },
+  { id: "on_hold", label: "Damaged copies" },
 ] as const;
 type ReviewState = (typeof REVIEW_STATES)[number]["id"];
 
@@ -501,6 +503,14 @@ function Review() {
           ? "Questions you kept whose answer is not known yet. They join practice as soon as you pick an answer."
           : "Questions the engine found that are not in your practice bank yet. Pick a suggested topic or leave it: a question without a topic goes to “Not sorted yet”, and one without an answer waits under “Answer needed”. The source label always stays."}
       </p>
+      {state === "pending_review" && <AutoTriage />}
+      {state === "on_hold" && (
+        <p className="mb-3 text-sm text-muted">
+          These copies lost maths symbols, options or words when they were read. They stay out of
+          practice and out of your queue. A cleaner copy of the same paper replaces them; you can
+          also fix one here and keep it.
+        </p>
+      )}
       {state === "pending_review" && (
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <button
@@ -960,5 +970,83 @@ function Log() {
         </Card>
       )}
     </>
+  );
+}
+
+/** The triage script: files the queue by rules, leaves only unclear questions for you. */
+function AutoTriage() {
+  const qc = useQueryClient();
+  const info = useQuery({ queryKey: ["content", "triage"], queryFn: api.content.triage });
+  const run = useMutation({
+    mutationFn: (dry: boolean) => api.content.runTriage(dry),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content"] }),
+  });
+  const undo = useMutation({
+    mutationFn: (runId: string) => api.content.undoTriage(runId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content"] }),
+  });
+  const last = info.data?.runs.find((r) => !r.dry && r.undone < r.total - r.unsure);
+  const a = info.data?.accuracy;
+  const shown = run.data;
+  const line = (c: TriageCounts) =>
+    [
+      [c.sorted, "added to your bank (marked unverified)"],
+      [c.noAnswer, "moved to “Answer needed” (no answer in the source)"],
+      [c.damaged, "moved to “Damaged copies”"],
+      [c.duplicate, "duplicates of questions you have"],
+      [c.junk, "not questions (rejected)"],
+      [c.unsure, "left here for you"],
+    ] as const;
+  return (
+    <Card className="mb-4">
+      <h3 className="font-semibold">Clear the queue by script</h3>
+      <p className="mt-1 text-sm text-muted">
+        Rules check every waiting question: duplicates, junk, damaged copies, missing answers, and
+        the topic (clue words for every topic plus your own sorted questions). Only questions the
+        script is unsure about stay here. No AI is used. Every move can be undone.
+      </p>
+      {a && a.tested > 0 && (
+        <p className="mt-2 text-sm">
+          Tested on {a.tested} questions already sorted: when the script is sure ({a.sureShare}% of
+          them), it picks the right chapter {a.sureChapter}% and the exact topic {a.sureTopic}% of
+          the time.
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className={btnSecondary} disabled={run.isPending} onClick={() => run.mutate(true)}>
+          {run.isPending && run.variables ? "Checking…" : "Preview"}
+        </button>
+        <button className={btnPrimary} disabled={run.isPending} onClick={() => run.mutate(false)}>
+          {run.isPending && !run.variables ? "Clearing…" : "Clear the queue"}
+        </button>
+        {last && (
+          <button
+            className={btnSecondary}
+            disabled={undo.isPending}
+            onClick={() => undo.mutate(last.runId)}
+          >
+            {undo.isPending ? "Undoing…" : "Undo the last clear-up"}
+          </button>
+        )}
+      </div>
+      {shown && (
+        <div className="mt-3 text-sm">
+          <p className="font-medium">
+            {shown.dry ? "Preview: nothing changed yet." : "Done."} {shown.total} questions checked:
+          </p>
+          <ul className="mt-1 list-disc pl-5">
+            {line(shown)
+              .filter(([n]) => n > 0)
+              .map(([n, what]) => (
+                <li key={what}>
+                  {n} {what}
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
+      {undo.data && <p className="mt-2 text-sm">Put {undo.data.undone} questions back.</p>}
+      {(run.error || undo.error) && <ErrorNote error={run.error ?? undo.error} />}
+    </Card>
   );
 }

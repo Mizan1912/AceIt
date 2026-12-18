@@ -7,7 +7,15 @@ import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ACQ_CANDIDATE_STATES, ACQ_SOURCE_STATES } from "@studyos/shared";
 import type { Db } from "../db/client";
-import { acqChanges, acqEvents, acqQuestions, acqRuns, acqSources, topics } from "../db/schema";
+import {
+  acqChanges,
+  acqEvents,
+  acqQuestions,
+  acqRuns,
+  acqSources,
+  topics,
+  triageLog,
+} from "../db/schema";
 import { HttpError, parse } from "../lib/http";
 import { currentProfile } from "../lib/user";
 import { coverage } from "../acquire/coverage";
@@ -23,6 +31,7 @@ import { basename, join } from "node:path";
 import { saveFile, STORAGE_DIR } from "../lib/files";
 import { heavyOnWorker, queueJob, recentJobs } from "../lib/heavy";
 import { autoSort } from "./sorting";
+import { TRIAGE_SURE, runTriage, sorterAccuracy, triageRuns, undoTriage } from "../acquire/triage";
 
 let running: { kind: string; startedAt: Date; log: string[] } | null = null;
 
@@ -347,6 +356,34 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
     let added = 0;
     for (const r of ready) if (await approveCandidate(db, r.id, { verified: false })) added++;
     return { added };
+  });
+
+  /** The triage script: preview, apply, undo, and how accurate the sorter is. */
+  app.get("/api/content/triage", async () => {
+    const examId = await examIdOf(db);
+    const [runs, accuracy] = await Promise.all([triageRuns(db), sorterAccuracy(db, examId)]);
+    return { runs, accuracy, sureAt: TRIAGE_SURE };
+  });
+  app.post("/api/content/triage", async (req) => {
+    const b = parse(z.object({ dry: z.boolean().default(true) }), req.body ?? {});
+    return runTriage(db, await examIdOf(db), { dry: b.dry });
+  });
+  app.post("/api/content/triage/:runId/undo", async (req) => {
+    const { runId } = parse(z.object({ runId: z.uuid() }), req.params);
+    return undoTriage(db, runId);
+  });
+  app.get("/api/content/triage/:runId", async (req) => {
+    const { runId } = parse(z.object({ runId: z.uuid() }), req.params);
+    const q = parse(z.object({ rule: z.string().optional() }), req.query);
+    const rows = await db
+      .select({ l: triageLog, stem: acqQuestions.stem })
+      .from(triageLog)
+      .innerJoin(acqQuestions, eq(acqQuestions.id, triageLog.candidateId))
+      .where(and(eq(triageLog.runId, runId), q.rule ? eq(triageLog.rule, q.rule) : undefined))
+      .limit(200);
+    return {
+      items: rows.map((r) => ({ ...r.l, stem: r.stem.slice(0, 200) })),
+    };
   });
 
   app.post("/api/content/candidates/:id/approve", async (req) => {

@@ -1245,3 +1245,32 @@ export interface SortDecision {
   decision: "move" | "review" | "stay" | "failed";
   note?: string;
 }
+
+/**
+ * Every decision the triage script made on a waiting question, so each one
+ * can be explained and undone (a whole run at once, or one question).
+ */
+export const triageLog = pgTable(
+  "triage_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id").notNull(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => acqQuestions.id, { onDelete: "cascade" }),
+    fromState: text("from_state").notNull(),
+    toState: text("to_state").notNull(),
+    fromTopicId: text("from_topic_id"),
+    toTopicId: text("to_topic_id"),
+    /** Short rule name: duplicate, junk, damaged, no_answer, sorted, unsure. */
+    rule: text("rule").notNull(),
+    reason: text("reason").notNull(),
+    confidence: real("confidence"),
+    /** Bank question created by this decision (removed again on undo). */
+    questionId: text("question_id"),
+    dry: boolean("dry").notNull().default(false),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+  },
+  (t) => [index("triage_log_run").on(t.runId), index("triage_log_cand").on(t.candidateId)],
+);

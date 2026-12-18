@@ -635,6 +635,15 @@ export const api = {
     importLink: (url: string, title?: string) =>
       req<ImportResult>("POST", "/api/content/import/link", { url, title: title || undefined }),
     approveReady: () => req<{ added: number }>("POST", "/api/content/candidates/approve-ready", {}),
+    triage: () =>
+      req<{ runs: TriageRun[]; accuracy: TriageAccuracy; sureAt: number }>(
+        "GET",
+        "/api/content/triage",
+      ),
+    runTriage: (dry: boolean) =>
+      req<TriageCounts & { runId: string; dry: boolean }>("POST", "/api/content/triage", { dry }),
+    undoTriage: (runId: string) =>
+      req<{ undone: number }>("POST", `/api/content/triage/${runId}/undo`, {}),
     reject: (id: string) => req("POST", `/api/content/candidates/${id}/reject`, {}),
     changes: () => req<{ changes: RadarChange[] }>("GET", "/api/content/changes"),
     seen: (id: string) => req("POST", `/api/content/changes/${id}/seen`, {}),
@@ -1599,4 +1608,27 @@ export interface SortOverview {
     share: number | null;
     bands: { band: string; checked: number; right: number; share: number | null }[];
   };
+}
+
+export interface TriageCounts {
+  total: number;
+  duplicate: number;
+  junk: number;
+  damaged: number;
+  noAnswer: number;
+  sorted: number;
+  unsure: number;
+}
+export interface TriageRun extends TriageCounts {
+  runId: string;
+  at: string;
+  dry: boolean;
+  undone: number;
+}
+export interface TriageAccuracy {
+  tested: number;
+  overall: number;
+  sureShare: number;
+  sureTopic: number;
+  sureChapter: number;
 }
