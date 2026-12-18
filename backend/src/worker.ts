@@ -89,6 +89,13 @@ async function runOne(db: ReturnType<typeof createDb>["db"], job: Job): Promise<
   }
 }
 
+process.on("uncaughtException", (e) => {
+  const err = e as Error & { code?: string };
+  say(
+    `crashed: ${err.code ?? err.name}: ${err.message.replace(/postgres(ql)?:\/\/\S+/g, "<database>").slice(0, 160)}`,
+  );
+  process.exit(1);
+});
 const { db, close } = createDb();
 const began = Date.now();
 try {
@@ -150,7 +157,14 @@ try {
   const left = STOP_AFTER_MS - (Date.now() - began);
   if (left > 60_000) await pumpSorts(db, Math.floor(left / 60_000), () => say("sorting questions"));
   say(`finished: ${done} done, ${failed} failed, ${Math.round((Date.now() - began) / 1000)} s`);
+} catch (e) {
+  // Public log: the kind of error only, never the connection string or data.
+  const err = e as Error & { code?: string };
+  say(
+    `stopped with an error: ${err.code ?? err.name}: ${err.message.replace(/postgres(ql)?:\/\/\S+/g, "<database>").slice(0, 160)}`,
+  );
+  process.exitCode = 1;
 } finally {
-  await close();
+  await close().catch(() => {});
 }
-process.exit(0);
+process.exit(process.exitCode ?? 0);
