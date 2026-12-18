@@ -52,7 +52,8 @@ if (newsHours) {
 // runs and runs paused for the free AI limit. Light enough for the small server.
 const sorts = () =>
   void import("./modules/sorting").then(({ pumpSorts }) =>
-    pumpSorts(db, 9).catch((e) => app.log.info(`Sorting skipped: ${(e as Error).message}`)),
+    pumpSorts(db, 25).catch((e) => app.log.info(`Sorting skipped: ${(e as Error).message}`)),
   );
 setTimeout(sorts, 60_000).unref();
-setInterval(sorts, 10 * 60_000).unref();
+// Every 30 min, not more: each check wakes the free database (Neon counts awake hours).
+setInterval(sorts, 30 * 60_000).unref();

@@ -1,0 +1,40 @@
+# Keeps the free Render server awake and brings it back if it stops answering.
+# A second pinger next to cron-job.org (which switches a job off after many
+# failures). Every 10 minutes: call /api/health. If it fails three times in a
+# row and the RENDER_DEPLOY_HOOK secret is set (Render → aceit → Settings →
+# Deploy Hook), start a fresh deploy, which fixes "502 / no-deploy".
+# Free for public repositories. Prints only the status code.
+name: Keep alive
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      URL: https://aceit-bec8.onrender.com/api/health
+      HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+    steps:
+      - name: Ping the server
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -m 90 "$URL" || echo 000)
+            echo "try $i: $code"
+            if [ "$code" = "200" ]; then ok=1; break; fi
+            sleep 30
+          done
+          if [ "$ok" = "1" ]; then exit 0; fi
+          if [ -n "$HOOK" ]; then
+            echo "Not answering: starting a fresh deploy."
+            curl -s -o /dev/null -w "deploy hook: %{http_code}\n" -X POST "$HOOK"
+          else
+            echo "Not answering, and no RENDER_DEPLOY_HOOK secret to restart it."
+            exit 1
+          fi
