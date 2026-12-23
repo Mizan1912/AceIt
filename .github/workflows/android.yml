@@ -1,5 +1,6 @@
 # Builds the AceIt Android app (APK) on GitHub's computers: free, no Android
-# Studio needed. Run it from Actions → "Android app" → Run workflow.
+# Studio needed. Run it from Actions → "Android app" → Run workflow, or push
+# a tag named build-apk-<anything>.
 # The finished APK is attached to a GitHub Release (it holds no secrets: the
 # server address is typed in the app). Signed with the release key in
 # apps/web/android/release-key.enc, unlocked by the ANDROID_KEY_PASSPHRASE secret,
@@ -7,6 +8,9 @@
 name: Android app
 on:
   workflow_dispatch:
+  # Pushing a tag named build-apk-<anything> also starts a build.
+  push:
+    tags: ["build-apk-*"]
 
 permissions:
   contents: write # to publish the APK as a release
