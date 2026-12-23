@@ -12,6 +12,8 @@ COPY backend/package.json backend/
 COPY packages/content/package.json packages/content/
 COPY packages/scoring/package.json packages/scoring/
 COPY packages/shared/package.json packages/shared/
+# pnpm applies these patches while installing (see pnpm-workspace.yaml).
+COPY patches patches
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS web
