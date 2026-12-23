@@ -390,13 +390,14 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
       .select({ runId: triageLog.runId })
       .from(triageLog)
       .where(
-        sql`${triageLog.rule} in ('answer_ai','answer_bank') and ${triageLog.undoneAt} is null`,
+        sql`${triageLog.rule} in ('answer_ai','answer_bank','answer_claude') and ${triageLog.undoneAt} is null`,
       )
       .orderBy(desc(triageLog.at))
       .limit(1);
     return {
       byAi: c("answer_ai"),
       fromBank: c("answer_bank"),
+      byClaude: c("answer_claude"),
       unsure: c("answer_unsure"),
       lastRunId: lastRun?.runId ?? null,
     };

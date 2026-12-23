@@ -36,6 +36,7 @@ const ORIGIN_TEXT: Record<AnswerOrigin, string> = {
   manual: "set by you",
   ai_agreed: "worked out by two AI services that agreed (not from the paper)",
   bank_match: "same question already answered in your bank",
+  claude: "worked out by Claude (AI), not printed in the paper",
 };
 
 const num = (s: string | null) => Number((s ?? "").replace(/\D/g, "")) || 0;

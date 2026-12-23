@@ -1082,7 +1082,8 @@ function FindAnswers() {
       {d && (
         <p className="mt-2 text-sm">
           So far: {d.fromBank} answered from your bank, {d.byAi} answered by two AIs that agreed,{" "}
-          {d.unsure} left here because the AIs disagreed or could not tell.
+          {d.byClaude ?? 0} worked out by Claude, {d.unsure} left here because the AIs disagreed or
+          could not tell.
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">

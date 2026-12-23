@@ -643,10 +643,13 @@ export const api = {
     runTriage: (dry: boolean) =>
       req<TriageCounts & { runId: string; dry: boolean }>("POST", "/api/content/triage", { dry }),
     answers: () =>
-      req<{ byAi: number; fromBank: number; unsure: number; lastRunId: string | null }>(
-        "GET",
-        "/api/content/answers",
-      ),
+      req<{
+        byAi: number;
+        fromBank: number;
+        byClaude: number;
+        unsure: number;
+        lastRunId: string | null;
+      }>("GET", "/api/content/answers"),
     fillAnswers: () => req<{ started: boolean }>("POST", "/api/content/answers/fill", {}),
     undoAnswers: (runId: string) =>
       req<{ undone: number }>("POST", `/api/content/answers/${runId}/undo`, {}),

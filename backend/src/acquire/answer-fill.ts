@@ -311,7 +311,7 @@ export async function undoAnswers(db: Db, runId: string) {
       and(
         eq(triageLog.runId, runId),
         isNull(triageLog.undoneAt),
-        sql`${triageLog.rule} in ('answer_ai', 'answer_bank')`,
+        sql`${triageLog.rule} in ('answer_ai', 'answer_bank', 'answer_claude')`,
       ),
     );
   for (const r of rows) {
