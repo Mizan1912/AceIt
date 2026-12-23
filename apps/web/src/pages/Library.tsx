@@ -143,7 +143,7 @@ export function LibraryPage() {
     <div>
       <PageTitle
         title="Library"
-        sub="Save useful links (articles, videos, Telegram posts) with notes and the topics they help with. Your PDFs are under Ask my PDF."
+        sub="Save useful links (articles, videos, Telegram posts) with notes and the topics they help with. Your PDFs, Word files and photos of notes are under Notes & files."
       />
       <TelegramInbox topics={topicOptions} />
       <div className="mb-3 flex flex-wrap items-center gap-2">

@@ -5,6 +5,16 @@ database on the laptop. **Done** = built and working, with the evidence named. *
 but something the requirement asks for is missing. **Not started** = nothing built yet.
 MUST / SHOULD / COULD is the PRD's own priority.
 
+**Update, 23 December 2026.** Done since the table below was written (each checked in the code):
+- PLAN-01, ONB-04, PLAN-11, PLAN-03: study minutes per weekday and weekend day are set on the Plan page, and the planner warns when the plan needs more hours than are left.
+- RAD-06, RAD-07, RAD-08, DASH-04, NOT-02, NOT-10: exam dates (application, admit card, exam, result) keep the event date apart from the publication date; Radar proposes, you confirm, correct or withdraw; reminders show how sure the date is.
+- NOT-05, NOT-06, NOT-07, NOT-08: prayer times with the method shown; the Android app gives real phone notifications, also with the app closed.
+- LIB-01: Notes & files takes PDFs, Word files (.docx), text and photos of pages.
+- AI-09, AI-10: photo (and camera scan) and voice in the AI tutor.
+- Android extras: app lock (fingerprint, face or screen lock), Share → AceIt, a home-screen widget, a daily quick question answered from the notification, focus mode and a weekly phone-use report.
+- Answers: an official answer key now marks its questions verified. Damaged copies can be fixed in the app (question text and choices). 188 damaged or unanswered questions were cleaned and put back in practice (104 with the printed answer, 84 answered by Claude and labelled unverified, both undoable).
+Still Partly: AI-12 (AI-written questions not reviewed), LIB-11 (background sorter consent), EXAM-10 (publication date and maintainer not always filled), EXAM-09 (one exam in use). Data: papers 2021 and 2022 and official keys for 2024 to 2026 wait for upload.
+
 ## Summary
 
 | Area | Done | Partly | Not started |

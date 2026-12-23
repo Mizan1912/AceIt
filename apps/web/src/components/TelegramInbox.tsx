@@ -65,7 +65,7 @@ function ItemRow({
           </div>
         )}
         <button className={btnPrimary} disabled={accept.isPending} onClick={() => accept.mutate()}>
-          {item.kind === "pdf" ? "Add to Ask my PDF" : "Save to Library"}
+          {item.kind === "pdf" ? "Add to Notes & files" : "Save to Library"}
         </button>
         <button
           className={btnSecondary}

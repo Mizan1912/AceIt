@@ -22,6 +22,19 @@ Phone-only additions:
   Appearance.
 - Icon and splash screen made from Aya's art.
 
+## Phone features and the permissions they ask for
+
+| Feature | Where | Permission |
+| --- | --- | --- |
+| Notifications (prayer call, Exam Radar, reminders, quick question) | automatic | Notifications (asked once) |
+| Prayer call at the exact minute | Setup → Prayer times | Alarms & reminders |
+| Focus mode and the weekly phone-use report | Focus | Usage access, Display over other apps |
+| App lock | Setup → Phone | your fingerprint, face or screen lock (nothing to allow) |
+| Quick question at 7 pm | Setup → Phone | Notifications |
+| Home-screen widget | long-press the home screen → Widgets → AceIt | none |
+| Share → AceIt | the Share menu of any app | none |
+| Camera scan of a question | AI tutor → Photo of a question | Camera (asked the first time) |
+
 ## Build it (free, on GitHub)
 
 1. Add the secret `ANDROID_KEY_PASSPHRASE` (HOSTING.md step 2): the one line in

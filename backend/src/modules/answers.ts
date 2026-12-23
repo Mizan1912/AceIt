@@ -365,16 +365,31 @@ export function answerRoutes(app: FastifyInstance, db: Db) {
     );
     let applied = 0;
     let toPractice = 0;
+    let verified = 0;
     for (const e of b.entries) {
       try {
         const r = await setAnswer(db, e.acqId, e.key, b.origin, b.note ?? null, false);
         applied++;
         if (r.inPractice) toPractice++;
+        // An official key settles the answer: the practice question counts as verified.
+        if (b.origin === "official_key") {
+          const [row] = await db
+            .select({ qid: acqQuestions.questionId })
+            .from(acqQuestions)
+            .where(eq(acqQuestions.id, e.acqId));
+          if (row?.qid) {
+            await db
+              .update(questions)
+              .set({ verificationStatus: "verified" })
+              .where(eq(questions.id, row.qid));
+            verified++;
+          }
+        }
       } catch {
         /* an entry that does not fit its question is skipped */
       }
     }
-    return { applied, inPractice: toPractice };
+    return { applied, inPractice: toPractice, verified };
   });
 
   /** Set one answer yourself (quick mode). textOk: you read the question and it is right. */

@@ -15,9 +15,15 @@
  *   times, Exam Radar changes and reminders.
  * - Shortcuts (long-press the icon) and aceit:// links open the right page.
  * - Focus mode: when it pulls you back from another app, you land on /focus.
+ * - App lock (Setup → Phone): fingerprint, face or screen lock when you open the app.
+ * - Share to AceIt: text or a picture shared from another app opens in the AI tutor.
+ * - Home-screen widget: days to the exam and today's goal, refreshed when the app opens.
+ * - Quick question: once a day a question arrives as a notification; type A–D to answer.
  */
 import { BackgroundRunner } from "@capacitor/background-runner";
 import { Focus } from "./focus";
+import { LOCK_KEY, Phone, QUICK_KEY, SHARED_KEY, type Shared } from "./phone";
+import { api } from "./api";
 import { appToken, serverAddress } from "./server";
 import { App } from "@capacitor/app";
 import { Keyboard, KeyboardResize } from "@capacitor/keyboard";
@@ -51,9 +57,45 @@ export async function startNative(nav: Nav) {
     else nav.back();
   });
   void LocalNotifications.addListener("localNotificationActionPerformed", (e) => {
-    const link = (e.notification.extra as { link?: string } | undefined)?.link;
-    if (link?.startsWith("/")) nav.go(link);
+    const extra = e.notification.extra as { link?: string; quick?: string } | undefined;
+    if (extra?.quick) {
+      const pick = /^[a-e]$/i.test((e.inputValue ?? "").trim())
+        ? e.inputValue!.trim().toUpperCase()
+        : "";
+      nav.go(`/quick?q=${encodeURIComponent(extra.quick)}${pick ? `&pick=${pick}` : ""}`);
+      return;
+    }
+    if (extra?.link?.startsWith("/")) nav.go(extra.link);
   });
+  void LocalNotifications.registerActionTypes({
+    types: [
+      {
+        id: "quick",
+        actions: [
+          {
+            id: "answer",
+            title: "Answer",
+            input: true,
+            inputButtonTitle: "Send",
+            inputPlaceholder: "A, B, C or D",
+          },
+        ],
+      },
+    ],
+  }).catch(() => undefined);
+  // Shared from another app: open it in the AI tutor.
+  const openShared = (sh?: Shared) => {
+    if (!sh || (!sh.text && !sh.image)) return;
+    sessionStorage.setItem(SHARED_KEY, JSON.stringify(sh));
+    nav.go("/tutor?shared=1");
+  };
+  void Phone.takeShared()
+    .then((r) => openShared(r.shared))
+    .catch(() => undefined);
+  void Phone.addListener("shared", (sh) => {
+    openShared(sh);
+    void Phone.takeShared().catch(() => undefined);
+  }).catch(() => undefined);
   setTimeout(() => void SplashScreen.hide(), 300);
 
   void Promise.allSettled([
@@ -81,8 +123,16 @@ export async function startNative(nav: Nav) {
     if (m) nav.go(`/${m[1]}`);
   });
   // Coming back to the app: refresh the background check; during focus, show the timer.
+  let hiddenAt = Date.now();
+  void App.addListener("pause", () => {
+    hiddenAt = Date.now();
+  });
   const onResume = async () => {
+    // Locked when you come back after more than half a minute away.
+    if (Date.now() - hiddenAt > 30_000 || document.getElementById("aceit-lock")) void lockIfOn();
     void syncBackground();
+    void refreshWidget();
+    void scheduleQuickQuestion();
     try {
       const s = await Focus.status();
       if (s.active && nav.path() !== "/focus") nav.go("/focus");
@@ -91,7 +141,92 @@ export async function startNative(nav: Nav) {
     }
   };
   void App.addListener("resume", () => void onResume());
+  hiddenAt = 0;
   void onResume();
+}
+
+let unlocking = false;
+/** Cover the app until the fingerprint, face or screen lock says it is you. */
+export async function lockIfOn() {
+  if (localStorage.getItem(LOCK_KEY) !== "on" || unlocking) return;
+  let cover = document.getElementById("aceit-lock");
+  if (!cover) {
+    cover = document.createElement("div");
+    cover.id = "aceit-lock";
+    cover.setAttribute("role", "dialog");
+    cover.setAttribute("aria-label", "AceIt is locked");
+    cover.style.cssText =
+      "position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#14110d;color:#f1e6d2;font:16px system-ui";
+    const p = document.createElement("p");
+    p.textContent = "AceIt is locked";
+    const b = document.createElement("button");
+    b.textContent = "Unlock";
+    b.style.cssText =
+      "min-height:48px;padding:0 24px;border-radius:10px;border:1px solid #e0a458;background:#e0a458;color:#14110d;font-weight:600";
+    b.onclick = () => void lockIfOn();
+    cover.append(p, b);
+    document.body.append(cover);
+  }
+  unlocking = true;
+  try {
+    const r = await Phone.unlock({ reason: "Use your fingerprint, face or screen lock" });
+    if (r.ok) cover.remove();
+  } catch {
+    cover.remove(); // the phone has no lock set up: nothing to check against
+  } finally {
+    unlocking = false;
+  }
+}
+
+/** Home-screen widget: days to the exam and today's goal. */
+async function refreshWidget() {
+  try {
+    const t = await api.today();
+    await Phone.setWidget({
+      title: "AceIt",
+      line1:
+        t.daysLeft === null ? "Set your exam date in AceIt" : `${t.daysLeft} days to your exam`,
+      line2: `Today: ${t.answeredToday} of ${t.dailyTarget} questions${t.streak ? ` · ${t.streak}-day streak` : ""}`,
+    });
+  } catch {
+    /* offline or older app build */
+  }
+}
+
+const QUICK_ID = 424242;
+/** Quick question: one notification a day at 7 pm with a question to answer from the shade. */
+export async function scheduleQuickQuestion() {
+  try {
+    if (localStorage.getItem(QUICK_KEY) !== "on") {
+      await LocalNotifications.cancel({ notifications: [{ id: QUICK_ID }] });
+      return;
+    }
+    const pending = await LocalNotifications.getPending();
+    if (pending.notifications.some((n) => n.id === QUICK_ID)) return;
+    const { question: q } = await api.quickQuestion();
+    if (!q) return;
+    const at = new Date();
+    at.setHours(19, 0, 0, 0);
+    if (at.getTime() < Date.now() + 60_000) at.setDate(at.getDate() + 1);
+    const plain = q.stem.replace(/__|\*\*|<\/?u>/g, "");
+    const choices = q.options.map((o) => `${o.key}) ${o.text}`).join("\n");
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: QUICK_ID,
+          channelId: "study",
+          title: "Quick question",
+          body: plain.slice(0, 120),
+          largeBody: `${plain}\n\n${choices}`,
+          actionTypeId: "quick",
+          extra: { quick: q.id },
+          schedule: { at, allowWhileIdle: true },
+        },
+      ],
+    });
+  } catch {
+    /* no permission yet or offline: tried again next time */
+  }
 }
 
 /** Give the background check the server address and sign-in, then run it once now. */

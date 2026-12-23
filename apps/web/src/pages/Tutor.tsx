@@ -116,6 +116,27 @@ export function TutorPage() {
     send.mutate({ next, ...(photo ? { image: photo } : {}) });
     setPhoto(null);
   };
+  // Shared to AceIt from another app (Android): put it in the message box.
+  useEffect(() => {
+    if (!param("shared")) return;
+    const raw = sessionStorage.getItem("aceit.shared");
+    sessionStorage.removeItem("aceit.shared");
+    if (!raw) return;
+    try {
+      const sh = JSON.parse(raw) as { text?: string; image?: string };
+      if (sh.text) setDraft(sh.text.slice(0, 2000));
+      const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(sh.image ?? "");
+      if (m)
+        setPhoto({
+          name: "shared picture",
+          mime: m[1] as "image/png" | "image/jpeg" | "image/webp",
+          data: m[2]!,
+          mode: "ocr",
+        });
+    } catch {
+      /* ignore a broken share */
+    }
+  }, []);
   const pickPhoto = (f: File) => {
     const mime = (["image/png", "image/jpeg", "image/webp"] as const).find((m) => m === f.type);
     if (!mime || f.size > 6 * 1024 * 1024) return;

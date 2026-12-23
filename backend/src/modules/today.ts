@@ -66,6 +66,20 @@ export const dailyTargetFor = (daysLeft: number | null) =>
 
 export function todayRoutes(app: FastifyInstance, db: Db) {
   app.get("/api/today", (): Promise<TodayDto> => buildToday(db));
+  /** One question for a phone notification you answer from the shade (no answer sent). */
+  app.get("/api/quick-question", async () => {
+    const p = await requireProfile(db);
+    const [q] = await rows<{ id: string; stem: string; options: { key: string; text: string }[] }>(
+      db,
+      sql`select q.id, q.stem, q.options from questions q
+            where q.exam_id = ${p.examId} and q.active and q.type = 'single_choice'
+              and length(q.stem) < 400
+            order by (select count(*) from answer_attempts a
+                        where a.question_id = q.id and a.user_id = ${p.id}), random()
+            limit 1`,
+    );
+    return { question: q ?? null };
+  });
 }
 
 export async function buildToday(db: Db): Promise<TodayDto> {

@@ -8,4 +8,5 @@
     <string name="sc_practise">Practise</string>
     <string name="sc_mistakes">Mistakes</string>
     <string name="sc_test">Mock test</string>
+    <string name="widget_description">Days to your exam and today\'s goal</string>
 </resources>

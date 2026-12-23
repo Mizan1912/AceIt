@@ -319,7 +319,12 @@ export async function undoAnswers(db: Db, runId: string) {
       await db.update(questions).set({ active: false }).where(eq(questions.id, r.questionId));
     await db
       .update(acqQuestions)
-      .set({ state: "needs_answer", answerKey: null, answerOrigin: null, answerEvidence: null })
+      .set({
+        state: (r.fromState as "needs_answer") || "needs_answer",
+        answerKey: null,
+        answerOrigin: null,
+        answerEvidence: null,
+      })
       .where(eq(acqQuestions.id, r.candidateId));
     await db.update(triageLog).set({ undoneAt: new Date() }).where(eq(triageLog.id, r.id));
   }

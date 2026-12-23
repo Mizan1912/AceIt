@@ -116,7 +116,7 @@ export function DocsPage() {
   return (
     <div>
       <PageTitle
-        title="Ask my PDF"
+        title="Notes & files"
         sub="Add your notes, a book chapter, the exam bulletin or a photo of a page (PDF, Word, text or image), then ask it questions. Finding the right pages works without AI."
       />
       <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">

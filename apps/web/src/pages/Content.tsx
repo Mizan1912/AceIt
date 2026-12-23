@@ -678,7 +678,9 @@ function CandidateCard({
     c.topicId && (c.state === "needs_answer" || (c.topicScore ?? 0) >= 30) ? c.topicId : "",
   );
   const [stem, setStem] = useState(c.stem);
+  const [opts, setOpts] = useState(c.options);
   const [editing, setEditing] = useState(false);
+  const optsChanged = opts.some((o, i) => o.text.trim() !== c.options[i]?.text);
   const needsMark = c.parseWarnings.some((w) => /underlined|blank|cut off|Page text/.test(w));
   const refresh = () => qc.invalidateQueries({ queryKey: ["content"] });
   const approve = useMutation({
@@ -687,6 +689,7 @@ function CandidateCard({
         answerKey: answer || undefined,
         topicId: topicId || undefined,
         stem: stem.trim() !== c.stem ? stem.trim() : undefined,
+        options: optsChanged ? opts.map((o) => ({ key: o.key, text: o.text.trim() })) : undefined,
       }),
     onSuccess: refresh,
   });
@@ -728,22 +731,40 @@ function CandidateCard({
       ) : (
         <QuestionText stem={stem} className="mt-2" />
       )}
-      <ul className="mt-2 space-y-1 text-sm">
-        {c.options.map((o) => (
-          <li key={o.key} className={o.key === answer ? "font-medium text-ok" : ""}>
-            {o.key}. {o.text}
-          </li>
-        ))}
-      </ul>
+      {editing ? (
+        <div className="mt-2 space-y-1">
+          {opts.map((o, i) => (
+            <label key={o.key} className="flex items-center gap-2 text-sm">
+              <span className="w-5 shrink-0">{o.key}.</span>
+              <input
+                value={o.text}
+                aria-label={`Choice ${o.key}`}
+                onChange={(e) =>
+                  setOpts(opts.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))
+                }
+                className="min-h-[44px] w-full rounded-md border border-line bg-surface px-2 py-1"
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <ul className="mt-2 space-y-1 text-sm">
+          {opts.map((o) => (
+            <li key={o.key} className={o.key === answer ? "font-medium text-ok" : ""}>
+              {o.key}. {o.text}
+            </li>
+          ))}
+        </ul>
+      )}
       {c.explanation && <p className="mt-2 text-sm text-muted">{c.explanation}</p>}
       {c.parseWarnings.length > 0 && (
         <p className="mt-2 text-xs text-warn">{c.parseWarnings.join(" ")}</p>
       )}
       {!readOnly && (
         <div className="mt-3 space-y-3">
-          {(needsMark || editing) && (
+          {(needsMark || editing || c.parseWarnings.length > 0 || c.state === "needs_answer") && (
             <button className={btnSecondary} onClick={() => setEditing((x) => !x)}>
-              {editing ? "Done editing" : "Fix the question text"}
+              {editing ? "Done editing" : "Fix the question and choices"}
             </button>
           )}
           <TopicPicker c={c} topics={topics} value={topicId} onChange={setTopicId} />

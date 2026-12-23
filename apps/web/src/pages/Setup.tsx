@@ -6,6 +6,7 @@ import { BackgroundsCard } from "../components/BackgroundsCard";
 import { AiProvidersCard } from "../components/AiProviders";
 import { AiUsageCard } from "../components/AiUsage";
 import { PrayerCard } from "../components/Prayer";
+import { PhoneCard } from "../components/PhoneCard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -117,6 +118,7 @@ export function SetupPage() {
       </Card>
       {existing && <RemindersCard />}
       {existing && <PrayerCard />}
+      {existing && <PhoneCard />}
       {existing && <AiProvidersCard />}
       {existing && <AiUsageCard />}
       {existing && <AppearanceCard />}

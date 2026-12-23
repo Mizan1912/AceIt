@@ -3,6 +3,8 @@
 Checked 13 December 2026, after commit 2e67e49. **Missing** means nothing is built yet. **Partly** means it is built but something the PRD asks for is not.
 **Update, 13 December 2026 (evening):** every row below that needed nothing from Mizan is now built; see docs/PRD_STATUS.md for each ID. Still open: the Android build (waits for his yes), Telegram /start, the missing answer keys and older papers, and EXAM-09 (needs a second exam).
 
+**Update, 23 December 2026:** rows 1, 3, 5, 6, 8 to 13, 20, 21, 27, 28 and 31 are done (see the update at the top of docs/PRD_STATUS.md). Still open: 2 (AI-12 review), 4 (LIB-11), 7 (EXAM-10), 30 (a second exam), and the data gaps below: papers 2021 and 2022, official keys 2024 to 2026, and about 390 damaged copies plus 69 questions with no answer that need the original paper.
+
 Items are in PRD priority order: MUST first, then SHOULD, then COULD.
 "Needs from Mizan" says whether I can build it alone.
 

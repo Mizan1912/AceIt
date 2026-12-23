@@ -1299,7 +1299,13 @@ export async function reparseAll(
 export async function approveCandidate(
   db: Db,
   id: string,
-  edits: { answerKey?: string; topicId?: string; stem?: string; verified: boolean },
+  edits: {
+    answerKey?: string;
+    topicId?: string;
+    stem?: string;
+    options?: { key: string; text: string }[];
+    verified: boolean;
+  },
 ): Promise<string | null> {
   const [row] = await db
     .select({
@@ -1312,7 +1318,7 @@ export async function approveCandidate(
     .innerJoin(acqSources, eq(acqSources.id, acqQuestions.sourceId))
     .where(eq(acqQuestions.id, id));
   if (!row) throw new Error("Candidate not found");
-  const q = row.q;
+  const q = edits.options ? { ...row.q, options: edits.options } : row.q;
   const answerKey = edits.answerKey || q.answerKey;
   const topicId =
     edits.topicId || q.topicId || (await ensureUnsortedTopic(db, q.examId, q.subjectId));
@@ -1324,6 +1330,7 @@ export async function approveCandidate(
       .set({
         state: "needs_answer",
         topicId,
+        options: q.options,
         stem: edits.stem ?? q.stem,
         reviewedAt: edits.verified ? new Date() : null,
       })
@@ -1373,6 +1380,7 @@ export async function approveCandidate(
         state: "approved",
         questionId: qid,
         answerKey,
+        options: q.options,
         topicId,
         stem: edits.stem ?? q.stem,
         reviewedAt: edits.verified ? new Date() : null,

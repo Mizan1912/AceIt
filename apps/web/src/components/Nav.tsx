@@ -41,7 +41,7 @@ export const GROUPS: { title: string; items: Item[]; tools?: boolean }[] = [
     title: "My files",
     items: [
       { to: "/library", label: "Library", icon: "book" },
-      { to: "/docs", label: "Ask my PDF", icon: "doc" },
+      { to: "/docs", label: "Notes & files", icon: "doc" },
     ],
   },
   {

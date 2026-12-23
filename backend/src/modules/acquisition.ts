@@ -431,6 +431,11 @@ export function acquisitionRoutes(app: FastifyInstance, db: Db) {
         answerKey: z.string().max(2).optional(),
         topicId: z.string().optional(),
         stem: z.string().min(3).optional(),
+        options: z
+          .array(z.object({ key: z.string().min(1).max(2), text: z.string().min(1).max(2000) }))
+          .min(2)
+          .max(6)
+          .optional(),
       }),
       req.body,
     );

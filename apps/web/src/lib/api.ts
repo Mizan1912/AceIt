@@ -573,6 +573,11 @@ export const api = {
     }>("POST", "/api/exams/create", b),
   radarSeen: (ids: string[]) => req<{ ok: true }>("POST", "/api/radar/seen", { ids }),
   radarCheck: () => req<{ started: string }>("POST", "/api/content/run", { kind: "radar" }),
+  quickQuestion: () =>
+    req<{ question: { id: string; stem: string; options: { key: string; text: string }[] } | null }>(
+      "GET",
+      "/api/quick-question",
+    ),
   startPracticeQuestions: (questionIds: string[], title: string) =>
     req<AttemptDetailDto>("POST", "/api/attempts/practice", { questionIds, title }),
   startPracticeSet: (topicIds: string[], count: number, title: string) =>
@@ -635,7 +640,15 @@ export const api = {
         `/api/content/candidates?state=${state}&offset=${offset}`,
       ),
     topics: () => req<{ topics: TopicOption[] }>("GET", "/api/content/topics"),
-    approve: (id: string, b: { answerKey?: string; topicId?: string; stem?: string }) =>
+    approve: (
+      id: string,
+      b: {
+        answerKey?: string;
+        topicId?: string;
+        stem?: string;
+        options?: { key: string; text: string }[];
+      },
+    ) =>
       req<{ questionId: string | null; needsAnswer: boolean }>(
         "POST",
         `/api/content/candidates/${id}/approve`,

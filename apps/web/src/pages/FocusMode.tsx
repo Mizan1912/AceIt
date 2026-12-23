@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Character } from "../components/Cast";
 import { Card, btnPrimary, btnSecondary } from "../components/ui";
 import { Focus } from "../lib/focus";
+import { Phone } from "../lib/phone";
 import { isApp } from "../lib/server";
 
 const ALLOWED_KEY = "aceit.focus.allowed";
@@ -226,6 +227,45 @@ function FocusApp() {
         Start focus ({minutes < 60 ? `${minutes} min` : `${minutes / 60} h`})
       </button>
       {start.error && <p className="text-sm text-bad">{(start.error as Error).message}</p>}
+      {perms.data?.usage && <WeekReport />}
     </>
+  );
+}
+
+const hm = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+
+/** Your phone this week: which apps took your time (needs Usage access, like focus mode). */
+function WeekReport() {
+  const r = useQuery({
+    queryKey: ["focus-mode", "usage"],
+    queryFn: () => Phone.usage({ days: 7 }),
+    retry: false,
+  });
+  if (!r.data) return null;
+  const max = Math.max(1, ...r.data.apps.map((a) => a.minutes));
+  return (
+    <Card className="mb-6">
+      <h2 className="font-semibold">Your phone this week</h2>
+      <p className="mt-1 text-sm text-muted">
+        {hm(r.data.totalMinutes)} on screen in the last 7 days, about{" "}
+        {hm(Math.round(r.data.totalMinutes / 7))} a day.
+      </p>
+      <ul className="mt-3 space-y-2">
+        {r.data.apps.map((a) => (
+          <li key={a.id} className="text-sm">
+            <div className="flex justify-between gap-2">
+              <span className="truncate">{a.label}</span>
+              <span className="tabular-nums text-muted">{hm(a.minutes)}</span>
+            </div>
+            <div className="mt-1 h-1.5 rounded bg-line">
+              <div
+                className="h-1.5 rounded bg-brand"
+                style={{ width: `${Math.round((a.minutes / max) * 100)}%` }}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

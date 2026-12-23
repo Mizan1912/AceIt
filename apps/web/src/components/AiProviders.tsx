@@ -46,7 +46,7 @@ export function AiProvidersCard() {
     <Card className="mt-4">
       <h2 className="font-semibold">AI providers</h2>
       <p className="mt-1 text-sm text-muted">
-        The AI tutor, answer explanations and Ask my PDF use these free services in this order. When
+        The AI tutor, answer explanations and Notes & files use these free services in this order. When
         one reaches its free limit, StudyOS moves to the next one you allowed. Keys go in the .env
         file on this PC and never reach the browser.
       </p>
