@@ -59,7 +59,13 @@ jobs:
         working-directory: apps/web/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          # On failure, show the important lines as annotations (readable without signing in).
+          if ! ./gradlew --no-daemon assembleRelease > "$RUNNER_TEMP/gradle.log" 2>&1; then
+            tail -60 "$RUNNER_TEMP/gradle.log"
+            grep -E -A4 "error:|What went wrong|^e: |Execution failed|Could not" "$RUNNER_TEMP/gradle.log" \
+              | grep -v "^--$" | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/AceIt-$APP_VERSION_NAME.apk"
           rm -f "$ANDROID_KEYSTORE_FILE"
       - name: Publish it as a release
