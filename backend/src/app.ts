@@ -88,7 +88,33 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
       .send({ error: "internal", message: "Something went wrong on the server." });
   });
 
-  app.get("/api/health", async () => ({ ok: true }));
+  // Who keeps the free server awake: the last pings per caller (cron-job.org,
+  // GitHub, a browser) and how long the server has been running without a
+  // sleep. Only counts and times, nothing private.
+  const pings = new Map<string, { count: number; last: string; gaps: number[] }>();
+  app.get("/api/health", async (req) => {
+    const ua = String(req.headers["user-agent"] ?? "");
+    const who = /cron-job/i.test(ua)
+      ? "cron-job.org"
+      : /curl/i.test(ua)
+        ? "curl (GitHub keep-alive or a test)"
+        : /okhttp|android|iphone|mobile/i.test(ua)
+          ? "phone app"
+          : "browser or other";
+    const now = new Date();
+    const p = pings.get(who) ?? { count: 0, last: "", gaps: [] };
+    if (p.last) p.gaps = [...p.gaps, Math.round((+now - +new Date(p.last)) / 60_000)].slice(-6);
+    p.count += 1;
+    p.last = now.toISOString();
+    pings.set(who, p);
+    return {
+      ok: true,
+      awakeForMinutes: Math.round(process.uptime() / 60),
+      pings: Object.fromEntries(
+        [...pings].map(([k, v]) => [k, { count: v.count, last: v.last, minutesBetween: v.gaps }]),
+      ),
+    };
+  });
   serveWebApp(app);
   // Must come first: it guards every other route when sign-in is required.
   authRoutes(app, db);
