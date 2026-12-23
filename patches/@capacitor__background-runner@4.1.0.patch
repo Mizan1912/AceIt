@@ -1,0 +1,14 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index 2e9634bef0cf2973ea4f25aabec97828457d6847..f7427e1e64498bd4bb148808a42c1e38db447f0f 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -54,7 +54,8 @@ repositories {
+ dependencies {
+     implementation fileTree(dir: 'libs', include: ['*.jar'])
+     implementation project(':capacitor-android')
+-    implementation files('src/main/libs/android-js-engine-release.aar')
++    // compileOnly: AGP refuses a local .aar inside a library; the app packages it instead.
++    compileOnly files('src/main/libs/android-js-engine-release.aar')
+     implementation "androidx.work:work-runtime-ktx:$workManagerVersion"
+     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+     implementation "androidx.core:core:$androidxCoreVersion"

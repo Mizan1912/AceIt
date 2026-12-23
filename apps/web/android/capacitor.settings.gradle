@@ -7,7 +7,7 @@ include ':capacitor-app'
 project(':capacitor-app').projectDir = new File('../../../node_modules/.pnpm/@capacitor+app@9.0.2_@capacitor+core@9.2.0/node_modules/@capacitor/app/android')
 
 include ':capacitor-background-runner'
-project(':capacitor-background-runner').projectDir = new File('../../../node_modules/.pnpm/@capacitor+background-runner@4.1.0_@capacitor+core@9.2.0/node_modules/@capacitor/background-runner/android')
+project(':capacitor-background-runner').projectDir = new File('../../../node_modules/.pnpm/@capacitor+background-runne_6b1c2643a600fce1bf1a8f2f393f6d6f/node_modules/@capacitor/background-runner/android')
 
 include ':capacitor-keyboard'
 project(':capacitor-keyboard').projectDir = new File('../../../node_modules/.pnpm/@capacitor+keyboard@9.0.0_@capacitor+core@9.2.0/node_modules/@capacitor/keyboard/android')

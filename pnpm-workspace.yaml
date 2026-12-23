@@ -1,4 +1,7 @@
 packages:
-  - "apps/*"
-  - "packages/*"
-  - "backend"
+  - apps/*
+  - packages/*
+  - backend
+
+patchedDependencies:
+  '@capacitor/background-runner@4.1.0': patches/@capacitor__background-runner@4.1.0.patch
