@@ -72,3 +72,42 @@ export function mediaUrl(path: string): string {
   const t = appToken();
   return `${serverAddress()}${path}${t ? `${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(t)}` : ""}`;
 }
+
+/**
+ * The free server sleeps when nobody uses it and takes up to about a minute to
+ * wake. Ask /api/health again and again (up to ~90 s) until it answers, telling
+ * the screen what is happening ("aceit-server" event: "waking" | "up" | "down").
+ * One wake at a time: callers share the same attempt.
+ */
+let waking: Promise<boolean> | null = null;
+export type ServerState = "waking" | "up" | "down";
+const say = (s: ServerState) =>
+  window.dispatchEvent(new CustomEvent<ServerState>("aceit-server", { detail: s }));
+
+export function wakeServer(): Promise<boolean> {
+  if (waking) return waking;
+  waking = (async () => {
+    say("waking");
+    const until = Date.now() + 90_000;
+    while (Date.now() < until) {
+      try {
+        const res = await fetch(apiUrl("/api/health"), {
+          cache: "no-store",
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (res.ok) {
+          say("up");
+          return true;
+        }
+      } catch {
+        /* still asleep, or no internet: try again */
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    say("down");
+    return false;
+  })().finally(() => {
+    waking = null;
+  });
+  return waking;
+}

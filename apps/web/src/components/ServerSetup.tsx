@@ -6,6 +6,8 @@ import {
   serverAddress,
   setAppToken,
   setServerAddress,
+  wakeServer,
+  type ServerState,
 } from "../lib/server";
 import { Character } from "./Cast";
 import { Card, btnPrimary, btnSecondary } from "./ui";
@@ -107,37 +109,70 @@ export function ServerSetupPage() {
   );
 }
 
+export const HELP_URL = "https://github.com/Mizan1912/AceIt/blob/main/docs/TROUBLESHOOTING.md";
+
 /**
- * Android app: a strip at the top when the server cannot be reached.
+ * A strip at the top while the server is waking up (the free server sleeps
+ * when unused and needs up to a minute), or when it cannot be reached at all.
+ * The app checks when it opens and when you come back to it; every request
+ * that fails also waits for the server and tries again (lib/api.ts).
  * Offline practice keeps working from the questions saved on the phone.
  */
 export function ServerStatus() {
-  const [down, setDown] = useState(false);
+  const [state, setState] = useState<ServerState>("up");
   useEffect(() => {
-    if (!isApp()) return;
-    let stop = false;
-    const ping = async () => {
-      const problem = navigator.onLine ? await check(serverAddress()) : "offline";
-      if (!stop) setDown(!!problem);
+    const on = (e: Event) => setState((e as CustomEvent<ServerState>).detail);
+    window.addEventListener("aceit-server", on);
+    if (!isApp()) return () => window.removeEventListener("aceit-server", on);
+    const ping = () => {
+      if (!navigator.onLine) return setState("down");
+      void wakeServer();
     };
-    void ping();
-    const t = setInterval(() => void ping(), 60_000);
+    const back = () => {
+      if (document.visibilityState === "visible") ping();
+    };
+    ping();
+    const t = setInterval(ping, 5 * 60_000);
     window.addEventListener("online", ping);
     window.addEventListener("offline", ping);
+    document.addEventListener("visibilitychange", back);
     return () => {
-      stop = true;
       clearInterval(t);
+      window.removeEventListener("aceit-server", on);
       window.removeEventListener("online", ping);
       window.removeEventListener("offline", ping);
+      document.removeEventListener("visibilitychange", back);
     };
   }, []);
-  if (!down) return null;
+  if (state === "up") return null;
+  if (state === "waking")
+    return (
+      <div role="status" className="server-down">
+        <span>Waking your server… this takes up to a minute after it has slept.</span>
+      </div>
+    );
   return (
     <div role="status" className="server-down">
-      <span>Can't reach your server. Saved offline questions still work.</span>
-      <Link to="/offline" className={`${btnSecondary} min-h-11`}>
-        Practise offline
-      </Link>
+      <span>
+        {navigator.onLine
+          ? "Can't reach your server right now. Saved offline questions still work."
+          : "No internet on this phone. Saved offline questions still work."}
+      </span>
+      <span className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={`${btnPrimary} min-h-11`}
+          onClick={() => void wakeServer().then((ok) => ok && window.location.reload())}
+        >
+          Try again
+        </button>
+        <a href={HELP_URL} target="_blank" rel="noreferrer" className={`${btnSecondary} min-h-11`}>
+          Help: steps to fix
+        </a>
+        <Link to="/offline" className={`${btnSecondary} min-h-11`}>
+          Practise offline
+        </Link>
+      </span>
     </div>
   );
 }

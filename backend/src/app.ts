@@ -68,6 +68,10 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
       "https://localhost",
       "capacitor://localhost",
     ],
+    // The default allows only GET/HEAD/POST: the app's saves (PUT, PATCH, DELETE)
+    // were refused by the phone as "can't reach the server".
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+    maxAge: 86_400,
   });
 
   app.setErrorHandler((err, _req, reply) => {

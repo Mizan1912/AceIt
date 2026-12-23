@@ -15,7 +15,15 @@ import type {
   Confidence,
   ProvenanceClass,
 } from "@studyos/shared";
-import { apiUrl, isApp, mediaUrl, serverAddress, sessionHeaders, setAppToken } from "./server";
+import {
+  apiUrl,
+  isApp,
+  mediaUrl,
+  serverAddress,
+  sessionHeaders,
+  setAppToken,
+  wakeServer,
+} from "./server";
 
 export class ApiError extends Error {
   constructor(
@@ -35,7 +43,10 @@ const headers = (extra: Record<string, string> = {}) => ({
   ...extra,
 });
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Render answers 502/503 while the server wakes up or restarts after an update. */
+const WAKING = new Set([502, 503, 504]);
+
+async function req<T>(method: string, path: string, body?: unknown, again = true): Promise<T> {
   let res: Response;
   // A File/Blob goes as raw bytes; everything else as JSON.
   const raw = body instanceof Blob;
@@ -50,16 +61,25 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch {
+    // Asleep or restarting: wait for it to wake, then try once more.
+    if (again && (await wakeServer())) return req<T>(method, path, body, false);
     throw new ApiError(
       0,
       "offline",
       isApp()
-        ? "Can't reach your AceIt server. Check your internet, or the server address in Setup."
+        ? "Can't reach your AceIt server, even after waiting a minute. Check your internet, then see Help (the steps to fix it)."
         : "Can't reach the StudyOS server. Check that it is running (pnpm dev).",
     );
   }
+  if (again && WAKING.has(res.status) && (await wakeServer()))
+    return req<T>(method, path, body, false);
   const text = await res.text();
-  const json = text ? JSON.parse(text) : null;
+  let json: { error?: string; message?: string } | null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null; // an error page from the host, not from AceIt
+  }
   if (res.status === 401 && json?.error === "login_required")
     window.dispatchEvent(new Event("studyos-login"));
   if (!res.ok)

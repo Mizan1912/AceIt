@@ -16,6 +16,24 @@
 
 body {
   @apply bg-canvas text-ink font-sans antialiased;
+  /* Phone: keep everything out of the clock/battery strip and the screen's
+     rounded corners (0 on a computer). The bottom nav adds the gesture bar. */
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+/* A solid strip behind the phone's clock and battery, so nothing scrolls under them. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 70;
+  background: var(--color-surface);
+  pointer-events: none;
+}
+.app-header {
+  top: env(safe-area-inset-top, 0px);
 }
 
 :focus-visible {
@@ -1092,8 +1110,15 @@ html[data-fx="full"] .sc-eye-glow {
   --pt-ink: #141210;
   --pt-hi: var(--glow, #ff8a2a);
 }
+/* The new page shows as the transition sweeps past (not before it): a short
+   hold, then a quick rise. */
 html[data-fx="full"] main.page-enter {
-  animation: page-enter 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: page-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-fx="full"] main.page-enter {
+    animation: none;
+  }
 }
 @keyframes page-enter {
   from {
@@ -1115,7 +1140,7 @@ html[data-fx="full"] main.page-enter {
   background: var(--pt-ink);
   border-left: 6px solid var(--pt-hi);
   transform: skewX(-14deg);
-  animation: pt-panel 560ms cubic-bezier(0.7, 0, 0.3, 1) both;
+  animation: pt-panel 420ms cubic-bezier(0.7, 0, 0.3, 1) both;
 }
 .pt-panel:nth-child(2) {
   background: color-mix(in srgb, var(--pt-ink) 85%, var(--accent2, #a4442a));
@@ -1140,7 +1165,7 @@ html[data-fx="full"] main.page-enter {
   height: 100%;
   fill: var(--pt-ink);
   transform-origin: center;
-  animation: pt-ink 620ms cubic-bezier(0.6, 0, 0.3, 1) both;
+  animation: pt-ink 460ms cubic-bezier(0.6, 0, 0.3, 1) both;
 }
 @keyframes pt-ink {
   0% {
@@ -1168,7 +1193,7 @@ html[data-fx="full"] main.page-enter {
     color-mix(in srgb, #fff 80%, var(--pt-hi)) 0 18%,
     transparent 60%
   );
-  animation: pt-speed 520ms ease-out both;
+  animation: pt-speed 400ms ease-out both;
 }
 @keyframes pt-speed {
   0% {
@@ -1189,7 +1214,7 @@ html[data-fx="full"] main.page-enter {
   position: absolute;
   inset: 0;
   background: var(--pt-ink);
-  animation: pt-fade 560ms ease-in-out both;
+  animation: pt-fade 420ms ease-in-out both;
 }
 @keyframes pt-fade {
   0%,
@@ -1208,7 +1233,7 @@ html[data-fx="full"] main.page-enter {
   border-radius: 1px;
   background: var(--pt-hi);
   box-shadow: 0 0 10px var(--pt-hi);
-  animation: pt-ember 640ms ease-out both;
+  animation: pt-ember 480ms ease-out both;
 }
 @keyframes pt-ember {
   0% {
@@ -2372,7 +2397,7 @@ html[data-world="scout"] .subject-card[aria-pressed="true"] .subject-rank {
 /* Android app: the server cannot be reached. */
 .server-down {
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top, 0px);
   z-index: 60;
   display: flex;
   flex-wrap: wrap;

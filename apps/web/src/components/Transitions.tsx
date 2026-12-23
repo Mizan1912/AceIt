@@ -1,11 +1,11 @@
 /**
  * Anime-style page transitions, played over the screen when you move between
  * pages: manga panels sliding across, an ink wipe, a speed-line cut, or a fade
- * with embers. Purely visual (no clicks blocked), about half a second, and
+ * with embers. Purely visual (no clicks blocked), under half a second, and
  * only with Full effects; reduced motion and Plain mode skip it. Moving
  * within a test never plays one.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFx } from "./Scene";
 
 export type TransitionKind = "panels" | "ink" | "speed" | "embers";
@@ -24,7 +24,8 @@ export function PageTransition({ pathname }: { pathname: string }) {
   const first = useRef(true);
   const count = useRef(0);
   const last = useRef(pathname);
-  useEffect(() => {
+  // Layout effect: the sweep starts in the same frame as the new page, never after it.
+  useLayoutEffect(() => {
     if (first.current) {
       first.current = false;
       return;
@@ -41,7 +42,7 @@ export function PageTransition({ pathname }: { pathname: string }) {
   }, [pathname, level]);
   useEffect(() => {
     if (!play) return;
-    const t = window.setTimeout(() => setPlay(null), 700);
+    const t = window.setTimeout(() => setPlay(null), 620);
     return () => window.clearTimeout(t);
   }, [play]);
   if (!play) return null;
