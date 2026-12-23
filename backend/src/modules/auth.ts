@@ -29,7 +29,13 @@ import { HttpError, parse } from "../lib/http";
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const COOKIE = "studyos_sid";
 const SESSION_DAYS = 30;
-const OPEN = new Set(["/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/setup"]);
+const OPEN = new Set([
+  "/api/health",
+  "/api/ping",
+  "/api/auth/status",
+  "/api/auth/login",
+  "/api/auth/setup",
+]);
 
 export const authRequired = (env = process.env) => env.STUDYOS_AUTH === "required";
 

@@ -11,14 +11,14 @@ jobs (reading scanned papers, collecting papers, checking official pages).
 
 ## What runs where
 
-| Part | Where | Free limits that matter |
-| --- | --- | --- |
+| Part                          | Where                                   | Free limits that matter                                                                                                                                                                                  |
+| ----------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The app and API (one service) | **Render**, free web service, Singapore | 512 MB memory, 0.1 CPU, 750 hours a month (a month has at most 744, so one service runs all month). Sleeps after 15 minutes without visits; waking takes about a minute. Disk is wiped on every restart. |
-| Database and your files | **Neon**, free Postgres, Singapore | 1 GB, never paused for being idle, no time limit, no card ("The Free plan is permanent (not a trial)"). 100 compute-hours a month; it pauses itself after 5 idle minutes and wakes on the next query. |
-| Heavy jobs (cloud worker) | **GitHub Actions** in this repository | Free for public repositories. Runs when you upload a scanned paper (within a minute or two) and twice a day on a schedule. |
-| Nightly backup | **GitHub Actions** | Locked with your passphrase, kept 30 days. |
-| Keep-awake ping | **cron-job.org**, free | Calls `/api/health` every 10 minutes so the server does not sleep. |
-| Android app | GitHub Actions builds it | See [ANDROID.md](ANDROID.md). |
+| Database and your files       | **Neon**, free Postgres, Singapore      | 1 GB, never paused for being idle, no time limit, no card ("The Free plan is permanent (not a trial)"). 100 compute-hours a month; it pauses itself after 5 idle minutes and wakes on the next query.    |
+| Heavy jobs (cloud worker)     | **GitHub Actions** in this repository   | Free for public repositories. Runs when you upload a scanned paper (within a minute or two) and twice a day on a schedule.                                                                               |
+| Nightly backup                | **GitHub Actions**                      | Locked with your passphrase, kept 30 days.                                                                                                                                                               |
+| Keep-awake ping               | **cron-job.org**, free                  | Calls `/api/health` every 10 minutes so the server does not sleep.                                                                                                                                       |
+| Android app                   | GitHub Actions builds it                | See [ANDROID.md](ANDROID.md).                                                                                                                                                                            |
 
 ### Measured on this laptop (13 Dec 2026)
 
@@ -92,12 +92,12 @@ On https://github.com/Mizan1912/AceIt go to **Settings → Secrets and variables
 → Actions → New repository secret**, and add each of these (name exactly as
 written, value pasted into the box):
 
-| Name | Value |
-| --- | --- |
-| `DATABASE_URL` | The same Neon connection string as in step 1 |
-| `BACKUP_PASSPHRASE` | A long sentence only you know, at least 12 characters. **Write it on paper**: without it no backup can be opened. |
-| `ANDROID_KEY_PASSPHRASE` | The one line in `D:\AceIt\storage\android-signing\passphrase.txt` |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Optional: the same AI keys as in the laptop's `.env`, so the worker can use AI |
+| Name                                                   | Value                                                                                                             |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                         | The same Neon connection string as in step 1                                                                      |
+| `BACKUP_PASSPHRASE`                                    | A long sentence only you know, at least 12 characters. **Write it on paper**: without it no backup can be opened. |
+| `ANDROID_KEY_PASSPHRASE`                               | The one line in `D:\AceIt\storage\android-signing\passphrase.txt`                                                 |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Optional: the same AI keys as in the laptop's `.env`, so the worker can use AI                                    |
 
 ### 3. A token so the server can start the worker right away (3 minutes, optional)
 
@@ -146,8 +146,15 @@ studied on the laptop in between; it replaces the cloud copy.
 
 1. Open https://cron-job.org and sign up with your email (free, no card).
 2. **Create cronjob**: title `AceIt awake`, URL
-   `https://aceit-xxxx.onrender.com/api/health` (your address), schedule
-   **every 10 minutes**. Save.
+   `https://aceit-xxxx.onrender.com/api/ping` (your address; it answers with an
+   empty "204", so it can never fail as "output too large"), schedule
+   **every 5 minutes**. In **Advanced**: timeout **30 seconds**. In
+   **Notifications**: turn on "the job fails" and "the job is disabled". Save,
+   and check the job is **Enabled**.
+3. If the server was down for a while, cron-job.org switches the job off by
+   itself ("Inactive"). Turn it back on: **Edit → Enable job → Save**.
+4. Check it works: open `https://aceit-xxxx.onrender.com/api/health`. Under
+   `pings` you should see `cron-job.org` with `minutesBetween` around 5.
 
 ### 7. First sign-in
 

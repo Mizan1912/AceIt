@@ -42,8 +42,13 @@ So first, just wait 1 minute and tap **Try again**.
 
 ## 6. Are the keep-awake pings on?
 
-- https://cron-job.org → **Cronjobs**: the AceIt job must be **Enabled**.
-  If it was switched off after many failures, switch it on again.
+- https://console.cron-job.org → **Cronjobs**: the AceIt job must not say
+  **Inactive**. If it does: **Edit** → turn on **Enable job** → **Save**.
+  (cron-job.org switches it off by itself after the server was down.)
+- In **Edit**, check: URL `https://aceit-bec8.onrender.com/api/ping`, every
+  **5 minutes**, **Advanced** → timeout **30 seconds**.
+- To see it works: open https://aceit-bec8.onrender.com/api/health. Under
+  `pings` there should be `cron-job.org` with `minutesBetween` around 5.
 - GitHub → Mizan1912/AceIt → **Actions** → **Keep alive**: it may show some
   red runs. That is fine as long as step 2 works.
 

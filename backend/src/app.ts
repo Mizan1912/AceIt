@@ -92,7 +92,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   // GitHub, a browser) and how long the server has been running without a
   // sleep. Only counts and times, nothing private.
   const pings = new Map<string, { count: number; last: string; gaps: number[] }>();
-  app.get("/api/health", async (req) => {
+  const count = (req: { headers: Record<string, unknown> }) => {
     const ua = String(req.headers["user-agent"] ?? "");
     const who = /cron-job/i.test(ua)
       ? "cron-job.org"
@@ -107,6 +107,15 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
     p.count += 1;
     p.last = now.toISOString();
     pings.set(who, p);
+  };
+  // For keep-awake services (cron-job.org): an empty "204 No Content", so the
+  // answer can never be "too large", and no database work.
+  app.get("/api/ping", async (req, reply) => {
+    count(req);
+    return reply.code(204).send();
+  });
+  app.get("/api/health", async (req) => {
+    count(req);
     return {
       ok: true,
       awakeForMinutes: Math.round(process.uptime() / 60),
